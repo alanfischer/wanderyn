@@ -1,0 +1,79 @@
+//
+// Game file for Wanderyn by Andrew Fischer - Lightning Toads
+//
+
+//
+// Items
+//
+
+@PointClass base(Weapon, Targetx) = wanderyn_item_torch : "Torch" []
+@PointClass base(Weapon, Targetx) = wanderyn_item_talltorch : "Tall Torch" []
+@PointClass size(-32 -32 0, 32 32 32) base(Weapon, Targetx) = wanderyn_item_chest : "Chest" []
+@PointClass size(-64 -64 0, 64 64 128) base(Weapon, Targetx) = wanderyn_item_portal : "Portal" []
+@PointClass size(-32 -32 0, 32 32 32) base(Weapon, Targetx) = wanderyn_item_lifeboat : "Lifeboat" []
+@PointClass base(Weapon, Targetx) = wanderyn_item_candle : "Candle" []
+@PointClass base(Weapon, Targetx) = wanderyn_item_book : "Book" []
+
+//
+// Weapons
+//
+
+@PointClass base(Weapon, Targetx) = wanderyn_weapon_oar : "Oar" []
+@PointClass base(Weapon, Targetx) = wanderyn_weapon_sword : "Sword" []
+@PointClass base(Weapon, Targetx) = wanderyn_weapon_crossbow : "Crossbow" [
+	type(Choices) : "Type" : 0 =
+	[
+		0 : "Standard"
+		1 : "Exploding"
+	]
+]
+
+
+//
+// Monsters
+//
+
+@PointClass base(Monster) size(-16 -16 0, 16 16 72) = wanderyn_monster_darkling : "Darkling"  [
+
+	body(Choices) : "Body" : 0 =
+	[
+		0 : "Body1"
+		1 : "Body2"
+		2 : "Body3"
+	]
+]	
+
+@PointClass base(Monster) size(-16 -16 0, 16 16 72) = wanderyn_monster_soldier : "Soldier"  [
+	body(Choices) : "Body" : 0 =
+	[
+		0 : "Body1"
+		1 : "Body2"
+		2 : "Body3"
+	]
+]
+
+@PointClass base(Monster) size(-64 -64 0, 64 64 192) = wanderyn_monster_golem : "Golem"  []
+
+//
+// Story line 
+//
+
+@PointClass base(Targetname, Targetx, Angles) size(-16 -16 0, 16 16 72) color(255 0 255) = wanderyn_story : "Story" [
+	number(integer) : "Number"
+]
+
+// 
+// Effect
+//
+
+@PointClass base(Targetname, Targetx, Angles) size(-4 -4 0, 4 4 8) color(255 2555 0) =
+wanderyn_effect : "Effect" [
+	type(Choices) : "Type" : 0 =
+	[
+		0 : "TorchFire"
+		1 : "TallTorchFire"
+		2 : "GroundFire"
+		3 : "Portal"
+	]
+]
+

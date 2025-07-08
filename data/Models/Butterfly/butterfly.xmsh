@@ -1,0 +1,241 @@
+<XMSH Version="3">
+	<Mesh>
+		<Transform>
+			<Translate>0.000000,0.000000,0.000000</Translate>
+			<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Transform>
+		<Vertexes Count="12" Type="Position,Normal,TexCoord,Bone">
+			-7.114500,-4.239000,3.721200 -0.461700,0.000000,-0.887000 0.002000,-0.038200 1,1.000000 
+			0.009300,-4.239000,0.013200 0.000000,0.000000,-1.000000 1.001000,-0.038200 0,1.000000 
+			0.009300,4.413000,0.013200 0.000000,0.000000,-1.000000 1.001000,1.038200 0,1.000000 
+			-7.114500,4.413000,3.721200 -0.461700,0.000000,-0.887000 0.002000,1.038200 1,1.000000 
+			0.009300,-4.239000,0.013200 0.000000,0.000000,1.000000 1.001000,-0.038200 0,1.000000 
+			-7.114500,-4.239000,3.721200 0.461700,0.000000,0.887000 0.002000,-0.038200 1,1.000000 
+			-7.114500,4.413000,3.721200 0.461700,0.000000,0.887000 0.002000,1.038200 1,1.000000 
+			0.009300,4.413000,0.013200 0.000000,0.000000,1.000000 1.001000,1.038200 0,1.000000 
+			7.133101,-4.239000,3.721200 0.461700,0.000000,-0.887000 0.002000,-0.038200 3,1.000000 
+			7.133101,4.413000,3.721200 0.461700,0.000000,-0.887000 0.002000,1.038200 3,1.000000 
+			7.133101,4.413000,3.721200 -0.461700,0.000000,0.887000 0.002000,1.038200 3,1.000000 
+			7.133101,-4.239000,3.721200 -0.461700,0.000000,0.887000 0.002000,-0.038200 3,1.000000 
+		</Vertexes>
+		<SubMesh>
+			<Indexes Count="24">0 1 2 2 3 0 4 5 6 6 7 4 8 2 1 2 8 9 4 10 11 10 4 7</Indexes>
+			<Material File="butterfly.bmp" />
+		</SubMesh>
+	</Mesh>
+	<Skeleton>
+		<Bone Index="0" Parent="-1" Name="Bone01">
+			<Translate>-0.024357,-0.000000,-2.967006</Translate>
+			<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Bone>
+		<Bone Index="1" Parent="0" Name="Bone02">
+			<Translate>3.026340,0.000000,0.000000</Translate>
+			<Rotate>0.000000,0.000000,0.523144,0.852244</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Bone>
+		<Bone Index="2" Parent="1" Name="Bone03">
+			<Translate>5.316714,0.000000,0.000000</Translate>
+			<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Bone>
+		<Bone Index="3" Parent="0" Name="Bone04">
+			<Translate>3.026340,0.000000,0.000000</Translate>
+			<Rotate>0.000000,0.000000,-0.526920,0.849915</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Bone>
+		<Bone Index="4" Parent="3" Name="Bone05">
+			<Translate>5.362413,0.000000,0.000000</Translate>
+			<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+			<Scale>1.000000,1.000000,1.000000</Scale>
+		</Bone>
+	</Skeleton>
+	<Sequence Name="butterflyFly" Length="0.000000">
+		<Track Index="0">
+			<KeyFrame Time="0.000000">
+				<Translate>-0.024357,-0.000000,-2.967006</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.033333">
+				<Translate>-0.024357,0.000000,-3.598833</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.066667">
+				<Translate>-0.024357,0.000000,-3.977931</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.100000">
+				<Translate>-0.024357,-0.000000,-4.104297</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.133333">
+				<Translate>-0.024357,0.000000,-3.977931</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.166667">
+				<Translate>-0.024357,0.000000,-3.598833</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.200000">
+				<Translate>-0.024357,-0.000000,-2.967006</Translate>
+				<Rotate>0.500000,-0.500000,0.500000,0.500000</Rotate>
+				<Scale>0.000000,1.000000,0.000000</Scale>
+			</KeyFrame>
+		</Track>
+		<Track Index="0">
+			<KeyFrame Time="0.000000">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.523144,0.852244</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.033333">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.332467,0.943115</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.066667">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.126957,0.991908</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.100000">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.022572,0.999745</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.133333">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.123320,0.992367</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.166667">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.325543,0.945527</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.200000">
+				<Translate>3.026340,-0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.440916,0.897548</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+		</Track>
+		<Track Index="0">
+			<KeyFrame Time="0.000000">
+				<Translate>5.316714,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.033333">
+				<Translate>5.316711,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.066667">
+				<Translate>5.316711,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.100000">
+				<Translate>5.316714,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.133333">
+				<Translate>5.316714,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.166667">
+				<Translate>5.316714,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.200000">
+				<Translate>5.316714,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+		</Track>
+		<Track Index="0">
+			<KeyFrame Time="0.000000">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.526920,0.849915</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.033333">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.340072,0.940399</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.066667">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.138568,0.990353</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.100000">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.035729,0.999362</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.133333">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.133462,0.991054</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.166667">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.330362,0.943854</Rotate>
+				<Scale>0.000000,1.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.200000">
+				<Translate>3.026340,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,-0.442881,0.896580</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+		</Track>
+		<Track Index="0">
+			<KeyFrame Time="0.000000">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.033333">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.066667">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.100000">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.133333">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.166667">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+			<KeyFrame Time="0.200000">
+				<Translate>5.362413,0.000000,0.000000</Translate>
+				<Rotate>0.000000,0.000000,0.000000,1.000000</Rotate>
+				<Scale>0.000000,0.000000,0.000000</Scale>
+			</KeyFrame>
+		</Track>
+	</Sequence>
+</XMSH>

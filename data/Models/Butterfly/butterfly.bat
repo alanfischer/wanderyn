@@ -1,0 +1,1 @@
+smd2tmsh -s3 butterfly.ref -f30 butterflyFly.smd

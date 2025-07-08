@@ -1,0 +1,1 @@
+smd2tmsh -s3 sword.ref -f30 hold.smd -f40 attack.smd

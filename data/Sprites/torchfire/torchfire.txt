@@ -1,0 +1,8 @@
+data/Sprites/Torchfire/torchfire_low1.bmp
+data/Sprites/Torchfire/torchfire_low2.bmp
+data/Sprites/Torchfire/torchfire_low3.bmp
+data/Sprites/Torchfire/torchfire_low4.bmp
+data/Sprites/Torchfire/torchfire_low5.bmp
+data/Sprites/Torchfire/torchfire_low6.bmp
+data/Sprites/Torchfire/torchfire_low7.bmp
+data/Sprites/Torchfire/torchfire_low8.bmp

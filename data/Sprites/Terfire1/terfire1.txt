@@ -1,0 +1,4 @@
+data/Sprites/Terfire1/terfire1.bmp
+data/Sprites/Terfire1/terfire2.bmp
+data/Sprites/Terfire1/terfire3.bmp
+data/Sprites/Terfire1/terfire4.bmp

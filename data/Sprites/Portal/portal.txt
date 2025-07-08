@@ -1,0 +1,7 @@
+data/Sprites/Portal/portal101_low.bmp
+data/Sprites/Portal/portal102_low.bmp
+data/Sprites/Portal/portal103_low.bmp
+data/Sprites/Portal/portal104_low.bmp
+data/Sprites/Portal/portal105_low.bmp
+data/Sprites/Portal/portal106_low.bmp
+data/Sprites/Portal/portal107_low.bmp

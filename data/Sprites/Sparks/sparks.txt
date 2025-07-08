@@ -1,0 +1,4 @@
+data/Sprites/Sparks/sparks001.BMP
+data/Sprites/Sparks/sparks002.BMP
+data/Sprites/Sparks/sparks003.BMP
+data/Sprites/Sparks/sparks004.BMP

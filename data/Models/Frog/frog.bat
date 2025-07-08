@@ -1,0 +1,1 @@
+smd2tmsh -s3 frog.ref -f30 frogIdle.smd -f30 frogHop.smd

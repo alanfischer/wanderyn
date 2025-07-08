@@ -1,0 +1,1 @@
+smd2tmsh -s3 golem.ref -f30 stand.smd -f10 roar.smd -f30 throw.smd -f30 walk.smd -f30 die.smd -f30 dead.smd
