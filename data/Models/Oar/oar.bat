@@ -1,1 +1,0 @@
-smd2tmsh -s3 oar.ref -f30 hold.smd -f40 attack.smd

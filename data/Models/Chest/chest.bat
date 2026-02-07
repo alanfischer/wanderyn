@@ -1,1 +1,0 @@
-smd2tmsh -s3 chest.ref -f20 chestOpening.smd -f30 chestOpen.smd

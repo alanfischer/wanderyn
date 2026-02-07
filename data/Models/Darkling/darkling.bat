@@ -1,1 +1,0 @@
-smd2tmsh -s3 darkling.ref -f10 idle.smd -f40 attack1.smd -f30 attack2.smd -f30 walk.smd -f50 roll.smd -f50 rollToStand.smd -f30 dieForward.smd -f30 dieBackward.smd -f30 deadForward.smd -f30 deadBackward.smd

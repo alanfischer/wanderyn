@@ -1,0 +1,42 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low1.bmp" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low2.bmp" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low3.bmp" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low4.bmp" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low5.bmp" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low6.bmp" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low7.bmp" id="7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/torchfire/torchfire_low8.bmp" id="8"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8")
+}],
+"loop": true,
+"name": &"default",
+"speed": 10.0
+}]

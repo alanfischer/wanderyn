@@ -1,0 +1,2 @@
+# Python dependencies for wandern asset conversion tools
+# No external dependencies - uses only standard library

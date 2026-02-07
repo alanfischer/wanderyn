@@ -1,0 +1,267 @@
+[gd_scene load_steps=20 format=3 uid="uid://drcn6vmkqoy4v"]
+
+[ext_resource type="PackedScene" uid="uid://dddty36u1wmtv" path="res://assets/models/maps/island.glb" id="1_island"]
+[ext_resource type="PackedScene" uid="uid://260pm8qb5qej" path="res://assets/models/maps/terrain.glb" id="2_terrain"]
+[ext_resource type="PackedScene" uid="uid://player" path="res://scenes/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scripts/water.gd" id="4_water"]
+[ext_resource type="Script" path="res://scripts/sky.gd" id="5_sky"]
+[ext_resource type="Script" path="res://scripts/mesh_collider.gd" id="6_collider"]
+[ext_resource type="Script" path="res://scripts/level_loader.gd" id="7_loader"]
+[ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="7_shty7"]
+[ext_resource type="Script" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
+[ext_resource type="Script" path="res://scripts/audio_manager.gd" id="9_audio"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_v45x4"]
+sky_top_color = Color(0.3, 0.5, 0.8, 1)
+sky_horizon_color = Color(0.6, 0.7, 0.85, 1)
+ground_bottom_color = Color(0.2, 0.3, 0.2, 1)
+ground_horizon_color = Color(0.4, 0.5, 0.4, 1)
+sun_angle_max = 5.0
+sun_curve = 0.1
+
+[sub_resource type="Sky" id="Sky_sa6n2"]
+sky_material = SubResource("ProceduralSkyMaterial_v45x4")
+
+[sub_resource type="Environment" id="Environment_jgctg"]
+background_mode = 2
+sky = SubResource("Sky_sa6n2")
+ambient_light_source = 3
+ambient_light_energy = 0.6
+tonemap_mode = 3
+tonemap_white = 6.0
+ssao_enabled = true
+glow_enabled = true
+glow_bloom = 0.3
+glow_hdr_threshold = 0.8
+
+[sub_resource type="Shader" id="Shader_rjdu2"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_front, unshaded;
+
+uniform float time = 0.0;
+uniform float coverage = 0.5;
+uniform vec4 cloud_color : source_color = vec4(1.0, 1.0, 1.0, 0.8);
+uniform vec4 sky_color : source_color = vec4(0.4, 0.6, 0.9, 1.0);
+
+// Simplex noise functions
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec2 mod289_2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+float snoise(vec2 v) {
+	const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+	vec2 i = floor(v + dot(v, C.yy));
+	vec2 x0 = v - i + dot(i, C.xx);
+	vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+	vec4 x12 = x0.xyxy + C.xxzz;
+	x12.xy -= i1;
+	i = mod289_2(i);
+	vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+	vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+	m = m * m;
+	m = m * m;
+	vec3 x = 2.0 * fract(p * C.www) - 1.0;
+	vec3 h = abs(x) - 0.5;
+	vec3 ox = floor(x + 0.5);
+	vec3 a0 = x - ox;
+	m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+	vec3 g;
+	g.x = a0.x * x0.x + h.x * x0.y;
+	g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+	return 130.0 * dot(m, g);
+}
+
+float fbm(vec2 p) {
+	float f = 0.0;
+	f += 0.5000 * snoise(p); p *= 2.02;
+	f += 0.2500 * snoise(p); p *= 2.03;
+	f += 0.1250 * snoise(p); p *= 2.01;
+	f += 0.0625 * snoise(p);
+	return f / 0.9375;
+}
+
+varying vec3 world_pos;
+
+void vertex() {
+	// Pass world position to fragment shader
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	// Use world position for cloud direction (not view-space)
+	vec3 dir = normalize(world_pos);
+
+	// Only render clouds in upper hemisphere
+	if (dir.y < 0.05) {
+		discard;
+	}
+
+	// Project to flat plane for cloud coords
+	vec2 cloud_uv = dir.xz / (dir.y + 0.1) * 0.3;
+	cloud_uv += time * vec2(1.0, 0.3);
+
+	// Generate cloud pattern
+	float n = fbm(cloud_uv * 3.0);
+	n = (n + 1.0) * 0.5; // Remap to 0-1
+
+	// Apply coverage threshold
+	float threshold = 1.0 - coverage;
+	float cloud = smoothstep(threshold, threshold + 0.3, n);
+
+	// Fade clouds near horizon
+	float horizon_fade = smoothstep(0.05, 0.3, dir.y);
+	cloud *= horizon_fade;
+
+	ALBEDO = cloud_color.rgb;
+	ALPHA = cloud * cloud_color.a;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_kyucl"]
+render_priority = 0
+shader = SubResource("Shader_rjdu2")
+shader_parameter/time = 0.0
+shader_parameter/coverage = 0.5
+shader_parameter/cloud_color = Color(1, 1, 1, 0.8)
+shader_parameter/sky_color = Color(0.4, 0.6, 0.9, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_r5ve1"]
+radius = 500.0
+height = 500.0
+radial_segments = 32
+rings = 16
+
+[sub_resource type="Shader" id="Shader_ka80b"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D water_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec4 water_color : source_color = vec4(0.2, 0.4, 0.5, 0.7);
+uniform float texture_scale = 100.0;
+uniform vec2 scroll_speed = vec2(0.02, 0.01);
+uniform float time = 0.0;
+uniform float opacity_distance = 80.0;
+
+varying vec3 world_vertex;
+
+void vertex() {
+	// Subtle wave animation
+	float wave = sin(VERTEX.x * 0.2 + time) * cos(VERTEX.z * 0.2 + time * 0.7) * 0.1;
+	VERTEX.y += wave;
+	world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv1 = UV * texture_scale + scroll_speed * time;
+	vec2 uv2 = UV * texture_scale * 0.8 - scroll_speed * time * 1.3;
+
+	vec4 tex1 = texture(water_texture, uv1);
+	vec4 tex2 = texture(water_texture, uv2);
+
+	vec3 blended = mix(tex1.rgb, tex2.rgb, 0.5);
+	vec3 final_color = blended * water_color.rgb;
+
+	// Calculate distance from camera (XZ plane)
+	float dist = length(world_vertex.xz - CAMERA_POSITION_WORLD.xz);
+
+	// Fade from base alpha to fully opaque based on distance
+	float alpha = mix(water_color.a, 1.0, smoothstep(0.0, opacity_distance, dist));
+
+	ALBEDO = final_color;
+	ALPHA = alpha;
+	ROUGHNESS = 0.1;
+	METALLIC = 0.0;
+	SPECULAR = 0.8;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_l0e4u"]
+render_priority = 0
+shader = SubResource("Shader_ka80b")
+shader_parameter/water_color = Color(0.15, 0.35, 0.45, 0.75)
+shader_parameter/texture_scale = 20.0
+shader_parameter/scroll_speed = Vector2(0.02, 0.01)
+shader_parameter/time = 0.0
+shader_parameter/opacity_distance = 10.0
+shader_parameter/water_texture = ExtResource("7_shty7")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_tl5u8"]
+size = Vector2(50000, 50000)
+subdivide_width = 1
+subdivide_depth = 1
+
+[node name="Island" type="Node3D"]
+script = ExtResource("7_loader")
+entity_json_path = "res://assets/models/maps/island.entities.json"
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+bounds_min = Vector2(-90, -90)
+bounds_max = Vector2(90, 90)
+
+[node name="Sky" type="Node3D" parent="."]
+script = ExtResource("5_sky")
+time_of_day = 0.35
+
+[node name="SunLight" type="DirectionalLight3D" parent="Sky"]
+transform = Transform3D(-1, -8.87531e-08, 1.22158e-07, 0, 0.809017, 0.587785, -1.50996e-07, 0.587785, -0.809017, 0, 0, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.5
+light_angular_distance = 1.0
+shadow_enabled = true
+
+[node name="SkyEnvironment" type="WorldEnvironment" parent="Sky"]
+environment = SubResource("Environment_jgctg")
+
+[node name="CloudDome" type="MeshInstance3D" parent="Sky"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -50, 0)
+material_override = SubResource("ShaderMaterial_kyucl")
+cast_shadow = 0
+mesh = SubResource("SphereMesh_r5ve1")
+
+[node name="TerrainCollider" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 3.8, 0, 0, 0, 1, 0, 2.8, 0)
+script = ExtResource("6_collider")
+
+[node name="Terrain" parent="TerrainCollider" instance=ExtResource("2_terrain")]
+
+[node name="BSPCollider" type="Node3D" parent="."]
+script = ExtResource("6_collider")
+
+[node name="IslandBSP" parent="BSPCollider" instance=ExtResource("1_island")]
+
+[node name="Water" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5, 0)
+material_override = SubResource("ShaderMaterial_l0e4u")
+mesh = SubResource("PlaneMesh_tl5u8")
+script = ExtResource("4_water")
+water_size = 50000.0
+water_level = -5.0
+texture_scale = 20.0
+water_color = Color(0.15, 0.35, 0.45, 0.75)
+opacity_distance = 10.0
+
+[node name="AmbientSpawner" type="Node3D" parent="."]
+script = ExtResource("8_ambient")
+
+[node name="AudioManager" type="Node" parent="."]
+script = ExtResource("9_audio")
+music_path = "res://assets/music/MarkusSchneiderLordoftheRingsSoftMono.ogg"
+ambient_volume_db = -20.0
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="InfoLabel" type="Label" parent="UI"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 500.0
+offset_bottom = 160.0
+text = "Island Level
+
+WASD - Move
+Mouse - Look
+Space - Jump
+Shift - Sprint
+ESC - Toggle mouse
+F - Toggle fly mode"

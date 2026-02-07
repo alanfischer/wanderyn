@@ -1,8 +1,0 @@
-data/Sprites/Firefire/firefire_low1.bmp
-data/Sprites/Firefire/firefire_low2.bmp
-data/Sprites/Firefire/firefire_low3.bmp
-data/Sprites/Firefire/firefire_low4.bmp
-data/Sprites/Firefire/firefire_low5.bmp
-data/Sprites/Firefire/firefire_low6.bmp
-data/Sprites/Firefire/firefire_low7.bmp
-data/Sprites/Firefire/firefire_low8.bmp

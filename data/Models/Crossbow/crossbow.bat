@@ -1,1 +1,0 @@
-smd2tmsh -s3 crossbow.ref -f30 armed.smd -f60 fire.smd

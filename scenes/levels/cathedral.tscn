@@ -1,0 +1,115 @@
+[gd_scene load_steps=11 format=3 uid="uid://cafil13kya5qx"]
+
+[ext_resource type="PackedScene" uid="uid://c0x6qtk270ydm" path="res://assets/models/maps/cathedralNostep.glb" id="1_cathedral"]
+[ext_resource type="PackedScene" uid="uid://player" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/mesh_collider.gd" id="3_collider"]
+[ext_resource type="Script" path="res://scripts/level_loader.gd" id="4_loader"]
+[ext_resource type="Script" path="res://scripts/audio_manager.gd" id="5_audio"]
+[ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="5_ecb6q"]
+[ext_resource type="Script" path="res://scripts/water.gd" id="6_water"]
+
+[sub_resource type="Shader" id="Shader_13r68"]
+code = "
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D water_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec4 water_color : source_color = vec4(0.2, 0.4, 0.5, 0.7);
+uniform float texture_scale = 100.0;
+uniform vec2 scroll_speed = vec2(0.02, 0.01);
+uniform float time = 0.0;
+uniform float opacity_distance = 80.0;
+
+varying vec3 world_vertex;
+
+void vertex() {
+	// Subtle wave animation
+	float wave = sin(VERTEX.x * 0.2 + time) * cos(VERTEX.z * 0.2 + time * 0.7) * 0.1;
+	VERTEX.y += wave;
+	world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv1 = UV * texture_scale + scroll_speed * time;
+	vec2 uv2 = UV * texture_scale * 0.8 - scroll_speed * time * 1.3;
+
+	vec4 tex1 = texture(water_texture, uv1);
+	vec4 tex2 = texture(water_texture, uv2);
+
+	vec3 blended = mix(tex1.rgb, tex2.rgb, 0.5);
+	vec3 final_color = blended * water_color.rgb;
+
+	// Calculate distance from camera (XZ plane)
+	float dist = length(world_vertex.xz - CAMERA_POSITION_WORLD.xz);
+
+	// Fade from base alpha to fully opaque based on distance
+	float alpha = mix(water_color.a, 1.0, smoothstep(0.0, opacity_distance, dist));
+
+	ALBEDO = final_color;
+	ALPHA = alpha;
+	ROUGHNESS = 0.1;
+	METALLIC = 0.0;
+	SPECULAR = 0.8;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_3yqi6"]
+render_priority = 0
+shader = SubResource("Shader_13r68")
+shader_parameter/water_color = Color(0.1, 0.2, 0.3, 0.8)
+shader_parameter/texture_scale = 10.0
+shader_parameter/scroll_speed = Vector2(0.01, 0.005)
+shader_parameter/time = 0.0
+shader_parameter/opacity_distance = 5.0
+shader_parameter/water_texture = ExtResource("5_ecb6q")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_idast"]
+size = Vector2(10, 10)
+subdivide_width = 1
+subdivide_depth = 1
+
+[node name="Cathedral" type="Node3D"]
+script = ExtResource("4_loader")
+entity_json_path = "res://assets/models/maps/cathedralNostep.entities.json"
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="BSPCollider" type="Node3D" parent="."]
+script = ExtResource("3_collider")
+
+[node name="CathedralBSP" parent="BSPCollider" instance=ExtResource("1_cathedral")]
+
+[node name="Water" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.8, -1, -2.4)
+material_override = SubResource("ShaderMaterial_3yqi6")
+mesh = SubResource("PlaneMesh_idast")
+script = ExtResource("6_water")
+water_size = 10.0
+water_level = -1.0
+texture_scale = 10.0
+scroll_speed = Vector2(0.01, 0.005)
+water_color = Color(0.1, 0.2, 0.3, 0.8)
+opacity_distance = 5.0
+
+[node name="AudioManager" type="Node" parent="."]
+script = ExtResource("5_audio")
+music_path = "res://assets/music/glynRBrownGordianTombAdventuresSoftMono.ogg"
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="InfoLabel" type="Label" parent="UI"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 500.0
+offset_bottom = 140.0
+text = "Cathedral Level
+
+WASD - Move
+Mouse - Look
+Space - Jump
+Shift - Sprint
+ESC - Toggle mouse
+F - Toggle fly mode
+Left Click - Attack"
