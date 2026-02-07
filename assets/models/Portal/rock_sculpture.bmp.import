@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bam8f5u20op37"
 path.s3tc="res://.godot/imported/rock_sculpture.bmp-b87a82940befa2308b5d49dd8d200121.s3tc.ctex"
+path.etc2="res://.godot/imported/rock_sculpture.bmp-b87a82940befa2308b5d49dd8d200121.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Portal/rock_sculpture.bmp"
-dest_files=["res://.godot/imported/rock_sculpture.bmp-b87a82940befa2308b5d49dd8d200121.s3tc.ctex"]
+dest_files=["res://.godot/imported/rock_sculpture.bmp-b87a82940befa2308b5d49dd8d200121.s3tc.ctex", "res://.godot/imported/rock_sculpture.bmp-b87a82940befa2308b5d49dd8d200121.etc2.ctex"]
 
 [params]
 

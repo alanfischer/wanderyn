@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c874rxl023yxb"
 path.s3tc="res://.godot/imported/terdirt1.bmp-02deb2fa73c1fb087941bbbaafe25380.s3tc.ctex"
+path.etc2="res://.godot/imported/terdirt1.bmp-02deb2fa73c1fb087941bbbaafe25380.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Barrel/terdirt1.bmp"
-dest_files=["res://.godot/imported/terdirt1.bmp-02deb2fa73c1fb087941bbbaafe25380.s3tc.ctex"]
+dest_files=["res://.godot/imported/terdirt1.bmp-02deb2fa73c1fb087941bbbaafe25380.s3tc.ctex", "res://.godot/imported/terdirt1.bmp-02deb2fa73c1fb087941bbbaafe25380.etc2.ctex"]
 
 [params]
 

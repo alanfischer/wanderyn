@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bugv4nmn43hu"
 path.s3tc="res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.s3tc.ctex"
+path.etc2="res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Soldier/glove1a.bmp"
-dest_files=["res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.s3tc.ctex"]
+dest_files=["res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.s3tc.ctex", "res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.etc2.ctex"]
 
 [params]
 

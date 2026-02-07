@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwj87x8gbif20"
 path.s3tc="res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.s3tc.ctex"
+path.etc2="res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Golem/pg_arm.bmp"
-dest_files=["res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.s3tc.ctex"]
+dest_files=["res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.s3tc.ctex", "res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.etc2.ctex"]
 
 [params]
 

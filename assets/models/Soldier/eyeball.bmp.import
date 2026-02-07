@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bu3ebt874y7mi"
 path.s3tc="res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.s3tc.ctex"
+path.etc2="res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Soldier/eyeball.bmp"
-dest_files=["res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.s3tc.ctex"]
+dest_files=["res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.s3tc.ctex", "res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.etc2.ctex"]
 
 [params]
 

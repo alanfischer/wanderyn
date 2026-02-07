@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdbf3oric8nmv"
 path.s3tc="res://.godot/imported/feather.bmp-dc7977e4681e1e5a0d5dc3e99fbad571.s3tc.ctex"
+path.etc2="res://.godot/imported/feather.bmp-dc7977e4681e1e5a0d5dc3e99fbad571.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Arrow/feather.bmp"
-dest_files=["res://.godot/imported/feather.bmp-dc7977e4681e1e5a0d5dc3e99fbad571.s3tc.ctex"]
+dest_files=["res://.godot/imported/feather.bmp-dc7977e4681e1e5a0d5dc3e99fbad571.s3tc.ctex", "res://.godot/imported/feather.bmp-dc7977e4681e1e5a0d5dc3e99fbad571.etc2.ctex"]
 
 [params]
 

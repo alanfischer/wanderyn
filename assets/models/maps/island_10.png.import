@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dq1vcw76ui1a3"
 path.s3tc="res://.godot/imported/island_10.png-4e32adebc471d374e1845131890bb11c.s3tc.ctex"
+path.etc2="res://.godot/imported/island_10.png-4e32adebc471d374e1845131890bb11c.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/maps/island_10.png"
-dest_files=["res://.godot/imported/island_10.png-4e32adebc471d374e1845131890bb11c.s3tc.ctex"]
+dest_files=["res://.godot/imported/island_10.png-4e32adebc471d374e1845131890bb11c.s3tc.ctex", "res://.godot/imported/island_10.png-4e32adebc471d374e1845131890bb11c.etc2.ctex"]
 
 [params]
 

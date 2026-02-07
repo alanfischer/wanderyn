@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmewwjpcde04s"
 path.s3tc="res://.godot/imported/old_meteor_fire.bmp-b20926d1e0b8fa9432a40f5f48a74609.s3tc.ctex"
+path.etc2="res://.godot/imported/old_meteor_fire.bmp-b20926d1e0b8fa9432a40f5f48a74609.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Meteor/old_meteor_fire.bmp"
-dest_files=["res://.godot/imported/old_meteor_fire.bmp-b20926d1e0b8fa9432a40f5f48a74609.s3tc.ctex"]
+dest_files=["res://.godot/imported/old_meteor_fire.bmp-b20926d1e0b8fa9432a40f5f48a74609.s3tc.ctex", "res://.godot/imported/old_meteor_fire.bmp-b20926d1e0b8fa9432a40f5f48a74609.etc2.ctex"]
 
 [params]
 

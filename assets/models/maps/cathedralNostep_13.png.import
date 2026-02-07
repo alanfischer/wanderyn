@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://3f06gnime4ma"
 path.s3tc="res://.godot/imported/cathedralNostep_13.png-3e2a846b95fecef623f5347c39fd087a.s3tc.ctex"
+path.etc2="res://.godot/imported/cathedralNostep_13.png-3e2a846b95fecef623f5347c39fd087a.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/maps/cathedralNostep_13.png"
-dest_files=["res://.godot/imported/cathedralNostep_13.png-3e2a846b95fecef623f5347c39fd087a.s3tc.ctex"]
+dest_files=["res://.godot/imported/cathedralNostep_13.png-3e2a846b95fecef623f5347c39fd087a.s3tc.ctex", "res://.godot/imported/cathedralNostep_13.png-3e2a846b95fecef623f5347c39fd087a.etc2.ctex"]
 
 [params]
 

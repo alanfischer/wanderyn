@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://clfmk4otdll4e"
 path.s3tc="res://.godot/imported/laminateWood.bmp-1b6aee46bcf9e6043b8d786400440440.s3tc.ctex"
+path.etc2="res://.godot/imported/laminateWood.bmp-1b6aee46bcf9e6043b8d786400440440.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Oar/laminateWood.bmp"
-dest_files=["res://.godot/imported/laminateWood.bmp-1b6aee46bcf9e6043b8d786400440440.s3tc.ctex"]
+dest_files=["res://.godot/imported/laminateWood.bmp-1b6aee46bcf9e6043b8d786400440440.s3tc.ctex", "res://.godot/imported/laminateWood.bmp-1b6aee46bcf9e6043b8d786400440440.etc2.ctex"]
 
 [params]
 

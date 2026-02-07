@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn2ov4sv3tydu"
 path.s3tc="res://.godot/imported/portal_bands.bmp-efaa83baa7d97d0bbdaf312c4f7149bb.s3tc.ctex"
+path.etc2="res://.godot/imported/portal_bands.bmp-efaa83baa7d97d0bbdaf312c4f7149bb.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Portal/portal_bands.bmp"
-dest_files=["res://.godot/imported/portal_bands.bmp-efaa83baa7d97d0bbdaf312c4f7149bb.s3tc.ctex"]
+dest_files=["res://.godot/imported/portal_bands.bmp-efaa83baa7d97d0bbdaf312c4f7149bb.s3tc.ctex", "res://.godot/imported/portal_bands.bmp-efaa83baa7d97d0bbdaf312c4f7149bb.etc2.ctex"]
 
 [params]
 

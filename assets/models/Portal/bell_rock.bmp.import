@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dixc0wgrwm5ps"
 path.s3tc="res://.godot/imported/bell_rock.bmp-6b3a760657d138533d8bee5ce10ea121.s3tc.ctex"
+path.etc2="res://.godot/imported/bell_rock.bmp-6b3a760657d138533d8bee5ce10ea121.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Portal/bell_rock.bmp"
-dest_files=["res://.godot/imported/bell_rock.bmp-6b3a760657d138533d8bee5ce10ea121.s3tc.ctex"]
+dest_files=["res://.godot/imported/bell_rock.bmp-6b3a760657d138533d8bee5ce10ea121.s3tc.ctex", "res://.godot/imported/bell_rock.bmp-6b3a760657d138533d8bee5ce10ea121.etc2.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://v3hsbhw7wldi"
 path.s3tc="res://.godot/imported/water1.bmp-e2c0dea9fe7663bf6189f282cf2595a1.s3tc.ctex"
+path.etc2="res://.godot/imported/water1.bmp-e2c0dea9fe7663bf6189f282cf2595a1.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/water1.bmp"
-dest_files=["res://.godot/imported/water1.bmp-e2c0dea9fe7663bf6189f282cf2595a1.s3tc.ctex"]
+dest_files=["res://.godot/imported/water1.bmp-e2c0dea9fe7663bf6189f282cf2595a1.s3tc.ctex", "res://.godot/imported/water1.bmp-e2c0dea9fe7663bf6189f282cf2595a1.etc2.ctex"]
 
 [params]
 

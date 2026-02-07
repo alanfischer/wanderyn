@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://brm1bw61whwa3"
 path.s3tc="res://.godot/imported/laminateWood.bmp-076b8e042afa38fd2a9ba3a6c7afd3d0.s3tc.ctex"
+path.etc2="res://.godot/imported/laminateWood.bmp-076b8e042afa38fd2a9ba3a6c7afd3d0.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/Crossbow/laminateWood.bmp"
-dest_files=["res://.godot/imported/laminateWood.bmp-076b8e042afa38fd2a9ba3a6c7afd3d0.s3tc.ctex"]
+dest_files=["res://.godot/imported/laminateWood.bmp-076b8e042afa38fd2a9ba3a6c7afd3d0.s3tc.ctex", "res://.godot/imported/laminateWood.bmp-076b8e042afa38fd2a9ba3a6c7afd3d0.etc2.ctex"]
 
 [params]
 
