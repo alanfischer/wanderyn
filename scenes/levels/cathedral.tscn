@@ -99,17 +99,3 @@ music_path = "res://assets/music/glynRBrownGordianTombAdventuresSoftMono.ogg"
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="InfoLabel" type="Label" parent="UI"]
-offset_left = 20.0
-offset_top = 20.0
-offset_right = 500.0
-offset_bottom = 140.0
-text = "Cathedral Level
-
-WASD - Move
-Mouse - Look
-Space - Jump
-Shift - Sprint
-ESC - Toggle mouse
-F - Toggle fly mode
-Left Click - Attack"

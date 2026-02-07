@@ -38,6 +38,7 @@ enum State {
 	CREDITS_SCREEN_3,
 	CREDITS_SCREEN_4,
 	CREDITS_SCREEN_5,
+	CREDITS_SCREEN_6,
 	CREDITS_DONE,
 }
 
@@ -185,7 +186,10 @@ func _think() -> void:
 		_credits_screen_behavior(4, "res://assets/textures/wanderynCredits4.bmp", State.CREDITS_SCREEN_5)
 		return
 	if current_state == State.CREDITS_SCREEN_5:
-		_credits_screen_behavior(5, "res://assets/textures/wanderynCredits5.bmp", State.CREDITS_DONE)
+		_credits_screen_behavior(5, "res://assets/textures/wanderynCredits6.bmp", State.CREDITS_SCREEN_6)
+
+	if current_state == State.CREDITS_SCREEN_6:
+		_credits_screen_behavior(6, "res://assets/textures/wanderynCredits5.bmp", State.CREDITS_DONE)
 		return
 	if current_state == State.CREDITS_DONE:
 		return  # Game over
