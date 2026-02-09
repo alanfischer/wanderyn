@@ -29,8 +29,8 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 	return null
 
 
-func equipped(new_owner: Node3D) -> void:
-	super.equipped(new_owner)
+func equipped(new_owner: Node3D, silent: bool = false) -> void:
+	super.equipped(new_owner, silent)
 	scale = original_scale * equipped_scale
 
 	# Start hold animation

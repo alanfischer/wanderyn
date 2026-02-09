@@ -43,6 +43,7 @@ enum State {
 }
 
 const TRIGGER_DISTANCE: float = 4.0  # Distance to trigger dialogue
+const CELLAR_TRIGGER_DISTANCE: float = 2.0  # Distance to trigger cathedral entrance
 const ARRIVAL_DISTANCE: float = 1.25  # C++ 50 units * 0.025 scale
 
 
@@ -123,10 +124,12 @@ func _get_player_position() -> Vector3:
 	return Vector3.ZERO
 
 
-func _distance_to_player(node: Node3D) -> float:
+func _distance_to_player(node: Node3D, use_3d: bool = false) -> float:
 	var p = _find_player()
 	if node == null or p == null:
 		return INF
+	if use_3d:
+		return node.global_position.distance_to(p.global_position)
 	return _xz_distance(node, p)
 
 
@@ -197,7 +200,7 @@ func _think() -> void:
 	# Allow skipping to cellar from any pre-cellar state
 	if current_state < State.WAIT_FOR_CELLAR:
 		var load_level_point = story_points.get("LoadLevel2_0") as StoryPoint
-		if load_level_point and _distance_to_player(load_level_point) < TRIGGER_DISTANCE:
+		if load_level_point and _distance_to_player(load_level_point, true) < CELLAR_TRIGGER_DISTANCE:
 			current_state = State.WAIT_FOR_CELLAR
 
 	var bob = _get_soldier("Bob")
@@ -383,7 +386,7 @@ func _think() -> void:
 		State.WAIT_FOR_CELLAR:
 			# Check for level 2 transition point (cellar)
 			var load_level_point = story_points.get("LoadLevel2_0") as StoryPoint
-			if load_level_point and _distance_to_player(load_level_point) < TRIGGER_DISTANCE:
+			if load_level_point and _distance_to_player(load_level_point, true) < CELLAR_TRIGGER_DISTANCE:
 				_load_level_2()
 				current_state = State.LEVEL_2
 

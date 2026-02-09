@@ -68,7 +68,7 @@ func use() -> void:
 	pass
 
 
-func equipped(new_owner: Node3D) -> void:
+func equipped(new_owner: Node3D, silent: bool = false) -> void:
 	owner_entity = new_owner
 	is_equipped = true
 
@@ -78,7 +78,8 @@ func equipped(new_owner: Node3D) -> void:
 		pickup_area.monitoring = false
 
 	# Play pickup sound
-	_play_sound(pickup_sound)
+	if not silent:
+		_play_sound(pickup_sound)
 
 
 func dropped() -> void:

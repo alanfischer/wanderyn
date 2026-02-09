@@ -61,10 +61,10 @@ func _restore_weapon() -> void:
 	var weapon = StoryManager.player_weapon
 	StoryManager.player_weapon = null
 
-	# Reparent to scene and equip
+	# Reparent to scene and equip (silent to avoid pickup sound on level transition)
 	StoryManager.remove_child(weapon)
 	get_tree().root.add_child(weapon)
-	pickup_item(weapon)
+	pickup_item(weapon, true)
 
 
 func _input(event: InputEvent) -> void:
@@ -196,7 +196,7 @@ func _fly_movement(_delta: float) -> void:
 	velocity = direction * sprint_speed * 3.0
 
 
-func pickup_item(item: Item) -> void:
+func pickup_item(item: Item, silent: bool = false) -> void:
 	# Drop current item if holding one
 	if held_item:
 		drop_item()
@@ -211,7 +211,7 @@ func pickup_item(item: Item) -> void:
 	item.position = Vector3(0.3, -0.3, -0.5)
 	item.rotation = Vector3(0, deg_to_rad(180), 0)
 
-	item.equipped(self)
+	item.equipped(self, silent)
 
 
 func use_item() -> void:
