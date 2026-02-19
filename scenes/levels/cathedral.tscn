@@ -1,8 +1,7 @@
-[gd_scene load_steps=11 format=3 uid="uid://cafil13kya5qx"]
+[gd_scene load_steps=10 format=3 uid="uid://cafil13kya5qx"]
 
-[ext_resource type="PackedScene" uid="uid://c0x6qtk270ydm" path="res://assets/models/maps/cathedralNostep.glb" id="1_cathedral"]
+[ext_resource type="PackedScene" path="res://assets/models/maps/cathedralNostep.scn" id="1_cathedral"]
 [ext_resource type="PackedScene" uid="uid://player" path="res://scenes/player.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/mesh_collider.gd" id="3_collider"]
 [ext_resource type="Script" path="res://scripts/level_loader.gd" id="4_loader"]
 [ext_resource type="Script" path="res://scripts/audio_manager.gd" id="5_audio"]
 [ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="5_ecb6q"]
@@ -76,10 +75,7 @@ entity_json_path = "res://assets/models/maps/cathedralNostep.entities.json"
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 
-[node name="BSPCollider" type="Node3D" parent="."]
-script = ExtResource("3_collider")
-
-[node name="CathedralBSP" parent="BSPCollider" instance=ExtResource("1_cathedral")]
+[node name="CathedralBSP" parent="." instance=ExtResource("1_cathedral")]
 
 [node name="Water" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.8, -1, -2.4)

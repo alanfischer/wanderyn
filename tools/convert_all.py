@@ -4,7 +4,7 @@ Master Asset Conversion Script for Wanderyn
 
 Converts all wanderyn assets to Godot-compatible formats:
 - XMSH meshes -> glTF (.glb)
-- BSP maps -> glTF (.glb) with entities JSON
+- BSP maps -> Godot scenes (.scn) with entities JSON (via goldsrc-godot)
 - Terrain heightmap -> glTF (.glb) mesh
 - Copies audio, textures, voices
 
@@ -19,11 +19,11 @@ Usage:
 import sys
 import argparse
 import shutil
+import subprocess
 from pathlib import Path
 
 # Import converters
 from xmsh_to_gltf import convert_batch as convert_meshes_batch
-from bsp_to_gltf import convert_bsp
 from terrain_to_gltf import create_terrain_gltf
 
 
@@ -93,12 +93,28 @@ def do_meshes(wanderyn_data: Path, godot_assets: Path):
     convert_meshes_batch(models_src, models_dst, texture_dir=textures_dir)
 
 
+def _find_godot() -> str:
+    """Find the Godot executable."""
+    # Check PATH first
+    godot = shutil.which("godot")
+    if godot:
+        return godot
+    # macOS app bundle
+    app_path = Path.home() / "Applications" / "Godot.app" / "Contents" / "MacOS" / "Godot"
+    if app_path.exists():
+        return str(app_path)
+    app_path = Path("/Applications") / "Godot.app" / "Contents" / "MacOS" / "Godot"
+    if app_path.exists():
+        return str(app_path)
+    print("Error: Could not find Godot executable. Add it to PATH or install Godot.app.")
+    sys.exit(1)
+
+
 def do_bsp(wanderyn_data: Path, godot_assets: Path):
-    """Convert BSP maps to glTF with textures."""
-    section("CONVERTING BSP MAPS (BSP -> glTF)")
-    maps_src = wanderyn_data / "Maps"
+    """Convert BSP maps to .scn via goldsrc-godot (Godot headless)."""
+    section("CONVERTING BSP MAPS (BSP -> SCN via goldsrc-godot)")
+    maps_src = godot_assets / "maps"
     maps_dst = godot_assets / "models" / "maps"
-    wad_path = maps_src / "textures.wad"
 
     if not maps_src.exists():
         print(f"  Maps directory not found: {maps_src}")
@@ -106,17 +122,40 @@ def do_bsp(wanderyn_data: Path, godot_assets: Path):
 
     maps_dst.mkdir(parents=True, exist_ok=True)
 
-    wad = wad_path if wad_path.exists() else None
-    if not wad:
-        print(f"  Warning: WAD file not found: {wad_path}")
+    # Locate goldsrc-godot project (sibling of wanderyn-godot)
+    script_dir = Path(__file__).parent
+    goldsrc_dir = (script_dir.parent.parent / "goldsrc-godot").resolve()
+    if not goldsrc_dir.exists():
+        print(f"  Error: goldsrc-godot not found at {goldsrc_dir}")
+        return
 
+    # Collect existing BSP files
+    bsp_args = []
     for bsp_name in BSP_FILES:
         bsp_path = maps_src / bsp_name
         if bsp_path.exists():
-            out_path = maps_dst / bsp_path.with_suffix('.glb').name
-            convert_bsp(bsp_path, out_path, wad, scale=BSP_SCALE)
+            bsp_args.extend(["--bsp", str(bsp_path)])
         else:
             print(f"  BSP not found: {bsp_path}")
+
+    if not bsp_args:
+        print("  No BSP files found to convert")
+        return
+
+    godot = _find_godot()
+    cmd = [
+        godot, "--path", str(goldsrc_dir),
+        "--headless", "--script", "res://tools/batch_convert_bsp.gd", "--",
+        *bsp_args,
+        "--wad-dir", str(maps_src),
+        "--output-dir", str(maps_dst),
+        "--scale", str(BSP_SCALE),
+    ]
+    print(f"  Running: {' '.join(cmd)}")
+    result = subprocess.run(cmd)
+    if result.returncode != 0:
+        print(f"  Error: BSP conversion failed (exit code {result.returncode})")
+        sys.exit(1)
 
 
 def do_terrain(wanderyn_data: Path, godot_assets: Path):
