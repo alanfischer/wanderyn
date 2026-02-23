@@ -122,9 +122,9 @@ def do_bsp(wanderyn_data: Path, godot_assets: Path):
 
     maps_dst.mkdir(parents=True, exist_ok=True)
 
-    # Locate goldsrc-godot project (sibling of wanderyn-godot)
+    # Locate goldsrc-godot project (submodule in extern/)
     script_dir = Path(__file__).parent
-    goldsrc_dir = (script_dir.parent.parent / "goldsrc-godot").resolve()
+    goldsrc_dir = (script_dir.parent / "extern" / "goldsrc-godot").resolve()
     if not goldsrc_dir.exists():
         print(f"  Error: goldsrc-godot not found at {goldsrc_dir}")
         return
