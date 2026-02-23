@@ -17,482 +17,257 @@
   {
     "angles": "0 0 0",
     "classname": "info_player_start",
-    "origin": "0.8 6.4 0.8",
-    "origin_vec": [
-      0.8,
-      6.4,
-      0.8
-    ]
+    "origin": "32 -32 256"
   },
   {
     "angles": "0 180 0",
     "classname": "wanderyn_item_torch",
-    "origin": "-0.8 2 3.6",
-    "origin_vec": [
-      -0.8,
-      2,
-      3.6
-    ]
+    "origin": "-32 -144 80"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 100",
     "classname": "light",
-    "origin": "-0.8 2.8 3.2",
-    "origin_vec": [
-      -0.8,
-      2.8,
-      3.2
-    ]
+    "origin": "-32 -128 112"
   },
   {
     "angles": "0 90 0",
     "classname": "wanderyn_item_torch",
-    "origin": "-4.8 2 -20.8",
-    "origin_vec": [
-      -4.8,
-      2,
-      -20.8
-    ]
+    "origin": "-192 832 80"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 150",
     "classname": "light",
-    "origin": "-4.4 2.8 -20.8",
-    "origin_vec": [
-      -4.4,
-      2.8,
-      -20.8
-    ]
+    "origin": "-176 832 112"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_torch",
-    "origin": "14.8 1.6 8",
-    "origin_vec": [
-      14.8,
-      1.6,
-      8
-    ]
+    "origin": "592 -320 64"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 150",
     "classname": "light",
-    "origin": "14.8 2.4 8.4",
-    "origin_vec": [
-      14.8,
-      2.4,
-      8.4
-    ]
+    "origin": "592 -336 96"
   },
   {
     "angles": "0 90 0",
     "classname": "wanderyn_item_torch",
-    "origin": "8 0 18.8",
-    "origin_vec": [
-      8,
-      0,
-      18.8
-    ]
+    "origin": "320 -752 0"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 100",
     "classname": "light",
-    "origin": "8.4 0.8 18.8",
-    "origin_vec": [
-      8.4,
-      0.8,
-      18.8
-    ]
+    "origin": "336 -752 32"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_talltorch",
-    "origin": "16.8 -1.6 -1.2",
-    "origin_vec": [
-      16.8,
-      -1.6,
-      -1.2
-    ]
+    "origin": "672 48 -64"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "16.8 0 -1.2",
-    "origin_vec": [
-      16.8,
-      0,
-      -1.2
-    ]
+    "origin": "672 48 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_chest",
-    "origin": "15.2 -1.6 -1.2",
-    "origin_vec": [
-      15.2,
-      -1.6,
-      -1.2
-    ]
+    "origin": "608 48 -64"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_weapon_crossbow",
-    "origin": "15.2 -1.2 -1.2",
-    "origin_vec": [
-      15.2,
-      -1.2,
-      -1.2
-    ],
+    "origin": "608 48 -48",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_chest",
-    "origin": "23.6 11.2 23.2",
-    "origin_vec": [
-      23.6,
-      11.2,
-      23.2
-    ]
+    "origin": "944 -928 448"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "8.8 12.8 9.6",
-    "origin_vec": [
-      8.8,
-      12.8,
-      9.6
-    ]
+    "origin": "352 -384 512"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_talltorch",
-    "origin": "8.8 11.2 9.6",
-    "origin_vec": [
-      8.8,
-      11.2,
-      9.6
-    ]
+    "origin": "352 -384 448"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_talltorch",
-    "origin": "11.6 14.8 -20",
-    "origin_vec": [
-      11.6,
-      14.8,
-      -20
-    ]
+    "origin": "464 800 592"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "11.6 16.4 -20",
-    "origin_vec": [
-      11.6,
-      16.4,
-      -20
-    ]
+    "origin": "464 800 656"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 300",
     "classname": "light",
-    "origin": "6.4 24 10.8",
-    "origin_vec": [
-      6.4,
-      24,
-      10.8
-    ]
+    "origin": "256 -432 960"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_golem",
-    "origin": "6.4 17.6 10.8",
-    "origin_vec": [
-      6.4,
-      17.6,
-      10.8
-    ],
+    "origin": "256 -432 704",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "body": "2",
     "classname": "wanderyn_monster_darkling",
-    "origin": "23.6 11.6 21.2",
-    "origin_vec": [
-      23.6,
-      11.6,
-      21.2
-    ],
+    "origin": "944 -848 464",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "body": "2",
     "classname": "wanderyn_monster_darkling",
-    "origin": "23.2 11.6 13.6",
-    "origin_vec": [
-      23.2,
-      11.6,
-      13.6
-    ],
+    "origin": "928 -544 464",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "body": "2",
     "classname": "wanderyn_monster_darkling",
-    "origin": "10 11.6 18.8",
-    "origin_vec": [
-      10,
-      11.6,
-      18.8
-    ],
+    "origin": "400 -752 464",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "body": "2",
     "classname": "wanderyn_monster_darkling",
-    "origin": "9.2 11.6 -2.4",
-    "origin_vec": [
-      9.2,
-      11.6,
-      -2.4
-    ],
+    "origin": "368 96 464",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "body": "2",
     "classname": "wanderyn_monster_darkling",
-    "origin": "24.8 11.6 -2.4",
-    "origin_vec": [
-      24.8,
-      11.6,
-      -2.4
-    ],
+    "origin": "992 96 464",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_darkling",
-    "origin": "10 -1.2 1.2",
-    "origin_vec": [
-      10,
-      -1.2,
-      1.2
-    ],
+    "origin": "400 -48 -48",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_darkling",
-    "origin": "25.6 0.4 8.8",
-    "origin_vec": [
-      25.6,
-      0.4,
-      8.8
-    ],
+    "origin": "1024 -352 16",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_darkling",
-    "origin": "15.6 0.4 -21.2",
-    "origin_vec": [
-      15.6,
-      0.4,
-      -21.2
-    ],
+    "origin": "624 848 16",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_darkling",
-    "origin": "15.6 0.4 -15.6",
-    "origin_vec": [
-      15.6,
-      0.4,
-      -15.6
-    ],
+    "origin": "624 624 16",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_monster_darkling",
-    "origin": "1.2 0.4 -24.4",
-    "origin_vec": [
-      1.2,
-      0.4,
-      -24.4
-    ],
+    "origin": "48 976 16",
     "rendercolor": "0 0 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_portal",
-    "origin": "16 17.2 10.8",
-    "origin_vec": [
-      16,
-      17.2,
-      10.8
-    ]
+    "origin": "640 -432 688"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_torch",
-    "origin": "25.6 1.6 -12.8",
-    "origin_vec": [
-      25.6,
-      1.6,
-      -12.8
-    ]
+    "origin": "1024 512 64"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 100",
     "classname": "light",
-    "origin": "25.6 2.4 -12.4",
-    "origin_vec": [
-      25.6,
-      2.4,
-      -12.4
-    ]
+    "origin": "1024 496 96"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "-0.8 2.6 3.2",
-    "origin_vec": [
-      -0.8,
-      2.6,
-      3.2
-    ]
+    "origin": "-32 -128 104"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "-4.4 2.6 -20.8",
-    "origin_vec": [
-      -4.4,
-      2.6,
-      -20.8
-    ]
+    "origin": "-176 832 104"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "25.6 2.2 -12.4",
-    "origin_vec": [
-      25.6,
-      2.2,
-      -12.4
-    ]
+    "origin": "1024 496 88"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "14.8 2.2 8.4",
-    "origin_vec": [
-      14.8,
-      2.2,
-      8.4
-    ]
+    "origin": "592 -336 88"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "16.8 -0.2 -1.2",
-    "origin_vec": [
-      16.8,
-      -0.2,
-      -1.2
-    ],
+    "origin": "672 48 -8",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "8.4 0.6 18.8",
-    "origin_vec": [
-      8.4,
-      0.6,
-      18.8
-    ]
+    "origin": "336 -752 24"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "8.8 12.6 9.6",
-    "origin_vec": [
-      8.8,
-      12.6,
-      9.6
-    ],
+    "origin": "352 -384 504",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "11.6 16.2 -20",
-    "origin_vec": [
-      11.6,
-      16.2,
-      -20
-    ],
+    "origin": "464 800 648",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "16 19 10.8",
-    "origin_vec": [
-      16,
-      19,
-      10.8
-    ],
+    "origin": "640 -432 760",
     "type": "3"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_torch",
-    "origin": "28.2 1.4 -18.8",
-    "origin_vec": [
-      28.2,
-      1.4,
-      -18.8
-    ]
+    "origin": "1128 752 56"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "27.8 2 -18.8",
-    "origin_vec": [
-      27.8,
-      2,
-      -18.8
-    ]
+    "origin": "1112 752 80"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 100",
     "classname": "light",
-    "origin": "27.8 2.2 -18.8",
-    "origin_vec": [
-      27.8,
-      2.2,
-      -18.8
-    ]
+    "origin": "1112 752 88"
   }
 ]

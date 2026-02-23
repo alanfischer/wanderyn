@@ -11,7 +11,7 @@
 [ext_resource type="Script" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
 [ext_resource type="Script" path="res://scripts/audio_manager.gd" id="9_audio"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_8oari"]
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sc6pw"]
 sky_top_color = Color(0.3, 0.5, 0.8, 1)
 sky_horizon_color = Color(0.6, 0.7, 0.85, 1)
 ground_bottom_color = Color(0.2, 0.3, 0.2, 1)
@@ -19,12 +19,12 @@ ground_horizon_color = Color(0.4, 0.5, 0.4, 1)
 sun_angle_max = 5.0
 sun_curve = 0.1
 
-[sub_resource type="Sky" id="Sky_6361f"]
-sky_material = SubResource("ProceduralSkyMaterial_8oari")
+[sub_resource type="Sky" id="Sky_ql63y"]
+sky_material = SubResource("ProceduralSkyMaterial_sc6pw")
 
-[sub_resource type="Environment" id="Environment_7edsd"]
+[sub_resource type="Environment" id="Environment_8ujec"]
 background_mode = 2
-sky = SubResource("Sky_6361f")
+sky = SubResource("Sky_ql63y")
 ambient_light_source = 3
 ambient_light_energy = 0.6
 tonemap_mode = 3
@@ -34,7 +34,7 @@ glow_enabled = true
 glow_bloom = 0.3
 glow_hdr_threshold = 0.8
 
-[sub_resource type="Shader" id="Shader_30c77"]
+[sub_resource type="Shader" id="Shader_oarow"]
 code = "
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_front, unshaded;
@@ -118,21 +118,21 @@ void fragment() {
 }
 "
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_cfhjc"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_n47xl"]
 render_priority = 0
-shader = SubResource("Shader_30c77")
+shader = SubResource("Shader_oarow")
 shader_parameter/time = 0.0
 shader_parameter/coverage = 0.5
 shader_parameter/cloud_color = Color(1, 1, 1, 0.8)
 shader_parameter/sky_color = Color(0.4, 0.6, 0.9, 1)
 
-[sub_resource type="SphereMesh" id="SphereMesh_ig7qq"]
+[sub_resource type="SphereMesh" id="SphereMesh_w8bhv"]
 radius = 500.0
 height = 500.0
 radial_segments = 32
 rings = 16
 
-[sub_resource type="Shader" id="Shader_1h8x2"]
+[sub_resource type="Shader" id="Shader_buhfp"]
 code = "
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
@@ -177,9 +177,9 @@ void fragment() {
 }
 "
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_iahvn"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_u88lb"]
 render_priority = 0
-shader = SubResource("Shader_1h8x2")
+shader = SubResource("Shader_buhfp")
 shader_parameter/water_color = Color(0.15, 0.35, 0.45, 0.75)
 shader_parameter/texture_scale = 20.0
 shader_parameter/scroll_speed = Vector2(0.02, 0.01)
@@ -187,7 +187,7 @@ shader_parameter/time = 0.0
 shader_parameter/opacity_distance = 10.0
 shader_parameter/water_texture = ExtResource("7_shty7")
 
-[sub_resource type="PlaneMesh" id="PlaneMesh_i48jl"]
+[sub_resource type="PlaneMesh" id="PlaneMesh_1c2k4"]
 size = Vector2(50000, 50000)
 subdivide_width = 1
 subdivide_depth = 1
@@ -212,16 +212,16 @@ light_angular_distance = 1.0
 shadow_enabled = true
 
 [node name="SkyEnvironment" type="WorldEnvironment" parent="Sky"]
-environment = SubResource("Environment_7edsd")
+environment = SubResource("Environment_8ujec")
 
 [node name="CloudDome" type="MeshInstance3D" parent="Sky"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -50, 0)
-material_override = SubResource("ShaderMaterial_cfhjc")
+material_override = SubResource("ShaderMaterial_n47xl")
 cast_shadow = 0
-mesh = SubResource("SphereMesh_ig7qq")
+mesh = SubResource("SphereMesh_w8bhv")
 
 [node name="TerrainCollider" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 3.8, 0, 0, 0, 1, 0, 2.8, 0)
+transform = Transform3D(-1, 0, 0, 0, 3.8, 0, 0, 0, -1, 0, 2.8, 0)
 script = ExtResource("6_collider")
 
 [node name="Terrain" parent="TerrainCollider" instance=ExtResource("2_terrain")]
@@ -230,8 +230,8 @@ script = ExtResource("6_collider")
 
 [node name="Water" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5, 0)
-material_override = SubResource("ShaderMaterial_iahvn")
-mesh = SubResource("PlaneMesh_i48jl")
+material_override = SubResource("ShaderMaterial_u88lb")
+mesh = SubResource("PlaneMesh_1c2k4")
 script = ExtResource("4_water")
 water_size = 50000.0
 water_level = -5.0

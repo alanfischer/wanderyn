@@ -3,6 +3,8 @@ extends Node3D
 ##
 ## Loads BSP entity data and sets up the level (spawn points, lights, etc.)
 
+const SCALE := 0.025
+
 @export var entity_json_path: String = ""
 @export var player_scene: PackedScene
 
@@ -11,6 +13,29 @@ var spawn_point: Vector3 = Vector3.ZERO
 var spawn_angle: float = 0.0
 var soldiers: Dictionary = {}  # name -> Soldier
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
+
+
+## Convert raw GoldSrc origin to Godot coordinates (C++ convention).
+func _parse_origin(ent: Dictionary) -> Vector3:
+	var s: String = ent.get("origin", "0 0 0")
+	var parts := s.split(" ")
+	if parts.size() < 3:
+		return Vector3.ZERO
+	var x := float(parts[0])
+	var y := float(parts[1])
+	var z := float(parts[2])
+	return Vector3(-x * SCALE, z * SCALE, y * SCALE)
+
+
+## Convert raw GoldSrc yaw angle to Godot rotation.y (C++ convention).
+func _parse_yaw(ent: Dictionary) -> float:
+	if ent.has("angles"):
+		var parts := str(ent["angles"]).split(" ")
+		if parts.size() >= 2:
+			return deg_to_rad(float(parts[1])) + PI
+	elif ent.has("angle"):
+		return deg_to_rad(float(str(ent["angle"]))) + PI
+	return 0.0
 
 
 func _ready() -> void:
@@ -45,14 +70,9 @@ func _load_entities() -> void:
 	for ent in entities:
 		var classname = ent.get("classname", "")
 		if classname == "info_player_start":
-			if ent.has("origin_vec"):
-				var origin = ent["origin_vec"]
-				spawn_point = Vector3(origin[0], origin[1], origin[2])
-			if ent.has("angles"):
-				var angles = ent["angles"].split(" ")
-				if angles.size() >= 2:
-					# Subtract 180 to flip direction for coordinate system conversion
-					spawn_angle = deg_to_rad(float(angles[1]) - 180)
+			spawn_point = _parse_origin(ent)
+			# Spawn yaw has an extra PI offset vs items (player camera faces -Z at y=0)
+			spawn_angle = _parse_yaw(ent) - PI
 			break
 
 
@@ -169,11 +189,10 @@ func _trace_to_floor(pos: Vector3) -> Vector3:
 
 
 func _create_light(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
-	var origin = ent["origin_vec"]
-	var pos = Vector3(origin[0], origin[1], origin[2])
+	var pos = _parse_origin(ent)
 
 	# Parse light color and intensity
 	var light_str = ent.get("_light", "255 255 255 200")
@@ -223,7 +242,7 @@ func _configure_fog() -> void:
 
 
 func _spawn_item(ent: Dictionary, model_path: String, item_scale: float = 0.025) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var scene = load(model_path) as PackedScene
@@ -232,25 +251,20 @@ func _spawn_item(ent: Dictionary, model_path: String, item_scale: float = 0.025)
 		return
 
 	var item = scene.instantiate()
-
-	var origin = ent["origin_vec"]
-	item.position = Vector3(origin[0], origin[1], origin[2])
+	item.position = _parse_origin(ent)
 
 	# Apply scale to match BSP world scale
 	item.scale = Vector3(item_scale, item_scale, item_scale)
 
-	# Apply rotation: -90 on X to convert from Z-up to Y-up, then yaw from angles
+	# Apply rotation: -90 on X to convert from Z-up to Y-up, then yaw
 	item.rotation.x = deg_to_rad(-90)
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			item.rotation.y = deg_to_rad(float(angles[1]))
+	item.rotation.y = _parse_yaw(ent)
 
 	add_child(item)
 
 
 func _spawn_physics_item(ent: Dictionary, model_path: String, collision_size: Vector3, item_scale: float = 0.025) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_scene = load(model_path) as PackedScene
@@ -266,15 +280,9 @@ func _spawn_physics_item(ent: Dictionary, model_path: String, collision_size: Ve
 	body.linear_damp = 3.0
 	body.angular_damp = 3.0
 
-	var origin = ent["origin_vec"]
 	# Spawn slightly above to let physics drop it
-	body.position = Vector3(origin[0], origin[1] + 0.5, origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			body.rotation.y = deg_to_rad(float(angles[1]))
+	body.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	body.rotation.y = _parse_yaw(ent)
 
 	# Add physics collision shape
 	var collision = CollisionShape3D.new()
@@ -293,7 +301,7 @@ func _spawn_physics_item(ent: Dictionary, model_path: String, collision_size: Ve
 
 
 func _spawn_weapon(ent: Dictionary, model_path: String, weapon_name: String) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_scene = load(model_path) as PackedScene
@@ -308,15 +316,9 @@ func _spawn_weapon(ent: Dictionary, model_path: String, weapon_name: String) -> 
 	if weapon_name == "Sword":
 		weapon.damage = 2.0
 
-	var origin = ent["origin_vec"]
 	# Spawn slightly above to let physics drop it
-	weapon.position = Vector3(origin[0], origin[1] + 0.5, origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			weapon.rotation.y = deg_to_rad(float(angles[1]))
+	weapon.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	weapon.rotation.y = _parse_yaw(ent)
 
 	# Add physics collision shape (for hitting ground)
 	var collision = CollisionShape3D.new()
@@ -335,7 +337,7 @@ func _spawn_weapon(ent: Dictionary, model_path: String, weapon_name: String) -> 
 
 
 func _spawn_crossbow(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Crossbow/crossbow.glb"
@@ -349,13 +351,8 @@ func _spawn_crossbow(ent: Dictionary) -> void:
 	crossbow.name = "Crossbow"
 	crossbow.pickup_radius = 1.2
 
-	var origin = ent["origin_vec"]
-	crossbow.position = Vector3(origin[0], origin[1] + 0.5, origin[2])
-
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			crossbow.rotation.y = deg_to_rad(float(angles[1]))
+	crossbow.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	crossbow.rotation.y = _parse_yaw(ent)
 
 	# Add physics collision shape
 	var collision = CollisionShape3D.new()
@@ -374,7 +371,7 @@ func _spawn_crossbow(ent: Dictionary) -> void:
 
 
 func _spawn_creature(ent: Dictionary, model_path: String, creature_class: GDScript, creature_scale: float = 0.025) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_scene = load(model_path) as PackedScene
@@ -384,15 +381,8 @@ func _spawn_creature(ent: Dictionary, model_path: String, creature_class: GDScri
 
 	# Create creature instance with proper class
 	var creature = creature_class.new()
-
-	var origin = ent["origin_vec"]
-	creature.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			creature.rotation.y = deg_to_rad(float(angles[1]))
+	creature.position = _parse_origin(ent)
+	creature.rotation.y = _parse_yaw(ent)
 
 	# Store entity name if present (for story system)
 	if ent.has("targetname") and creature.has_method("set"):
@@ -409,7 +399,7 @@ func _spawn_creature(ent: Dictionary, model_path: String, creature_class: GDScri
 
 
 func _spawn_soldier(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Soldier/soldier.glb"
@@ -419,15 +409,8 @@ func _spawn_soldier(ent: Dictionary) -> void:
 		return
 
 	var soldier = Soldier.new()
-
-	var origin = ent["origin_vec"]
-	soldier.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			soldier.rotation.y = deg_to_rad(float(angles[1]))
+	soldier.position = _parse_origin(ent)
+	soldier.rotation.y = _parse_yaw(ent)
 
 	# Set soldier name from targetname
 	var soldier_name = ent.get("targetname", "")
@@ -451,7 +434,7 @@ func _spawn_soldier(ent: Dictionary) -> void:
 
 
 func _spawn_darkling(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Darkling/darkling.glb"
@@ -461,15 +444,8 @@ func _spawn_darkling(ent: Dictionary) -> void:
 		return
 
 	var darkling = Darkling.new()
-
-	var origin = ent["origin_vec"]
-	darkling.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			darkling.rotation.y = deg_to_rad(float(angles[1]))
+	darkling.position = _parse_origin(ent)
+	darkling.rotation.y = _parse_yaw(ent)
 
 	# Set skin from "body" property
 	var body = int(ent.get("body", "-1"))
@@ -492,13 +468,11 @@ func _spawn_darkling(ent: Dictionary) -> void:
 
 
 func _spawn_story_point(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var point = StoryPoint.new()
-
-	var origin = ent["origin_vec"]
-	point.position = Vector3(origin[0], origin[1], origin[2])
+	point.position = _parse_origin(ent)
 
 	# Set story point properties
 	point.character_name = ent.get("targetname", "")
@@ -513,7 +487,7 @@ func _spawn_story_point(ent: Dictionary) -> void:
 
 
 func _spawn_candle(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Candle/candle.glb"
@@ -523,15 +497,8 @@ func _spawn_candle(ent: Dictionary) -> void:
 		return
 
 	var candle = Candle.new()
-
-	var origin = ent["origin_vec"]
-	candle.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			candle.rotation.y = deg_to_rad(float(angles[1]))
+	candle.position = _parse_origin(ent)
+	candle.rotation.y = _parse_yaw(ent)
 
 	# Instantiate the model as a child
 	var model = model_scene.instantiate()
@@ -544,7 +511,7 @@ func _spawn_candle(ent: Dictionary) -> void:
 
 
 func _spawn_torch(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Torch/torch.glb"
@@ -554,14 +521,8 @@ func _spawn_torch(ent: Dictionary) -> void:
 		return
 
 	var torch = Torch.new()
-
-	var origin = ent["origin_vec"]
-	torch.position = Vector3(origin[0], origin[1], origin[2])
-
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			torch.rotation.y = deg_to_rad(float(angles[1]))
+	torch.position = _parse_origin(ent)
+	torch.rotation.y = _parse_yaw(ent)
 
 	var model = model_scene.instantiate()
 	model.scale = Vector3(0.025, 0.025, 0.025)
@@ -576,7 +537,7 @@ func _spawn_torch(ent: Dictionary) -> void:
 
 
 func _spawn_talltorch(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Talltorch/talltorch.glb"
@@ -586,14 +547,8 @@ func _spawn_talltorch(ent: Dictionary) -> void:
 		return
 
 	var talltorch = Talltorch.new()
-
-	var origin = ent["origin_vec"]
-	talltorch.position = Vector3(origin[0], origin[1], origin[2])
-
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			talltorch.rotation.y = deg_to_rad(float(angles[1]))
+	talltorch.position = _parse_origin(ent)
+	talltorch.rotation.y = _parse_yaw(ent)
 
 	var model = model_scene.instantiate()
 	model.scale = Vector3(0.025, 0.025, 0.025)
@@ -604,7 +559,7 @@ func _spawn_talltorch(ent: Dictionary) -> void:
 
 
 func _spawn_golem(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Golem/golem.glb"
@@ -614,15 +569,8 @@ func _spawn_golem(ent: Dictionary) -> void:
 		return
 
 	var golem = Golem.new()
-
-	var origin = ent["origin_vec"]
-	golem.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			golem.rotation.y = deg_to_rad(float(angles[1]))
+	golem.position = _parse_origin(ent)
+	golem.rotation.y = _parse_yaw(ent)
 
 	# Instantiate the model as a child
 	var model = model_scene.instantiate()
@@ -642,7 +590,7 @@ func _spawn_golem(ent: Dictionary) -> void:
 
 
 func _spawn_portal(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var model_path = "res://assets/models/Portal/portal.glb"
@@ -657,14 +605,8 @@ func _spawn_portal(ent: Dictionary) -> void:
 	portal.collision_layer = 1  # World layer
 	portal.collision_mask = 0   # Doesn't need to detect anything
 
-	var origin = ent["origin_vec"]
-	portal.position = Vector3(origin[0], origin[1], origin[2])
-
-	# Apply rotation from entity angles
-	if ent.has("angles"):
-		var angles = ent["angles"].split(" ")
-		if angles.size() >= 2:
-			portal.rotation.y = deg_to_rad(float(angles[1]))
+	portal.position = _parse_origin(ent)
+	portal.rotation.y = _parse_yaw(ent)
 
 	# Add collision shape - portal frame is roughly an arch
 	var collision = CollisionShape3D.new()
@@ -685,7 +627,7 @@ func _spawn_portal(ent: Dictionary) -> void:
 
 
 func _spawn_effect(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
 	var effect_type = int(ent.get("type", "0"))
@@ -699,8 +641,7 @@ func _spawn_effect(ent: Dictionary) -> void:
 		_spawn_portal_sprite(ent)
 		return
 
-	var origin = ent["origin_vec"]
-	var pos = Vector3(origin[0], origin[1], origin[2])
+	var pos = _parse_origin(ent)
 
 	# Create flame effect node
 	var effect = Node3D.new()
@@ -868,11 +809,10 @@ func _attach_flame(parent: Node3D, local_pos: Vector3, particle_count: int, part
 
 
 func _spawn_portal_sprite(ent: Dictionary) -> void:
-	if not ent.has("origin_vec"):
+	if not ent.has("origin"):
 		return
 
-	var origin = ent["origin_vec"]
-	var pos = Vector3(origin[0], origin[1], origin[2])
+	var pos = _parse_origin(ent)
 
 	# Load portal sprite frames into an array
 	var textures: Array[Texture2D] = []

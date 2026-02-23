@@ -9,68 +9,38 @@
   {
     "angles": "0 180 0",
     "classname": "info_player_start",
-    "origin": "15.2 1.6 85.6",
-    "origin_vec": [
-      15.2,
-      1.6,
-      85.6
-    ]
+    "origin": "608 -3424 64"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "angles": "180 0 0",
     "classname": "light_environment",
-    "origin": "0 48 -0",
-    "origin_vec": [
-      0,
-      48,
-      -0
-    ],
+    "origin": "0 0 1920",
     "pitch": "-45"
   },
   {
     "_fade": "1.0",
     "_light": "255 128 0 100",
     "classname": "light",
-    "origin": "0.4 0.8 77.2",
-    "origin_vec": [
-      0.4,
-      0.8,
-      77.2
-    ]
+    "origin": "16 -3088 32"
   },
   {
     "_fade": "1.0",
     "_light": "255 121 21 200",
     "classname": "light",
-    "origin": "-67 10.6 9.6",
-    "origin_vec": [
-      -67,
-      10.6,
-      9.6
-    ]
+    "origin": "-2680 -384 424"
   },
   {
     "_fade": "1.0",
     "_light": "234 80 28 100",
     "classname": "light",
-    "origin": "-57.6 0.8 1.2",
-    "origin_vec": [
-      -57.6,
-      0.8,
-      1.2
-    ]
+    "origin": "-2304 -48 32"
   },
   {
     "angles": "0 90 0",
     "classname": "wanderyn_monster_soldier",
-    "origin": "-1.6 0.4 69.2",
-    "origin_vec": [
-      -1.6,
-      0.4,
-      69.2
-    ],
+    "origin": "-64 -2768 16",
     "rendercolor": "0 0 0",
     "targetname": "Bob"
   },
@@ -78,12 +48,7 @@
     "angles": "0 317 0",
     "body": "1",
     "classname": "wanderyn_monster_soldier",
-    "origin": "-54.8 0.4 4",
-    "origin_vec": [
-      -54.8,
-      0.4,
-      4
-    ],
+    "origin": "-2192 -160 16",
     "rendercolor": "0 0 0",
     "targetname": "Fred"
   },
@@ -91,98 +56,53 @@
     "angles": "0 140 0",
     "body": "2",
     "classname": "wanderyn_monster_soldier",
-    "origin": "-58 0.4 8",
-    "origin_vec": [
-      -58,
-      0.4,
-      8
-    ],
+    "origin": "-2320 -320 16",
     "rendercolor": "0 0 0",
     "targetname": "Jeff"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_weapon_sword",
-    "origin": "-66.8 2 -6.8",
-    "origin_vec": [
-      -66.8,
-      2,
-      -6.8
-    ]
+    "origin": "-2672 272 80"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_talltorch",
-    "origin": "18.8 0 -61.6",
-    "origin_vec": [
-      18.8,
-      0,
-      -61.6
-    ]
+    "origin": "752 2464 0"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "18.8 1.6 -61.6",
-    "origin_vec": [
-      18.8,
-      1.6,
-      -61.6
-    ]
+    "origin": "752 2464 64"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_talltorch",
-    "origin": "18.8 0 -55.2",
-    "origin_vec": [
-      18.8,
-      0,
-      -55.2
-    ]
+    "origin": "752 2208 0"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "18.8 1.6 -55.2",
-    "origin_vec": [
-      18.8,
-      1.6,
-      -55.2
-    ]
+    "origin": "752 2208 64"
   },
   {
     "_fade": "1.0",
     "_light": "255 255 128 200",
     "classname": "light",
-    "origin": "20 2 -76.8",
-    "origin_vec": [
-      20,
-      2,
-      -76.80000000000001
-    ]
+    "origin": "800 3072 80"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_weapon_oar",
-    "origin": "12.8 0 81.6",
-    "origin_vec": [
-      12.8,
-      0,
-      81.6
-    ]
+    "origin": "512 -3264 0"
   },
   {
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "-38.4 0 28.8",
-    "origin_vec": [
-      -38.40000000000001,
-      0,
-      28.8
-    ],
+    "origin": "-1536 -1152 0",
     "rendercolor": "0 0 0",
     "target": "Bob"
   },
@@ -190,12 +110,7 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "-48 0 25.6",
-    "origin_vec": [
-      -48,
-      0,
-      25.6
-    ],
+    "origin": "-1920 -1024 0",
     "rendercolor": "0 0 0",
     "target": "Player"
   },
@@ -203,12 +118,7 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "-12.8 0 -25.6",
-    "origin_vec": [
-      -12.8,
-      0,
-      -25.6
-    ],
+    "origin": "-512 1024 0",
     "rendercolor": "0 0 0",
     "target": "Player"
   },
@@ -216,12 +126,7 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "-19.2 0 -32",
-    "origin_vec": [
-      -19.2,
-      0,
-      -32
-    ],
+    "origin": "-768 1280 0",
     "rendercolor": "0 0 0",
     "target": "Fred"
   },
@@ -229,12 +134,7 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "-6.4 0 -24",
-    "origin_vec": [
-      -6.4,
-      0,
-      -24
-    ],
+    "origin": "-256 960 0",
     "rendercolor": "0 0 0",
     "target": "Jeff"
   },
@@ -242,12 +142,7 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "11.2 0 -52.8",
-    "origin_vec": [
-      11.2,
-      0,
-      -52.8
-    ],
+    "origin": "448 2112 0",
     "rendercolor": "0 0 0",
     "target": "Jeff"
   },
@@ -255,249 +150,139 @@
     "angles": "0 0 0",
     "body": "1",
     "classname": "wanderyn_monster_darkling",
-    "origin": "4.8 0 -56",
-    "origin_vec": [
-      4.8,
-      0,
-      -56
-    ],
+    "origin": "192 2240 0",
     "rendercolor": "0 0 0",
     "target": "Player"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_lifeboat",
-    "origin": "15.2 0 85.6",
-    "origin_vec": [
-      15.2,
-      0,
-      85.6
-    ]
+    "origin": "608 -3424 0"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "1",
-    "origin": "6.4 0 69.2",
-    "origin_vec": [
-      6.4,
-      0,
-      69.2
-    ],
+    "origin": "256 -2768 0",
     "targetname": "Bob"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "2",
-    "origin": "5.2 0 60.8",
-    "origin_vec": [
-      5.2,
-      0,
-      60.8
-    ],
+    "origin": "208 -2432 0",
     "targetname": "Bob"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "3",
-    "origin": "-35.2 0 32",
-    "origin_vec": [
-      -35.2,
-      0,
-      32
-    ],
+    "origin": "-1408 -1280 0",
     "targetname": "Bob"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "1",
-    "origin": "-55.6 0 21.6",
-    "origin_vec": [
-      -55.6,
-      0,
-      21.6
-    ],
+    "origin": "-2224 -864 0",
     "targetname": "Jeff"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "1",
-    "origin": "-57.6 0 19.2",
-    "origin_vec": [
-      -57.6,
-      0,
-      19.2
-    ],
+    "origin": "-2304 -768 0",
     "targetname": "Fred"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "2",
-    "origin": "-41.6 0 16",
-    "origin_vec": [
-      -41.6,
-      0,
-      16
-    ],
+    "origin": "-1664 -640 0",
     "targetname": "Fred"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "2",
-    "origin": "-39.2 0 19.2",
-    "origin_vec": [
-      -39.2,
-      0,
-      19.2
-    ],
+    "origin": "-1568 -768 0",
     "targetname": "Jeff"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "3",
-    "origin": "-21.6 0 -29.2",
-    "origin_vec": [
-      -21.6,
-      0,
-      -29.2
-    ],
+    "origin": "-864 1168 0",
     "targetname": "Fred"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "3",
-    "origin": "-9.6 0 -19.2",
-    "origin_vec": [
-      -9.6,
-      0,
-      -19.2
-    ],
+    "origin": "-384 768 0",
     "targetname": "Jeff"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
     "number": "4",
-    "origin": "9.2 0 -49.6",
-    "origin_vec": [
-      9.2,
-      0,
-      -49.6
-    ],
+    "origin": "368 1984 0",
     "targetname": "Jeff"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_story",
-    "origin": "24.8 -4.4 -78.6",
-    "origin_vec": [
-      24.8,
-      -4.4,
-      -78.60000000000001
-    ],
+    "origin": "992 3144 -176",
     "targetname": "LoadLevel2"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_candle",
-    "origin": "-2.8 1.2 70",
-    "origin_vec": [
-      -2.8,
-      1.2,
-      70
-    ]
+    "origin": "-112 -2800 48"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_item_book",
-    "origin": "-54 0.8 -1.6",
-    "origin_vec": [
-      -54,
-      0.8,
-      -1.6
-    ]
+    "origin": "-2160 64 32"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "-67 10 9.6",
-    "origin_vec": [
-      -67,
-      10,
-      9.6
-    ],
+    "origin": "-2680 -384 400",
     "type": "2"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "-57.6 0.4 1.2",
-    "origin_vec": [
-      -57.6,
-      0.4,
-      1.2
-    ],
+    "origin": "-2304 -48 16",
     "type": "2"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "18.8 1.4 -61.6",
-    "origin_vec": [
-      18.8,
-      1.4,
-      -61.6
-    ],
+    "origin": "752 2464 56",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "18.8 1.4 -55.2",
-    "origin_vec": [
-      18.8,
-      1.4,
-      -55.2
-    ],
+    "origin": "752 2208 56",
     "type": "1"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "20 1.8 -76.8",
-    "origin_vec": [
-      20,
-      1.8,
-      -76.80000000000001
-    ]
+    "origin": "800 3072 72"
   },
   {
     "angles": "0 180 0",
     "classname": "wanderyn_item_torch",
-    "origin": "20 1.2 -76.4",
-    "origin_vec": [
-      20,
-      1.2,
-      -76.40000000000001
-    ]
+    "origin": "800 3056 48"
   },
   {
     "angles": "0 0 0",
     "classname": "wanderyn_effect",
-    "origin": "0.4 0.4 77.2",
-    "origin_vec": [
-      0.4,
-      0.4,
-      77.2
-    ],
+    "origin": "16 -3088 16",
     "type": "2"
   }
 ]
