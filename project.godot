@@ -13,7 +13,7 @@ config_version=5
 config/name="Wanderyn"
 config/description="A 3D adventure game - ported from VR"
 run/main_scene="res://scenes/levels/island.tscn"
-config/features=PackedStringArray("4.3", "Forward Plus")
+config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
@@ -61,4 +61,6 @@ attack={
 
 [rendering]
 
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true

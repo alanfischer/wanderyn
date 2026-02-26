@@ -175,8 +175,8 @@ func _position_player_on_floor(player: Node3D, pos: Vector3) -> void:
 
 func _trace_to_floor(pos: Vector3) -> Vector3:
 	var space_state = get_world_3d().direct_space_state
-	var start = pos + Vector3(0, 50, 0)
-	var end = pos - Vector3(0, 100, 0)
+	var start = pos + Vector3(0, 2, 0)
+	var end = pos - Vector3(0, 10, 0)
 
 	# Trace against layer 1 (static world geometry)
 	var query = PhysicsRayQueryParameters3D.create(start, end, 1)
