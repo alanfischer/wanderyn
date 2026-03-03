@@ -1,8 +1,0 @@
-data/Sprites/Terfire2/terfire3_low1.bmp
-data/Sprites/Terfire2/terfire3_low2.bmp
-data/Sprites/Terfire2/terfire3_low3.bmp
-data/Sprites/Terfire2/terfire3_low4.bmp
-data/Sprites/Terfire2/terfire3_low5.bmp
-data/Sprites/Terfire2/terfire3_low6.bmp
-data/Sprites/Terfire2/terfire3_low7.bmp
-data/Sprites/Terfire2/terfire3_low8.bmp

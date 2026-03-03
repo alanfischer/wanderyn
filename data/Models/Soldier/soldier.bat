@@ -1,1 +1,0 @@
-smd2tmsh -s3 soldier.ref -f10 idle1.smd -f10 idle2.smd -f10 idle3.smd -f30 walk.smd -f40 run.smd -f30 talk.smd -f30 standingtalk.smd -f30 longStandingWait.smd -f30 holdCrossBow.smd -f60 fireCrossBow.smd -f30 swordHoldStand.smd -f30 swordReady.smd -f40 swordAttack.smd -f40 dieForward.smd -f40 dieBackwards.smd -f30 deadForwards.smd -f30 deadBackwards.smd

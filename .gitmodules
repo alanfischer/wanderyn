@@ -1,0 +1,3 @@
+[submodule "extern/goldsrc-godot"]
+	path = extern/goldsrc-godot
+	url = ssh://git@github.com/alanfischer/goldsrc-godot

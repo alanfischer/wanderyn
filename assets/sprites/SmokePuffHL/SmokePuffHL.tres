@@ -1,0 +1,66 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL001.BMP" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL002.BMP" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL003.BMP" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL004.BMP" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL005.BMP" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL006.BMP" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL007.BMP" id="7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL008.BMP" id="8"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL009.BMP" id="9"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL010.BMP" id="10"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL011.BMP" id="11"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL012.BMP" id="12"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL013.BMP" id="13"]
+[ext_resource type="Texture2D" path="res://assets/sprites/SmokePuffHL/smokePuffHL014.BMP" id="14"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14")
+}],
+"loop": true,
+"name": &"default",
+"speed": 10.0
+}]

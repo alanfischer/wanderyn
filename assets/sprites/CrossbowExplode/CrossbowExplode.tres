@@ -1,0 +1,70 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode001.bmp" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode002.bmp" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode003.bmp" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode004.bmp" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode005.bmp" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode006.bmp" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode007.bmp" id="7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode008.bmp" id="8"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode009.bmp" id="9"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode010.bmp" id="10"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode011.bmp" id="11"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode012.bmp" id="12"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode013.bmp" id="13"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode014.bmp" id="14"]
+[ext_resource type="Texture2D" path="res://assets/sprites/CrossbowExplode/crossbowExplode015.bmp" id="15"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15")
+}],
+"loop": true,
+"name": &"default",
+"speed": 10.0
+}]

@@ -1,1 +1,0 @@
-smd2tmsh -s3 arrow.ref

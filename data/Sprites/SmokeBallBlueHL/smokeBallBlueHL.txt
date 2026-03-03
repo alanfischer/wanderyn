@@ -1,9 +1,0 @@
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL001.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL002.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL003.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL004.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL005.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL006.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL007.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL008.BMP
-data/Sprites/SmokeBallBlueHL/smokeBallBlueHL009.BMP

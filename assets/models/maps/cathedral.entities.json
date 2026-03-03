@@ -1,0 +1,273 @@
+[
+  {
+    "MaxRange": "4096",
+    "classname": "worldspawn",
+    "mapversion": "220",
+    "sounds": "1",
+    "wad": "textures.wad;"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "func_door",
+    "model": "*1",
+    "rendercolor": "0 0 0",
+    "speed": "100",
+    "wait": "4"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "info_player_start",
+    "origin": "32 -32 256"
+  },
+  {
+    "angles": "0 180 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "-32 -144 80"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 100",
+    "classname": "light",
+    "origin": "-32 -128 112"
+  },
+  {
+    "angles": "0 90 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "-192 832 80"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 150",
+    "classname": "light",
+    "origin": "-176 832 112"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "592 -320 64"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 150",
+    "classname": "light",
+    "origin": "592 -336 96"
+  },
+  {
+    "angles": "0 90 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "320 -752 0"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 100",
+    "classname": "light",
+    "origin": "336 -752 32"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_talltorch",
+    "origin": "672 48 -64"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 255 128 200",
+    "classname": "light",
+    "origin": "672 48 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_chest",
+    "origin": "608 48 -64"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_weapon_crossbow",
+    "origin": "608 48 -48",
+    "type": "1"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_chest",
+    "origin": "944 -928 448"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 255 128 200",
+    "classname": "light",
+    "origin": "352 -384 512"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_talltorch",
+    "origin": "352 -384 448"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_talltorch",
+    "origin": "464 800 592"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 255 128 200",
+    "classname": "light",
+    "origin": "464 800 656"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 255 128 300",
+    "classname": "light",
+    "origin": "256 -432 960"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_golem",
+    "origin": "256 -432 704",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "body": "2",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "944 -848 464",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "body": "2",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "928 -544 464",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "body": "2",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "400 -752 464",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "body": "2",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "368 96 464",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "body": "2",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "992 96 464",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "400 -48 -48",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "1024 -352 16",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "624 848 16",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "624 624 16",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_monster_darkling",
+    "origin": "48 976 16",
+    "rendercolor": "0 0 0"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_portal",
+    "origin": "640 -432 688"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "1024 512 64"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 100",
+    "classname": "light",
+    "origin": "1024 496 96"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "-32 -128 104"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "-176 832 104"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "1024 496 88"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "592 -336 88"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "672 48 -8",
+    "type": "1"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "336 -752 24"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "352 -384 504",
+    "type": "1"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "464 800 648",
+    "type": "1"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "640 -432 760",
+    "type": "3"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_item_torch",
+    "origin": "1128 752 56"
+  },
+  {
+    "angles": "0 0 0",
+    "classname": "wanderyn_effect",
+    "origin": "1112 752 80"
+  },
+  {
+    "_fade": "1.0",
+    "_light": "255 128 0 100",
+    "classname": "light",
+    "origin": "1112 752 88"
+  }
+]

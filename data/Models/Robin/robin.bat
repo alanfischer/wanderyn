@@ -1,1 +1,0 @@
-smd2tmsh -s3 robin.ref -f30 robinFly.smd -f30 robinTakeoff.smd -f30 robinLand.smd -f30 robinIdle.smd
