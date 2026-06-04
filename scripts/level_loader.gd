@@ -5,7 +5,6 @@ extends Node3D
 
 const SCALE := 0.025
 
-@export var entity_json_path: String = ""
 @export var player_scene: PackedScene
 
 var entities: Array = []
@@ -39,32 +38,16 @@ func _parse_yaw(ent: Dictionary) -> float:
 
 
 func _ready() -> void:
-	_load_entities()
+	_load_entities_from_scene()
 	_spawn_player()
 	_setup_entities()
 	_configure_fog()
 
 
-func _load_entities() -> void:
-	if entity_json_path.is_empty():
-		push_warning("No entity JSON path specified")
-		return
-
-	if not FileAccess.file_exists(entity_json_path):
-		push_warning("Entity file not found: " + entity_json_path)
-		return
-
-	var file = FileAccess.open(entity_json_path, FileAccess.READ)
-	var json_text = file.get_as_text()
-	file.close()
-
-	var json = JSON.new()
-	var error = json.parse(json_text)
-	if error != OK:
-		push_error("Failed to parse entity JSON: " + json.get_error_message())
-		return
-
-	entities = json.data
+func _load_entities_from_scene() -> void:
+	entities = []
+	_scan_node_for_entities(self)
+	print("Found %d entities in scene" % entities.size())
 
 	# Find spawn point
 	for ent in entities:
@@ -74,6 +57,38 @@ func _load_entities() -> void:
 			# Spawn yaw has an extra PI offset vs items (player camera faces -Z at y=0)
 			spawn_angle = _parse_yaw(ent) - PI
 			break
+
+
+func _scan_node_for_entities(node: Node) -> void:
+	if node.has_meta("entity"):
+		var ent = node.get_meta("entity")
+		if ent is Dictionary:
+			# Ensure it has classname and origin at minimum
+			if not ent.has("origin") and node is Node3D:
+				# Use node's own position if origin is missing in meta
+				# GoldSrc origin is string \"x y z\"
+				var pos = node.position
+				# Reverse the _parse_origin logic to get back to GoldSrc units/coords if needed
+				# but level_loader expects the dict to have GoldSrc strings.
+				# Actually, goldsrc-godot SHOULD have put the origin in meta.
+				pass
+			
+			entities.append(ent)
+			
+			# If it's a point entity that was already instantiated by goldsrc-godot,
+			# we might want to hide it or keep it as a marker.
+			# For now, we just collect the data.
+			# If we find a wanderyn_* class, we'll likely spawn a replacement in _setup_entities.
+			if ent.get("classname", "").begins_with("wanderyn_") or ent.get("classname", "") == "light":
+				node.visible = false # Hide the placeholder/importer version
+
+	for child in node.get_children():
+		_scan_node_for_entities(child)
+
+
+func _load_entities() -> void:
+	# Deprecated - now using _load_entities_from_scene
+	pass
 
 
 func _spawn_player() -> void:
@@ -146,7 +161,7 @@ func _register_with_story_manager() -> void:
 
 	# If this is the cathedral level and story hasn't progressed to LEVEL_2 yet,
 	# set it now (allows testing cathedral directly)
-	if "cathedral" in entity_json_path.to_lower():
+	if "cathedral" in name.to_lower():
 		if StoryManager.current_state < StoryManager.State.LEVEL_2:
 			StoryManager.current_state = StoryManager.State.LEVEL_2
 

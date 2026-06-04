@@ -1,13 +1,13 @@
-[gd_scene load_steps=10 format=3 uid="uid://cafil13kya5qx"]
+[gd_scene format=3 uid="uid://cafil13kya5qx"]
 
 [ext_resource type="PackedScene" path="res://assets/models/maps/cathedralNostep.scn" id="1_cathedral"]
 [ext_resource type="PackedScene" uid="uid://player" path="res://scenes/player.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/level_loader.gd" id="4_loader"]
-[ext_resource type="Script" path="res://scripts/audio_manager.gd" id="5_audio"]
+[ext_resource type="Script" uid="uid://ciwg08c8ntqaa" path="res://scripts/level_loader.gd" id="4_loader"]
+[ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="5_audio"]
 [ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="5_ecb6q"]
-[ext_resource type="Script" path="res://scripts/water.gd" id="6_water"]
+[ext_resource type="Script" uid="uid://d0cn7x2og0ak1" path="res://scripts/water.gd" id="6_water"]
 
-[sub_resource type="Shader" id="Shader_13r68"]
+[sub_resource type="Shader" id="Shader_p47sl"]
 code = "
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
@@ -52,35 +52,34 @@ void fragment() {
 }
 "
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_3yqi6"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_kyvlk"]
 render_priority = 0
-shader = SubResource("Shader_13r68")
+shader = SubResource("Shader_p47sl")
+shader_parameter/water_texture = ExtResource("5_ecb6q")
 shader_parameter/water_color = Color(0.1, 0.2, 0.3, 0.8)
 shader_parameter/texture_scale = 10.0
 shader_parameter/scroll_speed = Vector2(0.01, 0.005)
 shader_parameter/time = 0.0
 shader_parameter/opacity_distance = 5.0
-shader_parameter/water_texture = ExtResource("5_ecb6q")
 
-[sub_resource type="PlaneMesh" id="PlaneMesh_idast"]
+[sub_resource type="PlaneMesh" id="PlaneMesh_dacrx"]
 size = Vector2(10, 10)
 subdivide_width = 1
 subdivide_depth = 1
 
-[node name="Cathedral" type="Node3D"]
+[node name="Cathedral" type="Node3D" unique_id=858635720]
 script = ExtResource("4_loader")
-entity_json_path = "res://assets/models/maps/cathedralNostep.entities.json"
 
-[node name="Player" parent="." instance=ExtResource("2_player")]
+[node name="Player" parent="." unique_id=889613907 instance=ExtResource("2_player")]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=138205977]
 
-[node name="CathedralBSP" parent="." instance=ExtResource("1_cathedral")]
+[node name="CathedralBSP" parent="." unique_id=910435386 instance=ExtResource("1_cathedral")]
 
-[node name="Water" type="MeshInstance3D" parent="."]
+[node name="Water" type="MeshInstance3D" parent="." unique_id=2096435487]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.8, -1, -2.4)
-material_override = SubResource("ShaderMaterial_3yqi6")
-mesh = SubResource("PlaneMesh_idast")
+material_override = SubResource("ShaderMaterial_kyvlk")
+mesh = SubResource("PlaneMesh_dacrx")
 script = ExtResource("6_water")
 water_size = 10.0
 water_level = -1.0
@@ -89,9 +88,10 @@ scroll_speed = Vector2(0.01, 0.005)
 water_color = Color(0.1, 0.2, 0.3, 0.8)
 opacity_distance = 5.0
 
-[node name="AudioManager" type="Node" parent="."]
+[node name="AudioManager" type="Node" parent="." unique_id=2075750804]
 script = ExtResource("5_audio")
 music_path = "res://assets/music/glynRBrownGordianTombAdventuresSoftMono.ogg"
 
-[node name="UI" type="CanvasLayer" parent="."]
+[node name="UI" type="CanvasLayer" parent="." unique_id=524081081]
 
+[editable path="CathedralBSP"]

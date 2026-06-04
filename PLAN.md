@@ -55,18 +55,15 @@ scripts/
   mesh_collider.gd   # Runtime collision from glTF meshes
   water.gd           # Animated water plane
   sky.gd             # Day/night sky system
-  level_loader.gd    # Entity spawning (not currently used)
+  level_loader.gd    # Entity spawning from scene metadata
 
 tools/
-  bsp_to_gltf.py     # BSP30 -> glTF with --scale 0.025
-  terrain_to_gltf.py # Heightmap -> glTF with --scale 1.6 --height-scale 10.0
   convert_all.py     # Batch converter
 
 assets/models/maps/
-  island.glb              # Converted BSP
-  island.entities.json    # Extracted entities with spawn points
+  island.scn              # Imported BSP scene with entity metadata
   terrain.glb             # Converted terrain
-  cathedralNostep.glb     # Cathedral BSP
+  cathedralNostep.scn     # Cathedral BSP scene
 ```
 
 ### Terrain Conversion Command
@@ -93,9 +90,9 @@ python3 bsp_to_gltf.py \
 ## Next Steps
 
 ### Priority
-1. **Entity spawning** - Use `island.entities.json` to spawn player at `info_player_start`
+1. **Entity spawning** - Use scene metadata to spawn player at `info_player_start`
 2. **Level transitions** - Load cathedral when reaching exit trigger
-3. **Creature/NPC spawning** - Instantiate monsters from entity data
+3. **Creature/NPC spawning** - Instantiate monsters from entity metadata
 
 ### Future
 - Import character models (soldier, darkling, golem, etc.)
