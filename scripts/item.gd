@@ -60,7 +60,9 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 
 	if body.is_in_group("player") and body.has_method("pickup_item"):
-		body.pickup_item(self)
+		# Defer: this runs inside the Area3D body_entered physics callback, where
+		# reparenting nodes and toggling monitoring is illegal. Run it at idle.
+		body.pickup_item.call_deferred(self)
 
 
 func use() -> void:

@@ -26,6 +26,15 @@ func _parse_origin(ent: Dictionary) -> Vector3:
 	return Vector3(-x * SCALE, z * SCALE, y * SCALE)
 
 
+## Position for an entity. Prefers the importer-placed node transform captured
+## during _scan_node_for_entities; falls back to converting the raw origin for
+## entities that weren't sourced from a scene node.
+func _entity_origin(ent: Dictionary) -> Vector3:
+	if ent.has("_pos"):
+		return ent["_pos"]
+	return _parse_origin(ent)
+
+
 ## Convert raw GoldSrc yaw angle to Godot rotation.y (C++ convention).
 func _parse_yaw(ent: Dictionary) -> float:
 	if ent.has("angles"):
@@ -53,7 +62,7 @@ func _load_entities_from_scene() -> void:
 	for ent in entities:
 		var classname = ent.get("classname", "")
 		if classname == "info_player_start":
-			spawn_point = _parse_origin(ent)
+			spawn_point = _entity_origin(ent)
 			# Spawn yaw has an extra PI offset vs items (player camera faces -Z at y=0)
 			spawn_angle = _parse_yaw(ent) - PI
 			break
@@ -63,24 +72,18 @@ func _scan_node_for_entities(node: Node) -> void:
 	if node.has_meta("entity"):
 		var ent = node.get_meta("entity")
 		if ent is Dictionary:
-			# Ensure it has classname and origin at minimum
-			if not ent.has("origin") and node is Node3D:
-				# Use node's own position if origin is missing in meta
-				# GoldSrc origin is string \"x y z\"
-				var pos = node.position
-				# Reverse the _parse_origin logic to get back to GoldSrc units/coords if needed
-				# but level_loader expects the dict to have GoldSrc strings.
-				# Actually, goldsrc-godot SHOULD have put the origin in meta.
-				pass
-			
+			# Capture the importer-placed transform so spawners position their
+			# replacements off the actual placeholder node rather than re-parsing
+			# the raw GoldSrc "origin" string. (The importer bakes position but
+			# NOT yaw, so rotation still comes from _parse_yaw.)
+			if node is Node3D:
+				ent["_pos"] = (node as Node3D).global_position
+
 			entities.append(ent)
-			
-			# If it's a point entity that was already instantiated by goldsrc-godot,
-			# we might want to hide it or keep it as a marker.
-			# For now, we just collect the data.
-			# If we find a wanderyn_* class, we'll likely spawn a replacement in _setup_entities.
+
+			# Hide the importer's placeholder; we spawn a replacement in _setup_entities.
 			if ent.get("classname", "").begins_with("wanderyn_") or ent.get("classname", "") == "light":
-				node.visible = false # Hide the placeholder/importer version
+				node.visible = false
 
 	for child in node.get_children():
 		_scan_node_for_entities(child)
@@ -207,7 +210,7 @@ func _create_light(ent: Dictionary) -> void:
 	if not ent.has("origin"):
 		return
 
-	var pos = _parse_origin(ent)
+	var pos = _entity_origin(ent)
 
 	# Parse light color and intensity
 	var light_str = ent.get("_light", "255 255 255 200")
@@ -266,7 +269,7 @@ func _spawn_item(ent: Dictionary, model_path: String, item_scale: float = 0.025)
 		return
 
 	var item = scene.instantiate()
-	item.position = _parse_origin(ent)
+	item.position = _entity_origin(ent)
 
 	# Apply scale to match BSP world scale
 	item.scale = Vector3(item_scale, item_scale, item_scale)
@@ -296,7 +299,7 @@ func _spawn_physics_item(ent: Dictionary, model_path: String, collision_size: Ve
 	body.angular_damp = 3.0
 
 	# Spawn slightly above to let physics drop it
-	body.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	body.position = _entity_origin(ent) + Vector3(0, 0.5, 0)
 	body.rotation.y = _parse_yaw(ent)
 
 	# Add physics collision shape
@@ -332,7 +335,7 @@ func _spawn_weapon(ent: Dictionary, model_path: String, weapon_name: String) -> 
 		weapon.damage = 2.0
 
 	# Spawn slightly above to let physics drop it
-	weapon.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	weapon.position = _entity_origin(ent) + Vector3(0, 0.5, 0)
 	weapon.rotation.y = _parse_yaw(ent)
 
 	# Add physics collision shape (for hitting ground)
@@ -366,8 +369,14 @@ func _spawn_crossbow(ent: Dictionary) -> void:
 	crossbow.name = "Crossbow"
 	crossbow.pickup_radius = 1.2
 
-	crossbow.position = _parse_origin(ent) + Vector3(0, 0.5, 0)
+	# Pin at the authored position. This alcove has no solid collision floor
+	# beneath it, so a gravity-driven RigidBody would fall straight through the
+	# world (unlike the island sword, which lands on solid terrain). Freezing
+	# keeps it exactly where the level designer placed it, like the static decor
+	# (torches/candle) next to it. Pickup still works via the child Area3D.
+	crossbow.position = _entity_origin(ent)
 	crossbow.rotation.y = _parse_yaw(ent)
+	crossbow.freeze = true
 
 	# Add physics collision shape
 	var collision = CollisionShape3D.new()
@@ -396,7 +405,7 @@ func _spawn_creature(ent: Dictionary, model_path: String, creature_class: GDScri
 
 	# Create creature instance with proper class
 	var creature = creature_class.new()
-	creature.position = _parse_origin(ent)
+	creature.position = _entity_origin(ent)
 	creature.rotation.y = _parse_yaw(ent)
 
 	# Store entity name if present (for story system)
@@ -424,7 +433,7 @@ func _spawn_soldier(ent: Dictionary) -> void:
 		return
 
 	var soldier = Soldier.new()
-	soldier.position = _parse_origin(ent)
+	soldier.position = _entity_origin(ent)
 	soldier.rotation.y = _parse_yaw(ent)
 
 	# Set soldier name from targetname
@@ -459,7 +468,7 @@ func _spawn_darkling(ent: Dictionary) -> void:
 		return
 
 	var darkling = Darkling.new()
-	darkling.position = _parse_origin(ent)
+	darkling.position = _entity_origin(ent)
 	darkling.rotation.y = _parse_yaw(ent)
 
 	# Set skin from "body" property
@@ -487,7 +496,7 @@ func _spawn_story_point(ent: Dictionary) -> void:
 		return
 
 	var point = StoryPoint.new()
-	point.position = _parse_origin(ent)
+	point.position = _entity_origin(ent)
 
 	# Set story point properties
 	point.character_name = ent.get("targetname", "")
@@ -512,7 +521,7 @@ func _spawn_candle(ent: Dictionary) -> void:
 		return
 
 	var candle = Candle.new()
-	candle.position = _parse_origin(ent)
+	candle.position = _entity_origin(ent)
 	candle.rotation.y = _parse_yaw(ent)
 
 	# Instantiate the model as a child
@@ -536,7 +545,7 @@ func _spawn_torch(ent: Dictionary) -> void:
 		return
 
 	var torch = Torch.new()
-	torch.position = _parse_origin(ent)
+	torch.position = _entity_origin(ent)
 	torch.rotation.y = _parse_yaw(ent)
 
 	var model = model_scene.instantiate()
@@ -562,7 +571,7 @@ func _spawn_talltorch(ent: Dictionary) -> void:
 		return
 
 	var talltorch = Talltorch.new()
-	talltorch.position = _parse_origin(ent)
+	talltorch.position = _entity_origin(ent)
 	talltorch.rotation.y = _parse_yaw(ent)
 
 	var model = model_scene.instantiate()
@@ -584,7 +593,7 @@ func _spawn_golem(ent: Dictionary) -> void:
 		return
 
 	var golem = Golem.new()
-	golem.position = _parse_origin(ent)
+	golem.position = _entity_origin(ent)
 	golem.rotation.y = _parse_yaw(ent)
 
 	# Instantiate the model as a child
@@ -620,7 +629,7 @@ func _spawn_portal(ent: Dictionary) -> void:
 	portal.collision_layer = 1  # World layer
 	portal.collision_mask = 0   # Doesn't need to detect anything
 
-	portal.position = _parse_origin(ent)
+	portal.position = _entity_origin(ent)
 	portal.rotation.y = _parse_yaw(ent)
 
 	# Add collision shape - portal frame is roughly an arch
@@ -656,7 +665,7 @@ func _spawn_effect(ent: Dictionary) -> void:
 		_spawn_portal_sprite(ent)
 		return
 
-	var pos = _parse_origin(ent)
+	var pos = _entity_origin(ent)
 
 	# Create flame effect node
 	var effect = Node3D.new()
@@ -827,7 +836,7 @@ func _spawn_portal_sprite(ent: Dictionary) -> void:
 	if not ent.has("origin"):
 		return
 
-	var pos = _parse_origin(ent)
+	var pos = _entity_origin(ent)
 
 	# Load portal sprite frames into an array
 	var textures: Array[Texture2D] = []
