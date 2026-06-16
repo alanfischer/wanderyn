@@ -1,3 +1,6 @@
 [submodule "extern/goldsrc-godot"]
 	path = extern/goldsrc-godot
 	url = ssh://git@github.com/alanfischer/goldsrc-godot
+[submodule "extern/hop-godot"]
+	path = extern/hop-godot
+	url = ssh://git@github.com/alanfischer/hop-godot
