@@ -5,6 +5,7 @@ extends Node3D
 
 const SCALE := 0.025
 
+@export var bsp_name: String = ""
 @export var player_scene: PackedScene
 
 var entities: Array = []
@@ -47,6 +48,11 @@ func _parse_yaw(ent: Dictionary) -> float:
 
 
 func _ready() -> void:
+	if not bsp_name.is_empty():
+		var converter := BspConverter.new()
+		var bsp_root := converter.convert(bsp_name)
+		if bsp_root:
+			add_child(bsp_root)
 	_load_entities_from_scene()
 	_spawn_player()
 	_setup_entities()
