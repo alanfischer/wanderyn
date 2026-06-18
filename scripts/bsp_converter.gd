@@ -40,6 +40,7 @@ func convert(bsp_name: String) -> Node3D:
 		bsp.add_wad(wad)
 
 	bsp.build_mesh()
+	print("BspConverter: build_mesh done")
 	_apply_overbright(bsp, OVERBRIGHT)
 
 	var root := Node3D.new()
@@ -58,15 +59,19 @@ func convert(bsp_name: String) -> Node3D:
 			root.set_meta("light_grid", light_grid)
 
 	if bsp.has_method("get_pvs_blob"):
+		print("BspConverter: extracting PVS ...")
 		var pvs_blob: PackedByteArray = bsp.get_pvs_blob()
 		if not pvs_blob.is_empty():
 			root.set_meta("pvs_data", pvs_blob)
+		print("BspConverter: PVS done")
 
+	print("BspConverter: reparenting children ...")
 	for child in bsp.get_children():
 		bsp.remove_child(child)
 		root.add_child(child)
 	bsp.free()
 	_set_owner_recursive(root, root)
+	print("BspConverter: packing scene ...")
 
 	var scene := PackedScene.new()
 	var pack_err := scene.pack(root)
@@ -75,6 +80,7 @@ func convert(bsp_name: String) -> Node3D:
 		root.free()
 		return null
 
+	print("BspConverter: saving scene ...")
 	var save_err := ResourceSaver.save(scene, scn_path)
 	if save_err != OK:
 		push_warning("BspConverter: failed to save %s: %s" % [scn_path, error_string(save_err)])
