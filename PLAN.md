@@ -18,7 +18,7 @@ Porting the original Wanderyn VR chamber game from toadlet engine to Godot 4.
 - Cathedral level (`scenes/levels/cathedral.tscn`) - basic setup with BSP
 
 **Phase 3: Player Controller**
-- First-person CharacterBody3D player (`scripts/player.gd`)
+- First-person player (`scripts/player.gd`) on pmove's `PmoveCharacter3D` (GoldSrc movement)
 - WASD movement, mouse look, jump, sprint
 - Fly mode (F key) for debugging
 - Player scene (`scenes/player.tscn`) with capsule collision

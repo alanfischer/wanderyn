@@ -1,5 +1,8 @@
-extends CharacterBody3D
+extends PmoveCharacter3D
 ## First-Person Player Controller
+##
+## Movement is pmove's GoldSrc walk (stepping, sliding, friction, air control);
+## this script feeds it input and handles look, items and underwater fog.
 ##
 ## Controls:
 ##   WASD - Move
@@ -14,11 +17,9 @@ extends CharacterBody3D
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 10.0
 @export var jump_velocity: float = 6.0
-@export var air_control: float = 0.3
 
 @export_group("Physics")
 @export var gravity_multiplier: float = 1.5
-@export var friction: float = 10.0
 
 @export_group("Camera")
 @export var mouse_sensitivity: float = 0.003
@@ -38,17 +39,34 @@ var fly_mode: bool = false
 var held_item: Item = null
 
 const STEP_HEIGHT: float = 0.15  # Original: setStairStep(6), 6 * 0.025 = 0.15
+const STAND_HEIGHT: float = 2.5  # Matches the capsule in player.tscn
+const EYE_HEIGHT: float = 2.2    # Matches the camera in player.tscn
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func _ready() -> void:
+	config = _make_movement_config()
+	super()
 	add_to_group("player")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	floor_max_angle = deg_to_rad(70)
-	floor_snap_length = 0.2
-	max_slides = 6
 	_restore_weapon()
+
+
+func _make_movement_config() -> MovementConfig:
+	var cfg := MovementConfig.new()
+	# pmove's "walk" modifier slows to walk_mult of max_speed, so sprint is the
+	# cap and not sprinting is walking.
+	cfg.max_speed = sprint_speed
+	cfg.walk_mult = walk_speed / sprint_speed
+	cfg.jump_speed = jump_velocity
+	cfg.gravity = gravity * gravity_multiplier
+	cfg.step_height = STEP_HEIGHT
+	cfg.stand_height = STAND_HEIGHT
+	cfg.stand_eye = EYE_HEIGHT
+	cfg.crouch_height = STAND_HEIGHT * 0.5
+	cfg.crouch_eye = EYE_HEIGHT * 0.5
+	return cfg
 
 
 func _restore_weapon() -> void:
@@ -73,6 +91,7 @@ func _input(event: InputEvent) -> void:
 		if camera:
 			camera.rotate_x(-event.relative.y * mouse_sensitivity)
 			camera.rotation.x = clamp(camera.rotation.x, -PI/2 + 0.1, PI/2 - 0.1)
+			pitch = camera.rotation.x
 
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
@@ -91,11 +110,12 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if fly_mode:
 		_fly_movement(delta)
+		move_and_slide()
 	else:
-		_walk_movement(delta)
-		_try_step_up()
+		super(delta)
 
-	move_and_slide()
+	if camera:
+		camera.position.y = eye_height
 
 	# Check underwater state
 	_update_underwater_state()
@@ -106,70 +126,10 @@ func _physics_process(delta: float) -> void:
 		position.z = clamp(position.z, bounds_min.y, bounds_max.y)
 
 
-func _walk_movement(delta: float) -> void:
-	# Gravity
-	if not is_on_floor():
-		velocity.y -= gravity * gravity_multiplier * delta
-
-	# Jump
-	if Input.is_key_pressed(KEY_SPACE) and is_on_floor():
-		velocity.y = jump_velocity
-
-	# Movement input
-	var input_dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W):
-		input_dir.y -= 1
-	if Input.is_key_pressed(KEY_S):
-		input_dir.y += 1
-	if Input.is_key_pressed(KEY_A):
-		input_dir.x -= 1
-	if Input.is_key_pressed(KEY_D):
-		input_dir.x += 1
-	input_dir = input_dir.normalized()
-
-	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
-	var speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else walk_speed
-
-	if is_on_floor():
-		if direction:
-			velocity.x = direction.x * speed
-			velocity.z = direction.z * speed
-		else:
-			velocity.x = move_toward(velocity.x, 0, friction * delta * walk_speed)
-			velocity.z = move_toward(velocity.z, 0, friction * delta * walk_speed)
-	else:
-		if direction:
-			velocity.x = lerp(velocity.x, direction.x * speed, air_control * delta)
-			velocity.z = lerp(velocity.z, direction.z * speed, air_control * delta)
-
-
-func _try_step_up() -> void:
-	if not is_on_floor():
-		return
-
-	# Only step up if we have horizontal movement
-	var horizontal_vel = Vector3(velocity.x, 0, velocity.z)
-	if horizontal_vel.length() < 0.01:
-		return
-
-	# Check if forward motion is blocked
-	var delta_move = horizontal_vel * get_physics_process_delta_time()
-	if not test_move(global_transform, delta_move):
-		return  # Not blocked, no step needed
-
-	# Try stepping up
-	var step_up = Vector3(0, STEP_HEIGHT, 0)
-	if test_move(global_transform, step_up):
-		return  # Can't move up (ceiling or obstacle above)
-
-	# Check if forward motion works from the raised position
-	var raised_transform = global_transform
-	raised_transform.origin += step_up
-	if test_move(raised_transform, delta_move):
-		return  # Still blocked even after stepping up
-
-	# Step up succeeded — apply the height change
-	global_transform = raised_transform
+## pmove's walk key slows down; here holding sprint is what speeds up.
+func _read_input() -> void:
+	super()
+	walk = not Input.is_action_pressed(&"sprint")
 
 
 func _fly_movement(_delta: float) -> void:
@@ -226,13 +186,14 @@ func drop_item() -> void:
 	var item = held_item
 	held_item = null
 
-	# Reparent to level
-	var world_pos = item.global_position
-	var world_rot = item.global_rotation
+	# Reparent to level, keeping its world pose. The transform is set before
+	# add_child so the physics server gets it on entering the tree; setting it
+	# afterwards is a queued notification a physics tick can overwrite.
+	var world_xform = item.global_transform.orthonormalized()
+	var level = get_parent()
 	item.get_parent().remove_child(item)
-	get_parent().add_child(item)
-	item.global_position = world_pos
-	item.global_rotation = world_rot
+	item.transform = level.global_transform.affine_inverse() * world_xform
+	level.add_child(item)
 
 	item.dropped()
 

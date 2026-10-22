@@ -633,7 +633,7 @@ func _fade_to_credits() -> void:
 	)
 
 
-func _credits_screen_behavior(screen_num: int, texture_path: String, next_state: State) -> void:
+func _credits_screen_behavior(_screen_num: int, texture_path: String, next_state: State) -> void:
 	if credits_canvas == null:
 		return
 

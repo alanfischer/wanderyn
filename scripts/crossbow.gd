@@ -77,15 +77,16 @@ func _fire_arrow() -> void:
 	# Offset spawn slightly forward so it doesn't hit the crossbow
 	spawn_pos += direction * 0.1
 
-	# Add to scene first so transforms work correctly
-	get_tree().root.add_child(arrow)
-
-	arrow.global_position = spawn_pos
-
-	# Orient the arrow RigidBody to face the direction
+	# Place the arrow before adding it to the scene. Entering the tree hands the
+	# physics server its transform immediately, whereas moving it afterwards is a
+	# queued notification that a physics tick in between can overwrite, sending
+	# the arrow off from the world origin. The root's transform is identity, so
+	# local here is global.
+	arrow.transform = Transform3D(Basis.IDENTITY, spawn_pos)
 	if direction.length() > 0.01:
-		var target_pos = spawn_pos + direction
-		arrow.look_at(target_pos, Vector3.UP)
+		arrow.transform = arrow.transform.looking_at(spawn_pos + direction, Vector3.UP)
+
+	get_tree().root.add_child(arrow)
 
 	# Rotate model so arrow tip points forward (-Z in parent space)
 	# The arrow model's tip points along +Y, rotate -90 on X to point it along -Z
@@ -96,11 +97,9 @@ func _fire_arrow() -> void:
 	# Connect collision signal
 	arrow.body_entered.connect(_on_arrow_hit.bind(arrow))
 
-	# Auto-destroy after 5 seconds
-	get_tree().create_timer(5.0).timeout.connect(func():
-		if is_instance_valid(arrow):
-			arrow.queue_free()
-	)
+	# Auto-destroy after 5 seconds. Bound to the arrow itself, so the connection
+	# goes away with it when it hits something first.
+	get_tree().create_timer(5.0).timeout.connect(arrow.queue_free)
 
 
 func _on_arrow_hit(body: Node, arrow: RigidBody3D) -> void:
@@ -166,8 +165,8 @@ func _play_impact_sound(at_position: Vector3) -> void:
 		audio.volume_db = 6.0  # Original: setGain(2) ~ +6dB
 		audio.max_distance = 20.0
 		audio.bus = "SFX"
-		audio.global_position = at_position
 		get_tree().root.add_child(audio)
+		audio.global_position = at_position
 		audio.play()
 		audio.finished.connect(func(): audio.queue_free())
 
@@ -189,15 +188,14 @@ func _spawn_explosion_effect(at_position: Vector3) -> void:
 
 	# Create effect node
 	var effect_node = Node3D.new()
-	effect_node.global_position = at_position
 
 	# Create MeshInstance3D with QuadMesh
-	var mesh_instance = MeshInstance3D.new()
-	mesh_instance.name = "ExplosionMesh"
+	var explosion_mesh = MeshInstance3D.new()
+	explosion_mesh.name = "ExplosionMesh"
 
 	var quad = QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)  # Original scale 80 * 0.025 = 2.0
-	mesh_instance.mesh = quad
+	explosion_mesh.mesh = quad
 
 	# Create shader material with additive blending
 	var shader_code = """
@@ -218,15 +216,15 @@ void fragment() {
 	var mat = ShaderMaterial.new()
 	mat.shader = shader
 	mat.set_shader_parameter("effect_texture", textures[0])
-	mesh_instance.material_override = mat
+	explosion_mesh.material_override = mat
 
 	# Store animation data
-	mesh_instance.set_meta("effect_textures", textures)
-	mesh_instance.set_meta("effect_frame", 0)
-	mesh_instance.set_meta("effect_timer", 0.0)
-	mesh_instance.set_meta("effect_fps", 16.0)
+	explosion_mesh.set_meta("effect_textures", textures)
+	explosion_mesh.set_meta("effect_frame", 0)
+	explosion_mesh.set_meta("effect_timer", 0.0)
+	explosion_mesh.set_meta("effect_fps", 16.0)
 
-	effect_node.add_child(mesh_instance)
+	effect_node.add_child(explosion_mesh)
 
 	# Add script for animation and billboarding
 	var script_code = """
@@ -277,3 +275,4 @@ func _process(delta: float) -> void:
 	effect_node.set_script(script)
 
 	get_tree().root.add_child(effect_node)
+	effect_node.global_position = at_position

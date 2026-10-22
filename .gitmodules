@@ -4,3 +4,6 @@
 [submodule "extern/hop-godot"]
 	path = extern/hop-godot
 	url = ssh://git@github.com/alanfischer/hop-godot
+[submodule "extern/pmove-godot"]
+	path = extern/pmove-godot
+	url = ssh://git@github.com/alanfischer/pmove-godot

@@ -270,7 +270,7 @@ func _roll_behavior(delta: float) -> void:
 	play_animation("roll")
 
 	# Check for any collision and deal damage to entities
-	var has_collision = is_on_floor() or is_on_wall() or get_slide_collision_count() > 0
+	var has_collision = on_floor or is_on_wall() or get_slide_collision_count() > 0
 
 	if has_collision:
 		# Deal damage to player or soldiers we collided with during roll
@@ -457,11 +457,11 @@ func _jump_behavior(_delta: float) -> void:
 		return
 
 	# Track if we've left the ground
-	if not is_on_floor():
+	if not on_floor:
 		was_in_air = true
 
 	# Deal damage on landing
-	if was_in_air and is_on_floor():
+	if was_in_air and on_floor:
 		if not attack_hit:
 			attack_hit = true
 			_deal_attack_damage()

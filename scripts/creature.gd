@@ -1,8 +1,11 @@
-extends CharacterBody3D
+extends PmoveCharacter3D
 class_name Creature
 ## Base class for NPCs (soldiers, darklings, etc.)
 ##
-## Provides gravity, health, movement, and animation support.
+## Provides health, movement, and animation support. Movement is pmove's GoldSrc
+## walk: subclasses set the horizontal velocity they want in _think() and the
+## base class steers pmove toward it, so gravity, stepping and sliding are pmove's.
+## A full velocity write (a hop, a lunge) still lands as-is, like a knockback.
 
 @export_group("Movement")
 @export var walk_speed: float = 3.0
@@ -30,6 +33,24 @@ func _ready() -> void:
 	add_to_group("creatures")
 	_find_components()
 	_setup_collision()
+	config = _make_movement_config()
+	read_input = false
+	super()
+
+
+## pmove resizes the hull to stand_height, so it has to match the capsule
+## _setup_collision made. Creatures never crouch, so the crouch hull is the same.
+func _make_movement_config() -> MovementConfig:
+	var cfg := MovementConfig.new()
+	var height := cfg.stand_height
+	for child in get_children():
+		if child is CollisionShape3D:
+			if child.shape is CapsuleShape3D:
+				height = child.shape.height
+			break
+	cfg.stand_height = height
+	cfg.crouch_height = height
+	return cfg
 
 
 func _find_components() -> void:
@@ -67,14 +88,6 @@ func _setup_collision() -> void:
 	collision_layer = 2  # NPC layer
 	collision_mask = 3   # Collide with world (1) and other characters (2)
 
-	# Allow walking on steeper terrain
-	floor_max_angle = deg_to_rad(80)  # Default is 45
-	floor_snap_length = 0.5  # Snap to floor to handle bumps
-	floor_block_on_wall = false  # Don't get stuck on steep walls
-
-	# Step climbing - max step height
-	max_slides = 6
-
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -83,15 +96,26 @@ func _physics_process(delta: float) -> void:
 	if damage_cooldown > 0:
 		damage_cooldown -= delta
 
-	_apply_gravity(delta)
 	_think(delta)
-	move_and_slide()
+	# Collision off means hidden (a darkling waiting to drop in): nothing to walk on.
+	if collision_mask != 0:
+		_steer_toward_velocity()
+		super(delta)
 	_check_attack_collision()
 
 
-func _apply_gravity(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= gravity * gravity_multiplier * delta
+## Turn the horizontal velocity _think() asked for into pmove input: wish that way
+## at exactly that speed, so ground friction and acceleration settle on it.
+func _steer_toward_velocity() -> void:
+	config.gravity = gravity * gravity_multiplier
+	var wish := Vector3(velocity.x, 0, velocity.z)
+	var speed := wish.length()
+	if speed < 0.01:
+		move_input = Vector2.ZERO
+		return
+	config.max_speed = speed
+	var local := Basis(Vector3.UP, rotation.y).inverse() * (wish / speed)
+	move_input = Vector2(local.x, local.z)
 
 
 func _think(_delta: float) -> void:

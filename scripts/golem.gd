@@ -71,7 +71,7 @@ func _think(delta: float) -> void:
 			pass
 
 
-func _stand_behavior(delta: float) -> void:
+func _stand_behavior(_delta: float) -> void:
 	velocity.x = 0
 	velocity.z = 0
 
@@ -211,7 +211,6 @@ func _spawn_rock() -> void:
 	# Also add forward offset since hand extends during throw animation
 	var hand_offset = global_transform.basis * Vector3(-0.5, 2.5, -1.0)
 	var spawn_pos = global_position + hand_offset
-	rock.global_position = spawn_pos
 
 	# Calculate direction toward player from golem center (not hand offset) to avoid systematic miss
 	var aim_origin = global_position + Vector3(0, 2.5, 0)
@@ -219,8 +218,9 @@ func _spawn_rock() -> void:
 	var direction = (target_pos - aim_origin).normalized()
 	rock.linear_velocity = direction * 25.0  # 200 units/sec * 0.125 scale
 
-	# Add to scene tree
+	# Add to scene tree (global_position needs the node inside the tree)
 	get_tree().root.add_child(rock)
+	rock.global_position = spawn_pos
 
 	# Play throw sound
 	_play_throw_sound()
@@ -228,11 +228,9 @@ func _spawn_rock() -> void:
 	# Connect collision signal
 	rock.body_entered.connect(_on_rock_hit.bind(rock))
 
-	# Auto-destroy after 5 seconds
-	get_tree().create_timer(5.0).timeout.connect(func():
-		if is_instance_valid(rock):
-			rock.queue_free()
-	)
+	# Auto-destroy after 5 seconds. Connecting to the rock's own method (not a lambda
+	# capturing it) lets Godot drop the connection if a hit already freed the rock.
+	get_tree().create_timer(5.0).timeout.connect(rock.queue_free)
 
 	rock_thrown.emit(rock)
 
@@ -277,8 +275,8 @@ func _play_rock_impact_sound(at_position: Vector3) -> void:
 		audio.volume_db = 6.0
 		audio.max_distance = 30.0
 		audio.bus = "SFX"
-		audio.global_position = at_position
 		get_tree().root.add_child(audio)
+		audio.global_position = at_position
 		audio.play()
 		audio.finished.connect(func(): audio.queue_free())
 
@@ -297,15 +295,14 @@ func _spawn_smoke_effect(at_position: Vector3) -> void:
 
 	# Create effect node
 	var effect_node = Node3D.new()
-	effect_node.global_position = at_position
 
 	# Create MeshInstance3D with QuadMesh
-	var mesh_instance = MeshInstance3D.new()
-	mesh_instance.name = "SmokeMesh"
+	var smoke_mesh = MeshInstance3D.new()
+	smoke_mesh.name = "SmokeMesh"
 
 	var quad = QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)  # Original scale 80 * 0.025 = 2.0
-	mesh_instance.mesh = quad
+	smoke_mesh.mesh = quad
 
 	# Create shader material with additive blending
 	var shader_code = """
@@ -326,15 +323,15 @@ void fragment() {
 	var mat = ShaderMaterial.new()
 	mat.shader = shader
 	mat.set_shader_parameter("effect_texture", textures[0])
-	mesh_instance.material_override = mat
+	smoke_mesh.material_override = mat
 
 	# Store animation data
-	mesh_instance.set_meta("effect_textures", textures)
-	mesh_instance.set_meta("effect_frame", 0)
-	mesh_instance.set_meta("effect_timer", 0.0)
-	mesh_instance.set_meta("effect_fps", 16.0)
+	smoke_mesh.set_meta("effect_textures", textures)
+	smoke_mesh.set_meta("effect_frame", 0)
+	smoke_mesh.set_meta("effect_timer", 0.0)
+	smoke_mesh.set_meta("effect_fps", 16.0)
 
-	effect_node.add_child(mesh_instance)
+	effect_node.add_child(smoke_mesh)
 
 	# Add script for animation and billboarding
 	var script_code = """
@@ -385,6 +382,7 @@ func _process(delta: float) -> void:
 	effect_node.set_script(script)
 
 	get_tree().root.add_child(effect_node)
+	effect_node.global_position = at_position
 
 
 func _play_sound_3d(stream: AudioStream, volume: float = 0.0) -> void:

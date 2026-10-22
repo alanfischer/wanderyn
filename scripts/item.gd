@@ -83,6 +83,8 @@ func equipped(new_owner: Node3D, silent: bool = false) -> void:
 	if not silent:
 		_play_sound(pickup_sound)
 
+	picked_up.emit(new_owner)
+
 
 func dropped() -> void:
 	owner_entity = null

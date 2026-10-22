@@ -245,11 +245,11 @@ func _update_eye_tracking() -> void:
 		var eye_world_pos = skeleton.to_global(bone_pose.origin)
 		var to_target_3d = look_target - eye_world_pos
 		var dist_h = Vector2(to_target_3d.x, to_target_3d.z).length()
-		var pitch = atan2(to_target_3d.y, dist_h)
-		pitch = clamp(pitch, -0.5, 0.5)
+		var eye_pitch = atan2(to_target_3d.y, dist_h)
+		eye_pitch = clamp(eye_pitch, -0.5, 0.5)
 
 		# Build rotation: yaw around Z, pitch around X (in rest frame)
-		var eye_quat = Quaternion(Vector3(0, 0, 1), full_yaw) * Quaternion(Vector3(1, 0, 0), pitch)
+		var eye_quat = Quaternion(Vector3(0, 0, 1), full_yaw) * Quaternion(Vector3(1, 0, 0), eye_pitch)
 
 		# Apply to REST pose (absolute in skeleton space, like head does)
 		var rest_pose = skeleton.get_bone_global_rest(eye_idx)

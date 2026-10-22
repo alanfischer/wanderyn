@@ -10,6 +10,11 @@ height = 2.5
 collision_layer = 2
 collision_mask = 3
 script = ExtResource("1_player")
+action_left = &"move_left"
+action_right = &"move_right"
+action_forward = &"move_forward"
+action_back = &"move_backward"
+action_jump = &"jump"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)

@@ -67,7 +67,7 @@ func _hop_behavior(_delta: float) -> void:
 	play_animation("frogHop", false)
 
 	# Check if landed
-	if is_on_floor() and velocity.y <= 0:
+	if on_floor and velocity.y <= 0:
 		current_state = State.IDLE
 		idle_timer = 0.0
 
