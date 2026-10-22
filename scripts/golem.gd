@@ -12,6 +12,9 @@ enum State { STAND, ROAR, WALK, THROW, DIE }
 const ATTACK_RANGE: float = 10.0  # Distance to throw rocks
 const SPOT_RANGE: float = 10.0   # Distance to spot player and roar
 const WALK_SPEED_GOLEM: float = 1.75  # 14 units/sec * 0.125 scale
+const ROAR_SOUND: AudioStream = preload("res://assets/sounds/golem_roar.ogg")
+const THROW_SOUND: AudioStream = preload("res://assets/sounds/mortar.ogg")
+const ROCK_IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 
 var current_state: State = State.STAND
 var has_spotted_target: bool = false
@@ -256,133 +259,29 @@ func _on_rock_hit(body: Node, rock: RigidBody3D) -> void:
 
 
 func _play_roar_sound() -> void:
-	var stream = load("res://assets/sounds/golem_roar.ogg") as AudioStream
-	if stream:
-		_play_sound_3d(stream, 6.0)
+	_play_sound_3d(ROAR_SOUND, 6.0)
 
 
 func _play_throw_sound() -> void:
-	var stream = load("res://assets/sounds/mortar.ogg") as AudioStream
-	if stream:
-		_play_sound_3d(stream, 3.0)
+	_play_sound_3d(THROW_SOUND, 3.0)
 
 
 func _play_rock_impact_sound(at_position: Vector3) -> void:
-	var stream = load("res://assets/sounds/mortarhit.ogg") as AudioStream
-	if stream:
-		var audio = AudioStreamPlayer3D.new()
-		audio.stream = stream
-		audio.volume_db = 6.0
-		audio.max_distance = 30.0
-		audio.bus = "SFX"
-		get_tree().root.add_child(audio)
-		audio.global_position = at_position
-		audio.play()
-		audio.finished.connect(func(): audio.queue_free())
+	var audio = AudioStreamPlayer3D.new()
+	audio.stream = ROCK_IMPACT_SOUND
+	audio.volume_db = 6.0
+	audio.max_distance = 30.0
+	audio.bus = "SFX"
+	get_tree().root.add_child(audio)
+	audio.global_position = at_position
+	audio.play()
+	audio.finished.connect(audio.queue_free)
 
 
 func _spawn_smoke_effect(at_position: Vector3) -> void:
-	# Load smoke sprite frames (SmokeBallHL: smokeBall1001 through 1013)
-	var textures: Array[Texture2D] = []
-	for i in range(1, 14):  # 13 frames
-		var path = "res://assets/sprites/SmokeBallHL/smokeBall1%03d.BMP" % i
-		var tex = load(path) as Texture2D
-		if tex:
-			textures.append(tex)
-
-	if textures.is_empty():
-		return
-
-	# Create effect node
-	var effect_node = Node3D.new()
-
-	# Create MeshInstance3D with QuadMesh
-	var smoke_mesh = MeshInstance3D.new()
-	smoke_mesh.name = "SmokeMesh"
-
-	var quad = QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)  # Original scale 80 * 0.025 = 2.0
-	smoke_mesh.mesh = quad
-
-	# Create shader material with additive blending
-	var shader_code = """
-shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_opaque;
-
-uniform sampler2D effect_texture : source_color;
-
-void fragment() {
-	vec4 col = texture(effect_texture, UV);
-	float brightness = max(col.r, max(col.g, col.b));
-	ALBEDO = col.rgb * 1.2;
-	ALPHA = brightness * 0.8;
-}
-"""
-	var shader = Shader.new()
-	shader.code = shader_code
-	var mat = ShaderMaterial.new()
-	mat.shader = shader
-	mat.set_shader_parameter("effect_texture", textures[0])
-	smoke_mesh.material_override = mat
-
-	# Store animation data
-	smoke_mesh.set_meta("effect_textures", textures)
-	smoke_mesh.set_meta("effect_frame", 0)
-	smoke_mesh.set_meta("effect_timer", 0.0)
-	smoke_mesh.set_meta("effect_fps", 16.0)
-
-	effect_node.add_child(smoke_mesh)
-
-	# Add script for animation and billboarding
-	var script_code = """
-extends Node3D
-
-var finished: bool = false
-
-func _process(delta: float) -> void:
-	if finished:
-		return
-
-	# Billboard - face the camera
-	var camera = get_viewport().get_camera_3d()
-	if camera:
-		look_at(camera.global_position, Vector3.UP)
-
-	# Animate texture
-	var mesh = $SmokeMesh as MeshInstance3D
-	if mesh == null:
-		return
-
-	var textures = mesh.get_meta("effect_textures") as Array
-	if textures.is_empty():
-		return
-
-	var timer = mesh.get_meta("effect_timer") + delta
-	var fps = mesh.get_meta("effect_fps")
-	var frame = mesh.get_meta("effect_frame")
-
-	if timer >= 1.0 / fps:
-		timer = 0.0
-		frame += 1
-		if frame >= textures.size():
-			# Animation complete - remove effect
-			finished = true
-			queue_free()
-			return
-		mesh.set_meta("effect_frame", frame)
-		var mat = mesh.material_override as ShaderMaterial
-		if mat:
-			mat.set_shader_parameter("effect_texture", textures[frame])
-
-	mesh.set_meta("effect_timer", timer)
-"""
-	var script = GDScript.new()
-	script.source_code = script_code
-	script.reload()
-	effect_node.set_script(script)
-
-	get_tree().root.add_child(effect_node)
-	effect_node.global_position = at_position
+	# SmokeBallHL: smokeBall1001 through 1013. Original scale 80 * 0.025 = 2.0
+	var frames = SpriteEffect.get_frames("res://assets/sprites/SmokeBallHL/smokeBall1%03d.BMP", 13)
+	SpriteEffect.spawn(get_tree().root, at_position, frames, 2.0, 16.0, 1.2, 0.8)
 
 
 func _play_sound_3d(stream: AudioStream, volume: float = 0.0) -> void:

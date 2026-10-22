@@ -16,6 +16,9 @@ enum State { SPAWN, WAIT, ROLL, ROLL_TO_STAND, IDLE, CHASE, ATTACK, JUMP, DEAD }
 @export var initial_target_name: String = ""  # Name of initial target (Bob, Jeff, Fred, or Player)
 @export var skin_index: int = -1  # -1 = random, 0-2 = specific skin (from entity "body" property)
 
+const METEOR_SCENE: PackedScene = preload("res://assets/models/Meteor/meteor.glb")
+const RUMBLE_SOUND: AudioStream = preload("res://assets/sounds/rocketrumble1.ogg")
+const IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 const ROLL_SPEED: float = 20.0  # Meteor roll speed (units/sec)
 const SPAWN_OFFSET: Vector3 = Vector3(5.0, 10.0, 0.0)  # Offset when spawning (horizontal, up)
 
@@ -221,31 +224,27 @@ func _start_meteor_roll() -> void:
 
 func _create_meteor_effect() -> void:
 	# Load meteor model
-	var meteor_scene = load("res://assets/models/Meteor/meteor.glb") as PackedScene
-	if meteor_scene:
-		meteor_effect = meteor_scene.instantiate() as MeshInstance3D
-		if meteor_effect:
-			meteor_effect.scale = Vector3(0.025, 0.025, 0.025)
-			# Make it semi-transparent
-			meteor_effect.transparency = 0.4
-			add_child(meteor_effect)
+	meteor_effect = METEOR_SCENE.instantiate() as MeshInstance3D
+	if meteor_effect:
+		meteor_effect.scale = Vector3(0.025, 0.025, 0.025)
+		# Make it semi-transparent
+		meteor_effect.transparency = 0.4
+		add_child(meteor_effect)
 
 
 func _start_rumble_sound() -> void:
 	rumble_audio = AudioStreamPlayer3D.new()
-	var stream = load("res://assets/sounds/rocketrumble1.ogg") as AudioStream
-	if stream:
-		rumble_audio.stream = stream
-		rumble_audio.volume_db = 6.0
-		rumble_audio.max_distance = 30.0
-		rumble_audio.bus = "SFX"
-		add_child(rumble_audio)
-		rumble_audio.play()
-		# Loop the rumble
-		rumble_audio.finished.connect(func():
-			if rumble_audio and is_instance_valid(rumble_audio):
-				rumble_audio.play()
-		)
+	rumble_audio.stream = RUMBLE_SOUND
+	rumble_audio.volume_db = 6.0
+	rumble_audio.max_distance = 30.0
+	rumble_audio.bus = "SFX"
+	add_child(rumble_audio)
+	rumble_audio.play()
+	# Loop the rumble
+	rumble_audio.finished.connect(func():
+		if rumble_audio and is_instance_valid(rumble_audio):
+			rumble_audio.play()
+	)
 
 
 func _roll_behavior(delta: float) -> void:
@@ -297,15 +296,13 @@ func _roll_behavior(delta: float) -> void:
 func _on_roll_impact() -> void:
 	# Play impact sound
 	var impact_audio = AudioStreamPlayer3D.new()
-	var stream = load("res://assets/sounds/mortarhit.ogg") as AudioStream
-	if stream:
-		impact_audio.stream = stream
-		impact_audio.volume_db = 6.0
-		impact_audio.max_distance = 30.0
-		impact_audio.bus = "SFX"
-		add_child(impact_audio)
-		impact_audio.play()
-		impact_audio.finished.connect(func(): impact_audio.queue_free())
+	impact_audio.stream = IMPACT_SOUND
+	impact_audio.volume_db = 6.0
+	impact_audio.max_distance = 30.0
+	impact_audio.bus = "SFX"
+	add_child(impact_audio)
+	impact_audio.play()
+	impact_audio.finished.connect(impact_audio.queue_free)
 
 	# Remove meteor effect
 	if meteor_effect:
