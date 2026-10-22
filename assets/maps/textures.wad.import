@@ -1,0 +1,16 @@
+[remap]
+
+importer="goldsrc.wad"
+type="Resource"
+uid="uid://qlf3ik7es770"
+path="res://.godot/imported/textures.wad-5176e6d070c5af8f5922665a5cb1de64.tres"
+
+[deps]
+
+source_file="res://assets/maps/textures.wad"
+dest_files=["res://.godot/imported/textures.wad-5176e6d070c5af8f5922665a5cb1de64.tres"]
+
+[params]
+
+extract_textures=false
+output_directory=""
