@@ -6,16 +6,32 @@ extends RefCounted
 const SCALE := 0.025
 const OVERBRIGHT := 2.0
 const CACHE_DIR := "user://resources/maps"
-const CACHE_VERSION := 3  # v3: pvs_data blob baked into scene root metadata.
+# The cache key is stamped inside the .scn root as metadata, so it travels with the file:
+# CACHE_VERSION for what this script bakes, and the GoldSrcBSP extension's pipeline id
+# (a hash of its C++ source) for what the extension builds. Either changing reconverts.
+const VERSION_META := &"cache_version"
+const VERSION_PROPERTY := "metadata/cache_version"
+const PIPELINE_META := &"pipeline_id"
+const PIPELINE_PROPERTY := "metadata/pipeline_id"
+# v4: stripped BSP blob baked as "bsp_data" so Hop collides against the clip hulls instead
+#     of the render faces; the unused pvs_data blob is dropped; the version moved from a
+#     sidecar file into the scene.
+const CACHE_VERSION := 4
 
 
 ## Convert bsp_name (no extension) and return the instantiated scene root,
 ## or null on failure. Uses a version-stamped cache so conversion only runs once.
 func convert(bsp_name: String) -> Node3D:
 	var scn_path := "%s/%s.scn" % [CACHE_DIR, bsp_name]
-	if FileAccess.file_exists(scn_path) and _cache_version_matches(bsp_name):
-		print("BspConverter: cache hit for %s" % bsp_name)
-		return (load(scn_path) as PackedScene).instantiate()
+	if FileAccess.file_exists(scn_path):
+		# Loading the PackedScene to read the stamp is cheap: sub-resources aren't built
+		# until instantiate().
+		var cached := load(scn_path) as PackedScene
+		if _scene_root_meta(cached, VERSION_PROPERTY, 0) == CACHE_VERSION \
+				and str(_scene_root_meta(cached, PIPELINE_PROPERTY, "")) == pipeline_id():
+			print("BspConverter: cache hit for %s" % bsp_name)
+			return cached.instantiate()
+		print("BspConverter: %s cache is stale, reconverting" % bsp_name)
 
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 
@@ -57,10 +73,17 @@ func convert(bsp_name: String) -> Node3D:
 		if not light_grid.is_empty():
 			root.set_meta("light_grid", light_grid)
 
-	if bsp.has_method("get_pvs_blob"):
-		var pvs_blob: PackedByteArray = bsp.get_pvs_blob()
-		if not pvs_blob.is_empty():
-			root.set_meta("pvs_data", pvs_blob)
+	# Hop finds the clip hulls by walking up from each "bsp_model" body to the node
+	# carrying "bsp_data"; without it, it falls back to colliding with render faces.
+	# build_mesh() parked the blob on the BSP node, which is freed below.
+	var bsp_blob: PackedByteArray = bsp.get_meta("bsp_data", PackedByteArray())
+	if bsp_blob.is_empty():
+		push_warning("BspConverter: %s has no bsp_data; Hop will use render-face collision" % bsp_name)
+	else:
+		root.set_meta("bsp_data", bsp_blob)
+
+	root.set_meta(VERSION_META, CACHE_VERSION)
+	root.set_meta(PIPELINE_META, pipeline_id())
 
 	for child in bsp.get_children():
 		bsp.remove_child(child)
@@ -81,29 +104,35 @@ func convert(bsp_name: String) -> Node3D:
 		root.free()
 		return null
 
-	var version_file := FileAccess.open(_cache_version_path(bsp_name), FileAccess.WRITE)
-	if version_file:
-		version_file.store_string(str(CACHE_VERSION))
-		version_file.close()
+	DirAccess.remove_absolute("%s/%s.version" % [CACHE_DIR, bsp_name])  # legacy sidecar
 
 	var elapsed := Time.get_ticks_msec() - t0
 	print("BspConverter: converted %s in %dms" % [bsp_name, elapsed])
 
 	root.free()
-	return (load(scn_path) as PackedScene).instantiate()
+	return (ResourceLoader.load(scn_path, "", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene).instantiate()
 
 
-func _cache_version_path(bsp_name: String) -> String:
-	return "%s/%s.version" % [CACHE_DIR, bsp_name]
+## This build's GoldSrcBSP pipeline id, or "" when the extension is too old to report one.
+static func pipeline_id() -> String:
+	if not ClassDB.class_exists(&"GoldSrcBSP"):
+		return ""
+	if not ClassDB.class_has_method(&"GoldSrcBSP", &"get_pipeline_id", true):
+		return ""
+	return str(ClassDB.class_call_static(&"GoldSrcBSP", &"get_pipeline_id"))
 
 
-func _cache_version_matches(bsp_name: String) -> bool:
-	var f := FileAccess.open(_cache_version_path(bsp_name), FileAccess.READ)
-	if f == null:
-		return false
-	var version := int(f.get_as_text().strip_edges())
-	f.close()
-	return version == CACHE_VERSION
+## Read one root-node property off a packed scene without instantiating it.
+static func _scene_root_meta(scene: PackedScene, property: String, fallback: Variant) -> Variant:
+	if scene == null:
+		return fallback
+	var state := scene.get_state()
+	if state == null or state.get_node_count() == 0:
+		return fallback
+	for i in state.get_node_property_count(0):
+		if state.get_node_property_name(0, i) == property:
+			return state.get_node_property_value(0, i)
+	return fallback
 
 
 func _load_wads(bsp) -> Array:
