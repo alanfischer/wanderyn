@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Rebuild every native library Wanderyn loads, by running each extern's own build.sh.
-# pmove-godot is pure GDScript, so it has nothing to build.
+# pmove-godot and overcast-godot are GDScript, so they have nothing to build.
 #
 # Usage:
 #   ./build.sh                  # macOS (all four slices + universals), both libraries

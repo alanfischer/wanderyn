@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/portal_sprite.gd" id="1_dgu8p"]
+[ext_resource type="Shader" path="res://shaders/portal_sprite.gdshader" id="2_nigx1"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_txkda"]
+render_priority = 0
+shader = ExtResource("2_nigx1")
+
+[sub_resource type="QuadMesh" id="QuadMesh_jpecl"]
+size = Vector2(3.0375, 3.0375)
+
+[node name="PortalSprite" type="Node3D" unique_id=586029566]
+script = ExtResource("1_dgu8p")
+
+[node name="PortalMesh" type="MeshInstance3D" parent="." unique_id=1099063623]
+material_override = SubResource("ShaderMaterial_txkda")
+mesh = SubResource("QuadMesh_jpecl")
+
+[node name="OmniLight3D" type="OmniLight3D" parent="." unique_id=1858218736]
+light_color = Color(0.5, 0.7, 1, 1)
+light_energy = 3.0

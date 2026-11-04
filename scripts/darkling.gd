@@ -35,6 +35,14 @@ var attack_started: bool = false
 var attack_hit: bool = false
 
 
+## wanderyn_monster_darkling: body is its skin, and only body 1 falls from the sky
+## (Darkling.cpp:219-222); target is who it goes for first.
+func setup(ent: Dictionary) -> void:
+	skin_index = int(ent.get("body", "-1"))
+	spawn_as_meteor = skin_index == 1
+	initial_target_name = ent.get("target", "Player")
+
+
 func _ready() -> void:
 	super._ready()
 	walk_speed = 1.75  # 14 units/sec * 0.125 scale

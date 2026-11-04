@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/darkling.gd" id="1_yg71a"]
+[ext_resource type="PackedScene" path="res://assets/models/Darkling/darkling.glb" id="2_13pg2"]
+
+[node name="Darkling" type="CharacterBody3D" unique_id=783720969]
+script = ExtResource("1_yg71a")
+
+[node name="darkling2" type="Node3D" parent="." unique_id=1112482127 instance=ExtResource("2_13pg2")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)

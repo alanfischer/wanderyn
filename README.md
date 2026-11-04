@@ -1,0 +1,50 @@
+# Wanderyn
+
+A small adventure game, ported to Godot 4 from a VR-chamber game built on the Toadlet engine. Walk
+the island, take up a sword or crossbow, and follow three soldiers into the cathedral.
+
+It is also the example project for four Godot libraries, each used the way its README shows:
+
+| Library | What it does here | Where to look |
+|---|---|---|
+| [goldsrc-godot](https://github.com/alanfischer/goldsrc-godot) | Imports the `.bsp` maps (geometry, lightmaps, collision, entities) as scenes. A shader hook turns the maps' sunlight down with the time of day. | `assets/maps/*.bsp.import`, `scripts/level_loader.gd`, `shaders/goldsrc_hook.gdshaderinc` |
+| [hop-godot](https://github.com/alanfischer/hop-godot) | The physics engine (`physics/3d/physics_engine="Hop Physics"`): BSP clip hulls, the terrain's heightmap, rigid-body items. | `project.godot`, `scripts/import/terrain_import.gd` |
+| [pmove-godot](https://github.com/alanfischer/pmove-godot) | GoldSrc movement (stepping, sliding, friction, air control) for the player and the creatures. | `scripts/player.gd`, `scripts/creature.gd` |
+| [overcast-godot](https://github.com/alanfischer/overcast-godot) | The sky, its day and night, and clouds that shade the ground: the models and terrain through `OvercastMaterials`, the maps through the shader hook. | `scripts/sky.gd`, `shaders/goldsrc_hook.gdshaderinc` |
+
+## Running it
+
+```sh
+git clone https://github.com/alanfischer/wanderyn.git
+cd wanderyn
+./setup.sh
+```
+
+`setup.sh` fetches the libraries. goldsrc-godot and hop-godot are native (GDExtension), so it
+downloads their prebuilt binaries for the release each submodule is pinned at, or compiles them
+with `./build.sh` (needs cmake and zig) when a submodule is not at a release. It then runs Godot's
+first import. Open the project in Godot 4.7 and run it; `scenes/levels/island.tscn` is the main
+scene.
+
+WASD moves, Space jumps, Shift runs, the mouse looks, and left click uses what you hold; walk over
+a weapon to take it. Escape frees the mouse.
+
+## How it fits together
+
+- **Levels** (`scenes/levels/`) are a `LevelLoader` node naming its map. The loader instances the
+  imported map, then spawns a scene from `scenes/entities/` for each entity the map holds, by
+  classname (`SPAWNS` in `scripts/level_loader.gd`), and puts the player at `info_player_start`.
+  A spawn's root script reads the entity's keys in `setup(ent)`.
+- **Maps** import through goldsrc-godot's importer. Each `.bsp.import` holds the options: the
+  0.025 scale (inches to metres) and, for the island, the shader hook.
+- **The sky** (`scripts/sky.gd`) is an `OvercastSky` on the environment, turning with the time of
+  day; it moves the sun, sets the `wanderyn_sky_light` global the map shaders read, and converts
+  the level's StandardMaterial3Ds so clouds shade them.
+- **The story** (`scripts/story_manager.gd`, an autoload) walks the soldiers between story points
+  and plays their lines.
+
+## Assets
+
+The models, sprites, sounds and maps in `assets/` were converted once from the original game's data
+by the scripts in `tools/` (`convert_all.py` runs them all). The original data is not in this
+repository; the converted assets are, so nothing in `tools/` is needed to run the game.

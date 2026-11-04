@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story_point.gd" id="1_lppn6"]
+
+[node name="StoryPoint" type="Node3D" unique_id=944504224]
+script = ExtResource("1_lppn6")

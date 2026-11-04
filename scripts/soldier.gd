@@ -35,6 +35,13 @@ var right_eye_bone_idx: int = -1
 var eye_parent_bone_idx: int = -1  # C++ EYE_PARENT=9 "Bip01 HeadNub"
 
 
+## wanderyn_monster_soldier: its targetname is who it is, its body which skin (C++ default 0:
+## Bob 0, Fred 1, Jeff 2).
+func setup(ent: Dictionary) -> void:
+	soldier_name = ent.get("targetname", "")
+	skin_index = int(ent.get("body", "0"))
+
+
 func _ready() -> void:
 	super._ready()
 	walk_speed = 1.625  # 13 units/sec * 0.125 scale

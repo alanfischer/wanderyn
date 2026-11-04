@@ -4,7 +4,6 @@
 [ext_resource type="PackedScene" uid="uid://player" path="res://scenes/player.tscn" id="3_player"]
 [ext_resource type="Script" uid="uid://d0cn7x2og0ak1" path="res://scripts/water.gd" id="4_water"]
 [ext_resource type="Script" uid="uid://ddonsvp6yooxs" path="res://scripts/sky.gd" id="5_sky"]
-[ext_resource type="Script" uid="uid://cmddlqlpeha66" path="res://scripts/mesh_collider.gd" id="6_collider"]
 [ext_resource type="Script" uid="uid://ciwg08c8ntqaa" path="res://scripts/level_loader.gd" id="7_loader"]
 [ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="7_shty7"]
 [ext_resource type="Script" uid="uid://xft1h8vc1rsq" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
@@ -91,11 +90,8 @@ shadow_enabled = true
 
 [node name="SkyEnvironment" type="WorldEnvironment" parent="Sky" unique_id=48850433]
 
-[node name="TerrainCollider" type="Node3D" parent="." unique_id=1643382146]
+[node name="Terrain" parent="." unique_id=372846967 instance=ExtResource("2_terrain")]
 transform = Transform3D(-1, 0, 0, 0, 3.8, 0, 0, 0, -1, 0, 2.8, 0)
-script = ExtResource("6_collider")
-
-[node name="Terrain" parent="TerrainCollider" unique_id=372846967 instance=ExtResource("2_terrain")]
 
 [node name="Water" type="MeshInstance3D" parent="." unique_id=134682402]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5, 0)

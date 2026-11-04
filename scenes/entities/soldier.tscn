@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/soldier.gd" id="1_se3ma"]
+[ext_resource type="PackedScene" path="res://assets/models/Soldier/soldier.glb" id="2_f3yqs"]
+
+[node name="Soldier" type="CharacterBody3D" unique_id=457599605]
+script = ExtResource("1_se3ma")
+
+[node name="soldier2" type="Node3D" parent="." unique_id=416011380 instance=ExtResource("2_f3yqs")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)

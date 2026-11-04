@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/flame.gd" id="1_t30wb"]
+
+[node name="Flame" type="Node3D" unique_id=855903589]
+script = ExtResource("1_t30wb")

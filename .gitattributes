@@ -1,0 +1,11 @@
+# LF everywhere, as Godot writes it
+* text=auto eol=lf
+*.png binary
+*.bmp binary
+*.ogg binary
+*.wav binary
+*.glb binary
+*.bsp binary
+*.wad binary
+*.jpg binary
+*.tga binary
