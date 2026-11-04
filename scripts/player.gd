@@ -11,7 +11,6 @@ extends PmoveCharacter3D
 ##   Mouse - Look around
 ##   Left Click - Use item (attack)
 ##   Escape - Toggle mouse capture
-##   F - Toggle fly mode (disabled)
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -35,7 +34,6 @@ var mouse_captured: bool = true
 var is_underwater: bool = false
 var cached_environment: Environment = null
 var water_node: Node3D = null
-var fly_mode: bool = false
 var held_item: Item = null
 
 const STEP_HEIGHT: float = 0.15  # Original: setStairStep(6), 6 * 0.025 = 0.15
@@ -98,8 +96,6 @@ func _input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				mouse_captured = not mouse_captured
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mouse_captured else Input.MOUSE_MODE_VISIBLE
-			#KEY_F:
-			#	fly_mode = not fly_mode
 
 	# Left click to use item (attack)
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -108,11 +104,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if fly_mode:
-		_fly_movement(delta)
-		move_and_slide()
-	else:
-		super(delta)
+	super(delta)
 
 	if camera:
 		camera.position.y = eye_height
@@ -130,30 +122,6 @@ func _physics_process(delta: float) -> void:
 func _read_input() -> void:
 	super()
 	walk = not Input.is_action_pressed(&"sprint")
-
-
-func _fly_movement(_delta: float) -> void:
-	var input_dir := Vector3.ZERO
-
-	if Input.is_key_pressed(KEY_W):
-		input_dir.z -= 1
-	if Input.is_key_pressed(KEY_S):
-		input_dir.z += 1
-	if Input.is_key_pressed(KEY_A):
-		input_dir.x -= 1
-	if Input.is_key_pressed(KEY_D):
-		input_dir.x += 1
-	if Input.is_key_pressed(KEY_SPACE):
-		input_dir.y += 1
-	if Input.is_key_pressed(KEY_SHIFT):
-		input_dir.y -= 1
-
-	input_dir = input_dir.normalized()
-
-	var cam_basis = camera.global_transform.basis if camera else transform.basis
-	var direction = cam_basis * input_dir
-
-	velocity = direction * sprint_speed * 3.0
 
 
 func pickup_item(item: Item, silent: bool = false) -> void:

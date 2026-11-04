@@ -4,14 +4,14 @@ Master Asset Conversion Script for Wanderyn
 
 Converts all wanderyn assets to Godot-compatible formats:
 - XMSH meshes -> glTF (.glb)
-- BSP maps -> Godot scenes (.scn) with entities JSON (via goldsrc-godot)
+- BSP maps and their WADs, copied for goldsrc-godot's importer to import in the editor
 - Terrain heightmap -> glTF (.glb) mesh
 - Copies audio, textures, voices
 
 Usage:
     python convert_all.py                    # Convert everything
     python convert_all.py --only meshes      # Convert only meshes
-    python convert_all.py --only bsp         # Convert only BSP maps
+    python convert_all.py --only maps        # Copy only BSP maps and WADs
     python convert_all.py --only terrain     # Convert only terrain
     python convert_all.py --only audio       # Copy only audio files
 """
@@ -19,7 +19,6 @@ Usage:
 import sys
 import argparse
 import shutil
-import subprocess
 from pathlib import Path
 
 # Import converters
@@ -31,8 +30,6 @@ from terrain_to_gltf import create_terrain_gltf
 # Configuration - edit these if conversion parameters change
 # ============================================================
 
-BSP_SCALE = 0.025
-
 TERRAIN_HEIGHTMAP = "terrainForMap.bmp"
 TERRAIN_TEXTURE = "texture.bmp"
 TERRAIN_DETAIL = "detail.bmp"
@@ -40,11 +37,6 @@ TERRAIN_SCALE = 1.6
 TERRAIN_HEIGHT_SCALE = 4.0
 TERRAIN_DETAIL_SCALE = 8
 
-BSP_FILES = [
-    "island.bsp",
-    "cathedral.bsp",
-    "cathedralNostep.bsp",
-]
 
 
 def resolve_paths(args):
@@ -93,69 +85,16 @@ def do_meshes(wanderyn_data: Path, godot_assets: Path):
     convert_meshes_batch(models_src, models_dst, texture_dir=textures_dir)
 
 
-def _find_godot() -> str:
-    """Find the Godot executable."""
-    # Check PATH first
-    godot = shutil.which("godot")
-    if godot:
-        return godot
-    # macOS app bundle
-    app_path = Path.home() / "Applications" / "Godot.app" / "Contents" / "MacOS" / "Godot"
-    if app_path.exists():
-        return str(app_path)
-    app_path = Path("/Applications") / "Godot.app" / "Contents" / "MacOS" / "Godot"
-    if app_path.exists():
-        return str(app_path)
-    print("Error: Could not find Godot executable. Add it to PATH or install Godot.app.")
-    sys.exit(1)
-
-
-def do_bsp(wanderyn_data: Path, godot_assets: Path):
-    """Convert BSP maps to .scn via goldsrc-godot (Godot headless)."""
-    section("CONVERTING BSP MAPS (BSP -> SCN via goldsrc-godot)")
-    maps_src = godot_assets / "maps"
-    maps_dst = godot_assets / "models" / "maps"
-
-    if not maps_src.exists():
-        print(f"  Maps directory not found: {maps_src}")
-        return
-
-    maps_dst.mkdir(parents=True, exist_ok=True)
-
-    # Locate goldsrc-godot project (submodule in extern/)
-    script_dir = Path(__file__).parent
-    goldsrc_dir = (script_dir.parent / "extern" / "goldsrc-godot").resolve()
-    if not goldsrc_dir.exists():
-        print(f"  Error: goldsrc-godot not found at {goldsrc_dir}")
-        return
-
-    # Collect existing BSP files
-    bsp_args = []
-    for bsp_name in BSP_FILES:
-        bsp_path = maps_src / bsp_name
-        if bsp_path.exists():
-            bsp_args.extend(["--bsp", str(bsp_path)])
-        else:
-            print(f"  BSP not found: {bsp_path}")
-
-    if not bsp_args:
-        print("  No BSP files found to convert")
-        return
-
-    godot = _find_godot()
-    cmd = [
-        godot, "--path", str(goldsrc_dir),
-        "--headless", "--script", "res://tools/batch_convert_bsp.gd", "--",
-        *bsp_args,
-        "--wad-dir", str(maps_src),
-        "--output-dir", str(maps_dst),
-        "--scale", str(BSP_SCALE),
-    ]
-    print(f"  Running: {' '.join(cmd)}")
-    result = subprocess.run(cmd)
-    if result.returncode != 0:
-        print(f"  Error: BSP conversion failed (exit code {result.returncode})")
-        sys.exit(1)
+def do_maps(wanderyn_data: Path, godot_assets: Path):
+    """Copy BSP maps and their WADs; goldsrc-godot imports them (options in each .bsp.import)."""
+    section("COPYING MAPS")
+    src = wanderyn_data / "Maps"
+    dst = godot_assets / "maps"
+    if src.exists():
+        copy_files(src, dst, "*.bsp", "Maps (BSP)")
+        copy_files(src, dst, "*.wad", "Textures (WAD)")
+    else:
+        print(f"  Maps directory not found: {src}")
 
 
 def do_terrain(wanderyn_data: Path, godot_assets: Path):
@@ -227,13 +166,13 @@ def do_textures(wanderyn_data: Path, godot_assets: Path):
 
 STEPS = {
     'meshes': do_meshes,
-    'bsp': do_bsp,
+    'maps': do_maps,
     'terrain': do_terrain,
     'audio': do_audio,
     'textures': do_textures,
 }
 
-ALL_STEPS = ['meshes', 'bsp', 'terrain', 'audio', 'textures']
+ALL_STEPS = ['meshes', 'maps', 'terrain', 'audio', 'textures']
 
 
 def main():
