@@ -6,6 +6,7 @@ extends Node3D
 ## clouds and stars follow the time; this node turns the sun light and the fog to match.
 
 const OvercastSky = preload("res://addons/overcast/overcast_sky.gd")
+const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
 
 @export_group("Time Settings")
 @export var time_of_day: float = 0.3:  ## 0.0 = midnight, 0.5 = noon, 1.0 = midnight
@@ -62,6 +63,15 @@ func _ready() -> void:
 	add_to_group("sky")
 	_setup_sky()
 	_update_sky()
+	if not Engine.is_editor_hint():
+		# Cloud shadows on the level's StandardMaterial3Ds, and on whatever spawns into it later.
+		OvercastMaterials.apply(get_parent())
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is GeometryInstance3D and get_parent().is_ancestor_of(node):
+		OvercastMaterials.apply(node)
 
 
 func _process(delta: float) -> void:
