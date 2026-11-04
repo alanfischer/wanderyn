@@ -26,22 +26,15 @@ const PORTAL_SPRITE := preload("res://scenes/entities/portal_sprite.tscn")
 ## Spawns named after their entity's targetname, which StoryManager looks them up by.
 const NAMED := ["wanderyn_monster_golem", "wanderyn_item_portal", "wanderyn_effect"]
 
+## The importer turns each entity node so its -Z faces the entity's way; this game's models,
+## converted from the original's, face +X unturned, a quarter turn on.
+const MODEL_FACING := PI / 2
+
 @export var bsp_name: String = ""
 @export var player_scene: PackedScene
 
 var soldiers: Dictionary = {}  # name -> Soldier
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
-
-
-## GoldSrc yaw to Godot's rotation.y. The importer places entity nodes but does not turn them.
-static func yaw(ent: Dictionary) -> float:
-	if ent.has("angles"):
-		var parts := str(ent["angles"]).split(" ")
-		if parts.size() >= 2:
-			return deg_to_rad(float(parts[1])) + PI
-	elif ent.has("angle"):
-		return deg_to_rad(float(str(ent["angle"]))) + PI
-	return 0.0
 
 
 func _ready() -> void:
@@ -91,8 +84,8 @@ func _spawn_player(start: Node3D) -> void:
 	player.rotation.y = 0.0
 	if start:
 		at = start.global_position
-		# The player's camera faces -Z at no yaw, half a turn from the models.
-		player.rotation.y = yaw(start.get_meta("entity")) - PI
+		# As the port has always spawned the player: a quarter turn short of the start's facing.
+		player.rotation.y = start.rotation.y - MODEL_FACING
 	player.velocity = Vector3.ZERO
 	_position_player_on_floor.call_deferred(player, at)
 
@@ -110,7 +103,7 @@ func _spawn(at: Node3D, ent: Dictionary) -> void:
 		return
 	var node: Node3D = scene.instantiate()
 	node.position = at.global_position
-	node.rotation.y = yaw(ent)
+	node.rotation.y = at.rotation.y + MODEL_FACING
 	# What physics moves starts half a metre up and drops into place.
 	if node is RigidBody3D and not node.freeze:
 		node.position.y += 0.5
