@@ -49,10 +49,12 @@ func _parse_yaw(ent: Dictionary) -> float:
 
 func _ready() -> void:
 	if not bsp_name.is_empty():
-		var converter := BspConverter.new()
-		var bsp_root := converter.convert(bsp_name)
-		if bsp_root:
-			add_child(bsp_root)
+		# The goldsrc plugin imports each .bsp to a scene (options in its .bsp.import).
+		var map := load("res://assets/maps/%s.bsp" % bsp_name) as PackedScene
+		if map:
+			add_child(map.instantiate())
+		else:
+			push_warning("LevelLoader: map not imported: %s" % bsp_name)
 	_load_entities_from_scene()
 	_spawn_player()
 	_setup_entities()
