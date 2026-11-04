@@ -1,12 +1,12 @@
 [submodule "extern/goldsrc-godot"]
 	path = extern/goldsrc-godot
-	url = ssh://git@github.com/alanfischer/goldsrc-godot
+	url = https://github.com/alanfischer/goldsrc-godot.git
 [submodule "extern/hop-godot"]
 	path = extern/hop-godot
-	url = ssh://git@github.com/alanfischer/hop-godot
+	url = https://github.com/alanfischer/hop-godot.git
 [submodule "extern/pmove-godot"]
 	path = extern/pmove-godot
-	url = ssh://git@github.com/alanfischer/pmove-godot
+	url = https://github.com/alanfischer/pmove-godot.git
 [submodule "extern/overcast-godot"]
 	path = extern/overcast-godot
-	url = ssh://git@github.com/alanfischer/overcast-godot
+	url = https://github.com/alanfischer/overcast-godot.git

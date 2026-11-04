@@ -149,7 +149,6 @@ func _update_sky() -> void:
 		environment.ambient_light_energy = ambient_energy
 
 
-
 func _find_or_create_child(child_name: String, type: Variant) -> Node:
 	var existing = get_node_or_null(child_name)
 	if existing:
