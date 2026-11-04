@@ -7,8 +7,6 @@ class_name Creature
 ## base class steers pmove toward it, so gravity, stepping and sliding are pmove's.
 ## A full velocity write (a hop, a lunge) still lands as-is, like a knockback.
 
-const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
-
 @export_group("Movement")
 @export var walk_speed: float = 3.0
 @export var run_speed: float = 8.0
@@ -231,8 +229,7 @@ func apply_skin(skin_map: Dictionary, skin_index: int) -> void:
 
 	for mesh_inst in mesh_instances:
 		for surface_idx in mesh_inst.get_surface_override_material_count():
-			var active = mesh_inst.get_active_material(surface_idx)
-			var mat = OvercastMaterials.source_of(active)
+			var mat = mesh_inst.get_active_material(surface_idx)
 			if mat == null:
 				continue
 
@@ -256,8 +253,6 @@ func apply_skin(skin_map: Dictionary, skin_index: int) -> void:
 									break
 
 			if changed:
-				if active is ShaderMaterial:
-					new_mat = OvercastMaterials.convert_material(new_mat)
 				mesh_inst.set_surface_override_material(surface_idx, new_mat)
 
 

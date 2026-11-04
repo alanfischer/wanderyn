@@ -65,13 +65,7 @@ func _ready() -> void:
 	_update_sky()
 	if not Engine.is_editor_hint():
 		# Cloud shadows on the level's StandardMaterial3Ds, and on whatever spawns into it later.
-		OvercastMaterials.apply(get_parent())
-		get_tree().node_added.connect(_on_node_added)
-
-
-func _on_node_added(node: Node) -> void:
-	if node is GeometryInstance3D and get_parent().is_ancestor_of(node):
-		OvercastMaterials.apply(node)
+		OvercastMaterials.watch(get_parent())
 
 
 func _process(delta: float) -> void:

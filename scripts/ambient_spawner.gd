@@ -162,26 +162,27 @@ func _set_prop_alpha(prop: Node3D, alpha: float) -> void:
 		if mesh.material_override:
 			_set_alpha(mesh.material_override, alpha)
 		else:
-			# A transparent copy per surface, made once; Overcast's twin of it when the sky converts
+			# A transparent copy per surface, made once, in Overcast's twin for the cloud shadows
 			for i in range(mesh.get_surface_override_material_count()):
-				var mat = mesh.get_surface_override_material(i)
-				if mat == null or not mat.has_meta("faded"):
-					var src = OvercastMaterials.source_of(mesh.get_active_material(i))
+				var mat = mesh.get_active_material(i)
+				if mat == null or not mat.has_meta(&"faded"):
+					var src = OvercastMaterials.source_of(mat)
 					if not src is BaseMaterial3D:
 						continue
 					var faded: BaseMaterial3D = src.duplicate()
 					faded.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-					mat = OvercastMaterials.convert_material(faded) if mat is ShaderMaterial else faded
-					mat.set_meta("faded", true)
+					mat = OvercastMaterials.convert_material(faded)
+					mat.set_meta(&"faded", true)
 					mesh.set_surface_override_material(i, mat)
 				_set_alpha(mat, alpha)
 
 
 func _set_alpha(mat: Material, alpha: float) -> void:
 	if mat is ShaderMaterial:
-		var color: Color = mat.get_shader_parameter("albedo")
-		color.a = alpha
-		mat.set_shader_parameter("albedo", color)
+		var color: Color = mat.get_shader_parameter(&"albedo")
+		if color.a != alpha:
+			color.a = alpha
+			mat.set_shader_parameter(&"albedo", color)
 	elif mat is BaseMaterial3D:
 		mat.albedo_color.a = alpha
 
