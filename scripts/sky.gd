@@ -3,7 +3,7 @@ extends Node3D
 ## Dynamic Sky Controller
 ##
 ## Time of day with sun/moon rotation, drawn by Overcast's sky (addons/overcast): its colours,
-## clouds and stars follow the time; this node turns the sun light and the fog to match.
+## clouds and stars follow the time; this node turns the sun light to match.
 
 const OvercastSky = preload("res://addons/overcast/overcast_sky.gd")
 const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
@@ -42,15 +42,6 @@ const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
 		cloud_coverage = clampf(value, 0.0, 1.0)
 		_update_cloud_material()
 
-@export_group("Fog")
-@export var is_outdoor: bool = false:  ## Enable fog for outdoor levels
-	set(value):
-		is_outdoor = value
-		_update_fog()
-
-## Fog distances (adjusted for Godot world scale)
-const FOG_BEGIN: float = 40.0
-const FOG_END: float = 60.0
 ## The sun's path: overhead at noon, rising in -Z and setting in +Z.
 const NOON := Vector3.UP
 
@@ -117,9 +108,6 @@ func _setup_sky() -> void:
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.glow_hdr_threshold = 0.8  # Lower threshold to catch sun
 
-	# Fog is configured separately based on is_outdoor
-	_update_fog()
-
 	world_env.environment = environment
 
 
@@ -160,34 +148,6 @@ func _update_sky() -> void:
 		var ambient_energy = lerpf(0.2, 0.6, clampf(sun_height + 0.5, 0.0, 1.0))
 		environment.ambient_light_energy = ambient_energy
 
-		# Update fog color to match sky (original: FogColorRenderState(skyColor))
-		if is_outdoor and environment.fog_enabled:
-			environment.fog_light_color = get_sky_color()
-
-
-func _update_fog() -> void:
-	if not environment:
-		return
-
-	if is_outdoor:
-		# Enable depth-based fog for outdoor levels (matches original FOG_MIN/FOG_MAX)
-		environment.fog_enabled = true
-		environment.fog_mode = Environment.FOG_MODE_DEPTH
-		environment.fog_depth_begin = FOG_BEGIN
-		environment.fog_depth_end = FOG_END
-		environment.fog_sky_affect = 0.5
-		environment.fog_aerial_perspective = 0.5
-		environment.fog_light_color = get_sky_color()
-	else:
-		# Disable fog for indoor levels
-		environment.fog_enabled = false
-
-
-func get_sky_color() -> Color:
-	## Returns the current sky horizon color (used for fog color in original)
-	if sky_material:
-		return sky_material.horizon_now()
-	return day_horizon_color
 
 
 func _find_or_create_child(child_name: String, type: Variant) -> Node:

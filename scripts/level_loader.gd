@@ -158,9 +158,7 @@ func _position_player_on_floor(player: Node3D, pos: Vector3) -> void:
 	# Disable physics while we wait
 	player.set_physics_process(false)
 
-	# Wait for collision to be generated (mesh_collider waits 1 process frame)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Let the world's bodies settle into the physics space first.
 	await get_tree().physics_frame
 
 	var floor_pos = _trace_to_floor(pos)

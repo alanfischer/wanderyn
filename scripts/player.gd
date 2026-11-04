@@ -254,9 +254,4 @@ func _apply_underwater_fog(underwater: bool) -> void:
 		cached_environment.fog_depth_begin = 0.0
 		cached_environment.fog_depth_end = 15.0  # Very short visibility
 	else:
-		# Restore normal fog (let sky controller handle it)
-		var sky = get_tree().get_first_node_in_group("sky")
-		if sky and sky.has_method("_update_fog"):
-			sky._update_fog()
-		else:
-			cached_environment.fog_enabled = false
+		cached_environment.fog_enabled = false
