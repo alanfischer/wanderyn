@@ -134,6 +134,9 @@ func _update_sky() -> void:
 
 	sky_material.time_of_day = time_of_day * 24.0
 	var sun_dir := OvercastSky.sun_at(NOON, sky_material.time_of_day)
+	# The sky's share of the map's lightmaps follows the time too (shaders/goldsrc_hook.gdshaderinc).
+	var light := sky_material.scene_light()
+	RenderingServer.global_shader_parameter_set(&"wanderyn_sky_light", Vector3(light.r, light.g, light.b))
 
 	# Update sun light direction and properties
 	if sun_light:

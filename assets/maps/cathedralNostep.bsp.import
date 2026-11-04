@@ -1,7 +1,7 @@
 [remap]
 
 importer="goldsrc.bsp"
-importer_version=1
+importer_version=2
 type="PackedScene"
 uid="uid://c4wmdtksqgpua"
 path="res://.godot/imported/cathedralNostep.bsp-a62c64c5b6f878a6379927b776038193.scn"
@@ -14,8 +14,11 @@ dest_files=["res://.godot/imported/cathedralNostep.bsp-a62c64c5b6f878a6379927b77
 [params]
 
 wad_directory=""
+fallback_wads=""
 scale_factor=0.025
 model_directory=""
 shader_lightstyles=true
 overbright=2.0
 light_grid_cell_size=0.0
+rain_floor_cell_size=0.0
+shader_hook=""
