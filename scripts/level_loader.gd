@@ -52,13 +52,23 @@ func _ready() -> void:
 		# The goldsrc plugin imports each .bsp to a scene (options in its .bsp.import).
 		var map := load("res://assets/maps/%s.bsp" % bsp_name) as PackedScene
 		if map:
-			add_child(map.instantiate())
+			var map_root := map.instantiate()
+			add_child(map_root)
+			_hide_sky_brushes(map_root)
 		else:
 			push_warning("LevelLoader: map not imported: %s" % bsp_name)
 	_load_entities_from_scene()
 	_spawn_player()
 	_setup_entities()
 	_configure_fog()
+
+
+## The map's sky brushes draw goldsrc's cubemap sky, and this game has no cubemap for it: hidden,
+## the environment's sky shows through them, as it would through the brushes.
+func _hide_sky_brushes(map_root: Node) -> void:
+	for mi in map_root.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("is_sky_surface"):
+			mi.visible = false
 
 
 func _load_entities_from_scene() -> void:
