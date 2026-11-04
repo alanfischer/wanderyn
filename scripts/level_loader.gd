@@ -107,11 +107,6 @@ func _scan_node_for_entities(node: Node) -> void:
 		_scan_node_for_entities(child)
 
 
-func _load_entities() -> void:
-	# Deprecated - now using _load_entities_from_scene
-	pass
-
-
 func _spawn_player() -> void:
 	# Find existing player (check children first, then scene tree)
 	var player: CharacterBody3D = null
