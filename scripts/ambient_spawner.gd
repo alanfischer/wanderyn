@@ -4,6 +4,8 @@ extends Node3D
 ## Spawns ambient creatures (frogs, grass) around the player.
 ## Props are repositioned when player moves away from them.
 
+const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
+
 @export_group("Spawning")
 @export var populate_distance: float = 30.0  # Distance from player to spawn props
 @export var fade_start_distance: float = 20.0  # Start fading at this distance
@@ -158,18 +160,31 @@ func _set_prop_alpha(prop: Node3D, alpha: float) -> void:
 	var meshes = _find_mesh_instances(prop)
 	for mesh in meshes:
 		if mesh.material_override:
-			mesh.material_override.albedo_color.a = alpha
+			_set_alpha(mesh.material_override, alpha)
 		else:
-			# Create transparent material if needed
+			# A transparent copy per surface, made once, in Overcast's twin for the cloud shadows
 			for i in range(mesh.get_surface_override_material_count()):
-				var mat = mesh.get_surface_override_material(i)
-				if mat == null:
-					mat = mesh.mesh.surface_get_material(i)
-				if mat:
-					var new_mat = mat.duplicate()
-					new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-					new_mat.albedo_color.a = alpha
-					mesh.set_surface_override_material(i, new_mat)
+				var mat = mesh.get_active_material(i)
+				if mat == null or not mat.has_meta(&"faded"):
+					var src = OvercastMaterials.source_of(mat)
+					if not src is BaseMaterial3D:
+						continue
+					var faded: BaseMaterial3D = src.duplicate()
+					faded.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+					mat = OvercastMaterials.convert_material(faded)
+					mat.set_meta(&"faded", true)
+					mesh.set_surface_override_material(i, mat)
+				_set_alpha(mat, alpha)
+
+
+func _set_alpha(mat: Material, alpha: float) -> void:
+	if mat is ShaderMaterial:
+		var color: Color = mat.get_shader_parameter(&"albedo")
+		if color.a != alpha:
+			color.a = alpha
+			mat.set_shader_parameter(&"albedo", color)
+	elif mat is BaseMaterial3D:
+		mat.albedo_color.a = alpha
 
 
 func _find_mesh_instances(node: Node) -> Array:
