@@ -7,3 +7,14 @@ class_name StoryPoint
 
 var character_name: String = ""  # "Bob", "Jeff", "Fred"
 var point_number: int = 0        # 1, 2, 3...
+
+
+## The key StoryManager knows it by: "Bob_2".
+var key: String:
+	get:
+		return "%s_%d" % [character_name, point_number]
+
+
+func setup(ent: Dictionary) -> void:
+	character_name = ent.get("targetname", "")
+	point_number = int(ent.get("number", "0"))

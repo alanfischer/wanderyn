@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/golem.gd" id="1_eq2ao"]
+[ext_resource type="PackedScene" path="res://assets/models/Golem/golem.glb" id="2_peelf"]
+
+[node name="Golem" type="CharacterBody3D" unique_id=41795000]
+script = ExtResource("1_eq2ao")
+
+[node name="golem2" type="Node3D" parent="." unique_id=1708398507 instance=ExtResource("2_peelf")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)

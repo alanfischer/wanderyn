@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="1_1ayml"]
+[ext_resource type="PackedScene" path="res://assets/models/Sword/sword.glb" id="2_qecxl"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7ls27"]
+size = Vector3(0.3, 0.1, 0.8)
+
+[node name="Sword" type="RigidBody3D" unique_id=1512683539]
+script = ExtResource("1_1ayml")
+damage = 2.0
+pickup_radius = 1.2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=367645507]
+shape = SubResource("BoxShape3D_7ls27")
+
+[node name="sword2" type="Node3D" parent="." unique_id=55359724 instance=ExtResource("2_qecxl")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)

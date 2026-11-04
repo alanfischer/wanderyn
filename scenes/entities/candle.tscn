@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/candle.gd" id="1_r4hgx"]
+[ext_resource type="PackedScene" path="res://assets/models/Candle/candle.glb" id="2_6mfgg"]
+
+[node name="Candle" type="Node3D" unique_id=776250216]
+script = ExtResource("1_r4hgx")
+
+[node name="candle2" type="Node3D" parent="." unique_id=1921544 instance=ExtResource("2_6mfgg")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)

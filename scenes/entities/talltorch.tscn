@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/talltorch.gd" id="1_wicrq"]
+[ext_resource type="PackedScene" path="res://assets/models/Talltorch/talltorch.glb" id="2_8begm"]
+
+[node name="Talltorch" type="Node3D" unique_id=620416849]
+script = ExtResource("1_wicrq")
+
+[node name="talltorch2" type="Node3D" parent="." unique_id=468848212 instance=ExtResource("2_8begm")]
+transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)
