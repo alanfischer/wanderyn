@@ -1,7 +1,7 @@
 [remap]
 
 importer="goldsrc.bsp"
-importer_version=1
+importer_version=2
 type="PackedScene"
 uid="uid://b5sxxlm0y8m8g"
 path="res://.godot/imported/island.bsp-ce9acda6b57e5318ca99d329aa7bbabc.scn"
@@ -14,8 +14,11 @@ dest_files=["res://.godot/imported/island.bsp-ce9acda6b57e5318ca99d329aa7bbabc.s
 [params]
 
 wad_directory=""
+fallback_wads=""
 scale_factor=0.025
 model_directory=""
 shader_lightstyles=true
 overbright=2.0
 light_grid_cell_size=0.0
+rain_floor_cell_size=0.0
+shader_hook="res://shaders/goldsrc_hook.gdshaderinc"
