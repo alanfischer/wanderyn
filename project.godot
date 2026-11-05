@@ -161,6 +161,14 @@ overcast_rain_sky={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+overcast_rain_beyond_floor={
+"type": "bool",
+"value": false
+}
+overcast_snow_cover={
+"type": "float",
+"value": 0.0
+}
 wanderyn_sky_light={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
