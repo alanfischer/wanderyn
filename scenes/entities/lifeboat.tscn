@@ -2,16 +2,22 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/Lifeboat/lifeboat.glb" id="1_ktni0"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2xaek"]
-size = Vector3(1.5, 0.5, 3)
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_2xaek"]
+radius = 0.45
+height = 4.8
 
 [node name="Lifeboat" type="RigidBody3D" unique_id=1407330612]
 collision_layer = 4
 linear_damp = 3.0
 angular_damp = 3.0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=862239893]
-shape = SubResource("BoxShape3D_2xaek")
+[node name="HullLeft" type="CollisionShape3D" parent="." unique_id=862239893]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.43, 0.45, -0.6)
+shape = SubResource("CapsuleShape3D_2xaek")
+
+[node name="HullRight" type="CollisionShape3D" parent="." unique_id=862239894]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.43, 0.45, 0.6)
+shape = SubResource("CapsuleShape3D_2xaek")
 
 [node name="lifeboat2" type="Node3D" parent="." unique_id=188362846 instance=ExtResource("1_ktni0")]
 transform = Transform3D(0.025, 0, 0, 0, -1.0927848e-09, 0.025, 0, -0.025, -1.0927848e-09, 0, 0, 0)
