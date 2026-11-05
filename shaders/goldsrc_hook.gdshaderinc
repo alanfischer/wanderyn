@@ -1,6 +1,7 @@
 // Wanderyn's half of the map's shaders: goldsrc-godot includes this in every shader it builds for a
 // map whose import sets shader_hook, with GOLDSRC_HOOK_WORLD, _LIQUID or _SKY defined. The time of
-// day turns down the sky's share of the lightmaps, and Overcast's clouds shade it.
+// day turns down the sky's share of the lightmaps, Overcast's clouds shade it, and its weather wets
+// and snows on the map.
 
 // The sky's light on the scene, as a linear multiplier on the map as compiled: sky.gd sets it from
 // the time of day.
@@ -8,6 +9,7 @@ global uniform vec3 wanderyn_sky_light;
 
 #ifdef GOLDSRC_HOOK_WORLD
 #include "res://addons/overcast/shaders/wet.gdshaderinc"
+#include "res://addons/overcast/shaders/snow.gdshaderinc"
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
 
 vec3 goldsrc_lightmap(vec3 lm, float sun_share, vec3 world_pos) {
@@ -25,6 +27,7 @@ vec3 goldsrc_lightmap(vec3 lm, float sun_share, vec3 world_pos) {
 void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 world_pos, vec3 world_normal,
 		vec3 normal_view, vec3 view) {
 	overcast_wet(lit_srgb, albedo, world_pos, world_normal, normal_view, view);
+	overcast_snow(lit_srgb, albedo, world_pos, world_normal);
 }
 #endif
 

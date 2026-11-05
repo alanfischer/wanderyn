@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="7_shty7"]
 [ext_resource type="Script" uid="uid://xft1h8vc1rsq" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
 [ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="9_audio"]
+[ext_resource type="Script" path="res://scripts/weather.gd" id="10_weather"]
 
 [sub_resource type="Shader" id="Shader_acobo"]
 code = "
@@ -89,6 +90,11 @@ light_angular_distance = 1.0
 shadow_enabled = true
 
 [node name="SkyEnvironment" type="WorldEnvironment" parent="Sky" unique_id=48850433]
+
+[node name="Weather" type="Node3D" parent="." unique_id=1938274651]
+script = ExtResource("10_weather")
+area = AABB(-104, -10, -104, 208, 52, 208)
+rain_beyond_floor = true
 
 [node name="Terrain" parent="." unique_id=372846967 instance=ExtResource("2_terrain")]
 transform = Transform3D(-1, 0, 0, 0, 3.8, 0, 0, 0, -1, 0, 2.8, 0)
