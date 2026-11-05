@@ -84,8 +84,8 @@ func _spawn_player(start: Node3D) -> void:
 	player.rotation.y = 0.0
 	if start:
 		at = start.global_position
-		# As the port has always spawned the player: a quarter turn short of the start's facing.
-		player.rotation.y = start.rotation.y - MODEL_FACING
+		# The camera looks down the player's -Z, which the start node points along its facing.
+		player.rotation.y = start.rotation.y
 	player.velocity = Vector3.ZERO
 	_position_player_on_floor.call_deferred(player, at)
 
