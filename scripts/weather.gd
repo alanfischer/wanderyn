@@ -7,6 +7,9 @@ extends "res://addons/overcast/overcast_weather.gd"
 
 const PRESETS := [[0.0, 0.0], [0.7, 0.0], [0.5, 1.0], [0.6, 0.4]]  # rain, snow
 const PRESET_NAMES := ["clear", "rain", "snow", "sleet"]
+## Exposure with the ground under snow, as an eye or a camera stops down for it: the scene is lit
+## for grass, and snow in the sun would be white all over.
+const SNOW_EXPOSURE := 0.7
 
 var _preset := 0
 
@@ -21,6 +24,13 @@ func _ready() -> void:
 	var t := Time.get_ticks_msec()
 	bake_rain_floor()
 	print("Weather: rain floor baked in %d ms" % (Time.get_ticks_msec() - t))
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	var env := get_world_3d().environment if is_inside_tree() else null
+	if env and not Engine.is_editor_hint():
+		env.tonemap_exposure = lerpf(1.0, SNOW_EXPOSURE, snow_lying)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
