@@ -1283,7 +1283,7 @@
 "classname" "light"
 "_light" "255 128 0 100"
 "_fade" "1.0"
-"origin" "16 -3088 32"
+"origin" "-17 -3068 32"
 }
 {
 "classname" "light"
@@ -1543,5 +1543,5 @@
 "classname" "wanderyn_effect"
 "angles" "0 0 0"
 "type" "2"
-"origin" "16 -3088 16"
+"origin" "-17 -3068 16"
 }
