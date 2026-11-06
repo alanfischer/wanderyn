@@ -169,6 +169,26 @@ overcast_snow_cover={
 "type": "float",
 "value": 0.0
 }
+overcast_rainfall={
+"type": "float",
+"value": 0.0
+}
+overcast_rain_slant={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+overcast_ground_slant={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+overcast_ground_shift={
+"type": "float",
+"value": 1.0
+}
+overcast_rain_under={
+"type": "sampler2D",
+"value": ""
+}
 wanderyn_sky_light={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
