@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 StoryManager="*res://scripts/story_manager.gd"
+AudioDrain="*res://scripts/audio_drain.gd"
 
 [display]
 
