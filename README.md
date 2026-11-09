@@ -28,7 +28,7 @@ scene.
 
 WASD moves, Space jumps, Shift runs, the mouse looks, and left click uses what you hold; walk over
 a weapon to take it. Escape frees the mouse. On the island, F5 cycles the weather (clear, rain,
-snow, sleet) and F6 jumps to where it is heading.
+a freeze that ices the wet ground over, snow, sleet) and F6 jumps to where it is heading.
 
 ## How it fits together
 
