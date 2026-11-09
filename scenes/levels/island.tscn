@@ -91,9 +91,10 @@ shadow_enabled = true
 
 [node name="SkyEnvironment" type="WorldEnvironment" parent="Sky" unique_id=48850433]
 
-[node name="Weather" type="Node3D" parent="." unique_id=1938274651]
+[node name="Weather" type="Node3D" parent="." unique_id=1938274651 node_paths=PackedStringArray("sun")]
 script = ExtResource("10_weather")
 area = AABB(-104, -10, -104, 208, 52, 208)
+sun = NodePath("../Sky/SunLight")
 rain_beyond_floor = true
 
 [node name="Terrain" parent="." unique_id=372846967 instance=ExtResource("2_terrain")]
