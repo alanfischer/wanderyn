@@ -3,10 +3,10 @@ extends "res://addons/overcast/overcast_weather.gd"
 ## Overcast's rain and snow over the level. The map is loaded at runtime (LevelLoader), so the rain
 ## floor is baked then, not in the editor.
 ##
-## F5 cycles clear, rain, snow and sleet; F6 jumps to where the weather is heading.
+## F5 cycles clear, rain, a freeze (the wet ground ices over), snow and sleet; F6 jumps to where the weather is heading.
 
-const PRESETS := [[0.0, 10.0], [0.7, 10.0], [0.5, -5.0], [0.6, 1.0]]  # rain, °C
-const PRESET_NAMES := ["clear", "rain", "snow", "sleet"]
+const PRESETS := [[0.0, 10.0], [0.7, 10.0], [0.0, -5.0], [0.5, -5.0], [0.6, 1.0]]  # rain, °C
+const PRESET_NAMES := ["clear", "rain", "freeze", "snow", "sleet"]
 ## Exposure with the ground under snow, as an eye or a camera stops down for it: the scene is lit
 ## for grass, and snow in the sun would be white all over.
 const SNOW_EXPOSURE := 0.7
