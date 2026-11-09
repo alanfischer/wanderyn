@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 	super(delta)
 	var env := get_world_3d().environment if is_inside_tree() else null
 	if env and not Engine.is_editor_hint():
-		env.tonemap_exposure = lerpf(1.0, SNOW_EXPOSURE, snow_cover)
+		env.tonemap_exposure = lerpf(1.0, SNOW_EXPOSURE, ground.snow_cover)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
