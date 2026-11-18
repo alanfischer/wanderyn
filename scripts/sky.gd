@@ -109,7 +109,10 @@ func _setup_sky() -> void:
 
 func _update_cloud_material() -> void:
 	if sky_material:
-		sky_material.cloud_amount = cloud_coverage if clouds_enabled else 0.0
+		var amount := cloud_coverage if clouds_enabled else 0.0
+		sky_material.cloud_amount = amount
+		# Cirrus shows without the low layer now; a clear sky has none.
+		sky_material.cirrus_amount = 0.5 if amount > 0.0 else 0.0
 
 
 func _update_sky() -> void:
