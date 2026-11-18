@@ -98,10 +98,6 @@ overcast_scale={
 "type": "float",
 "value": 2.2
 }
-overcast_speed={
-"type": "float",
-"value": 0.035
-}
 overcast_softness={
 "type": "float",
 "value": 0.1
@@ -221,4 +217,28 @@ overcast_rain_under={
 wanderyn_sky_light={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
+}
+overcast_cloud_drift={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+overcast_cover_map={
+"type": "sampler2D",
+"value": ""
+}
+overcast_cover_map_frame={
+"type": "vec4",
+"value": Vector4(1, 0, 1, 1)
+}
+overcast_cover_map_place={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+overcast_cover_map_was={
+"type": "sampler2D",
+"value": ""
+}
+overcast_cover_map_was_place={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }

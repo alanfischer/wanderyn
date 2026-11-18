@@ -89,6 +89,8 @@ func _setup_sky() -> void:
 		"night_horizon_color": night_horizon_color,
 		# Godot's ProceduralSkyMaterial reached the zenith blue just above the horizon.
 		"horizon_falloff": 0.35,
+		# Real-speed clouds look still; the old fixed drift with the scene's breeze.
+		"cloud_speedup": 4.0,
 	})
 	_update_cloud_material()
 
