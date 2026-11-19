@@ -5,17 +5,31 @@ extends EditorScenePostImport
 ## Matte: glTF has no specular, and Godot's default gives the ground a sheen of sun and pale sky
 ## that washes it out at the shallow angles it is seen at. The original drew it lit, no shine.
 ##
+## Detail: the original drew detail.bmp over the terrain as a layer of its own, tiled finely. glTF
+## has none, so tools/terrain_to_gltf.py writes it beside the GLB and it goes on here, over UV2.
+##
 ## Collision: the terrain is a regular grid (tools/terrain_to_gltf.py), so a HeightMapShape3D —
 ## just the height array, no triangles — rather than a trimesh. Hop collides with it.
 
+## Times the detail tiles across the terrain, each way.
+const DETAIL_REPEAT := 64.0
+
 
 func _post_import(scene: Node) -> Object:
+	var detail_path := get_source_file().get_basename() + "_detail.png"
+	var detail: Texture2D = load(detail_path) if ResourceLoader.exists(detail_path) else null
 	for mi in scene.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(i) as BaseMaterial3D
 			if mat:
 				mat.metallic_specular = 0.0
+				if detail:
+					mat.detail_enabled = true
+					mat.detail_albedo = detail
+					mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+					mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+					mat.uv2_scale = Vector3(DETAIL_REPEAT, DETAIL_REPEAT, 1.0)
 		_add_heightmap_collision(mi, scene)
 	return scene
 

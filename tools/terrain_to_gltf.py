@@ -5,7 +5,7 @@ Terrain Heightmap to glTF Converter for Wanderyn
 Converts heightmap BMP to a 3D terrain mesh with texture.
 
 Usage:
-    python terrain_to_gltf.py <heightmap.bmp> <output.glb> [--texture texture.bmp] [--detail detail.bmp] [--detail-scale 8]
+    python terrain_to_gltf.py <heightmap.bmp> <output.glb> [--texture texture.bmp] [--detail detail.bmp]
 """
 
 import argparse
@@ -44,60 +44,28 @@ def load_heightmap(filepath: Path) -> tuple:
     return width, height, heights
 
 
-def blend_textures(base_path: Path, detail_path: Path, detail_scale: int, output_size: int = 1024) -> bytes:
-    """Blend base texture with tiled detail texture, return PNG bytes."""
-    # Load base texture
-    base_img = Image.open(base_path).convert('RGB')
+def detail_textures(base_path: Path, detail_path: Path) -> tuple:
+    """The base texture and the detail layer the game multiplies over it, as PNG bytes.
 
-    # Load detail texture (grayscale)
+    The original drew detail.bmp over the terrain as its own layer; the factor it scales the base by
+    is 0.4 + 0.6 * detail / 128. The layer holds factor / largest factor, and the base is
+    brightened by the largest factor, so their product is the factor's in sRGB and in linear alike.
+    """
     detail_img = Image.open(detail_path).convert('L')
+    factors = [0.4 + 0.6 * d / 128.0 for d in detail_img.getdata()]
+    top = max(factors)
+    detail_out = Image.new('L', detail_img.size)
+    detail_out.putdata([round(255 * f / top) for f in factors])
 
-    # Resize base to output size
-    base_img = base_img.resize((output_size, output_size), Image.BILINEAR)
+    base_img = Image.open(base_path).convert('RGB')
+    base_img = base_img.point(lambda v: min(255, round(v * top)))
 
-    # Create tiled detail texture at detail_scale times the frequency
-    detail_tiled_size = output_size
-    detail_tile_size = output_size // detail_scale
+    def png(img):
+        buffer = io.BytesIO()
+        img.save(buffer, format='PNG')
+        return buffer.getvalue()
 
-    # Resize detail to tile size
-    detail_tile = detail_img.resize((detail_tile_size, detail_tile_size), Image.BILINEAR)
-
-    # Create tiled detail image
-    detail_tiled = Image.new('L', (detail_tiled_size, detail_tiled_size))
-    for y in range(detail_scale):
-        for x in range(detail_scale):
-            detail_tiled.paste(detail_tile, (x * detail_tile_size, y * detail_tile_size))
-
-    # Blend: multiply base color by detail (normalized around 1.0)
-    # Detail values are 0-255, we want them centered around 1.0 for multiplication
-    # So we'll use: result = base * (detail / 128) clamped to 0-255
-    base_pixels = base_img.load()
-    detail_pixels = detail_tiled.load()
-
-    result = Image.new('RGB', (output_size, output_size))
-    result_pixels = result.load()
-
-    for y in range(output_size):
-        for x in range(output_size):
-            r, g, b = base_pixels[x, y]
-            d = detail_pixels[x, y]
-
-            # Normalize detail around 1.0 (128 -> 1.0)
-            detail_factor = d / 128.0
-
-            # Apply detail - more pronounced effect
-            # Range 0.4 to 1.6 for visible detail variation
-            blend_factor = 0.4 + 0.6 * detail_factor
-
-            nr = min(255, max(0, int(r * blend_factor)))
-            ng = min(255, max(0, int(g * blend_factor)))
-            nb = min(255, max(0, int(b * blend_factor)))
-
-            result_pixels[x, y] = (nr, ng, nb)
-
-    buffer = io.BytesIO()
-    result.save(buffer, format='PNG')
-    return buffer.getvalue()
+    return png(base_img), png(detail_out)
 
 
 def texture_to_png_bytes(filepath: Path) -> bytes:
@@ -114,7 +82,6 @@ def texture_to_png_bytes(filepath: Path) -> bytes:
 def create_terrain_gltf(heightmap_path: Path, output_path: Path,
                         texture_path: Path = None,
                         detail_path: Path = None,
-                        detail_scale: int = 8,
                         scale: float = 10.0,
                         height_scale: float = 1.0):
     """Create a glTF terrain mesh from heightmap."""
@@ -260,14 +227,17 @@ def create_terrain_gltf(heightmap_path: Path, output_path: Path,
         }
     }
 
-    # Add texture if provided
+    # Add texture if provided. The detail layer is written beside the GLB; glTF has no detail
+    # layer, so the importer (scripts/import/terrain_import.gd) puts it on the material, on UV2.
     if texture_path and texture_path.exists():
+        print(f"Loading texture: {texture_path}")
         if detail_path and detail_path.exists():
-            print(f"Loading texture: {texture_path}")
-            print(f"Blending with detail: {detail_path} (scale: {detail_scale}x)")
-            png_bytes = blend_textures(texture_path, detail_path, detail_scale)
+            print(f"Detail layer: {detail_path}")
+            png_bytes, detail_bytes = detail_textures(texture_path, detail_path)
+            detail_out = output_path.with_name(output_path.stem + "_detail.png")
+            detail_out.write_bytes(detail_bytes)
+            print(f"Created: {detail_out}")
         else:
-            print(f"Loading texture: {texture_path}")
             png_bytes = texture_to_png_bytes(texture_path)
 
         gltf["images"].append({
@@ -321,7 +291,8 @@ def create_terrain_gltf(heightmap_path: Path, output_path: Path,
             "attributes": {
                 "POSITION": pos_acc,
                 "NORMAL": norm_acc,
-                "TEXCOORD_0": tex_acc
+                "TEXCOORD_0": tex_acc,
+                "TEXCOORD_1": tex_acc
             },
             "indices": idx_acc,
             "material": 0
@@ -359,8 +330,6 @@ def main():
     parser.add_argument('output', help='Output GLB file')
     parser.add_argument('--texture', help='Terrain texture BMP file')
     parser.add_argument('--detail', help='Detail texture BMP file')
-    parser.add_argument('--detail-scale', type=int, default=8,
-                        help='Detail texture tiling factor (default: 8)')
     parser.add_argument('--scale', type=float, default=10.0,
                         help='Scale factor for terrain (units per pixel)')
     parser.add_argument('--height-scale', type=float, default=1.0,
@@ -375,7 +344,6 @@ def main():
         Path(args.output),
         texture_path,
         detail_path,
-        args.detail_scale,
         args.scale,
         args.height_scale
     )

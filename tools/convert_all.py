@@ -31,11 +31,10 @@ from terrain_to_gltf import create_terrain_gltf
 # ============================================================
 
 TERRAIN_HEIGHTMAP = "terrainForMap.bmp"
-TERRAIN_TEXTURE = "texture.bmp"
+TERRAIN_TEXTURE = "texture256.bmp"  # what the original loaded
 TERRAIN_DETAIL = "detail.bmp"
 TERRAIN_SCALE = 1.6
 TERRAIN_HEIGHT_SCALE = 4.0
-TERRAIN_DETAIL_SCALE = 8
 
 
 
@@ -123,7 +122,6 @@ def do_terrain(wanderyn_data: Path, godot_assets: Path):
         kwargs['texture_path'] = texture
     if detail.exists():
         kwargs['detail_path'] = detail
-        kwargs['detail_scale'] = TERRAIN_DETAIL_SCALE
 
     create_terrain_gltf(
         heightmap_path=heightmap,
