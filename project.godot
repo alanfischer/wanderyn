@@ -84,8 +84,8 @@ attack={
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
@@ -217,6 +217,10 @@ overcast_rain_under={
 wanderyn_sky_light={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
+}
+wanderyn_sun_light={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
 }
 overcast_cloud_drift={
 "type": "vec2",

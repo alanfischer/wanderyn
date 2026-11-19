@@ -9,6 +9,7 @@ extends Node3D
 
 const OvercastSky = preload("res://addons/overcast/overcast_sky.gd")
 const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
+const OvercastClouds = preload("res://addons/overcast/overcast_clouds.gd")
 
 @export_group("Time Settings")
 @export var time_of_day: float = 0.3:  ## 0.0 = midnight, 0.5 = noon, 1.0 = midnight
@@ -40,24 +41,50 @@ const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
 
 ## The sun's path: overhead at noon, rising in -Z and setting in +Z.
 const NOON := Vector3.UP
+## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
+const DAY_AMBIENT := 0.6
+const NIGHT_AMBIENT := 0.2
+## Seconds between readings of the light probe.
+const PROBE_EVERY := 0.25
+enum _Probe { NOON, NOON_AGAIN, NOON_READ, LIT, LIT_READ, SKY_READ, IDLE }
 
 var sun_light: DirectionalLight3D
 var environment: Environment
 var sky_material: OvercastSky
 
+## The maps are lit by their lightmaps, the terrain and models by Godot's sun and sky. For the
+## maps to dim as the rest does, a white patch facing up is lit Godot's way off screen, in a world
+## of its own with a copy of the sun and this sky: its light over noon's is the maps' light. A step
+## a frame, as each reading is drawn the frame before.
+var _probe: SubViewport
+var _probe_sun: DirectionalLight3D
+var _probe_env: Environment
+var _probe_stage := _Probe.NOON
+var _probe_wait := 0.0
+var _noon_light := Color(0, 0, 0)
+var _lit := Color(0, 0, 0)
+var _hours := 0.0
+
 
 func _ready() -> void:
 	add_to_group("sky")
+	OvercastClouds.set_volumetric(true)
 	_setup_sky()
 	_update_sky()
 	if not Engine.is_editor_hint():
 		# Cloud shadows on the level's StandardMaterial3Ds, and on whatever spawns into it later.
 		OvercastMaterials.watch(get_parent())
+		# Nothing is drawn headless: the sky's own reckoning stands there.
+		if DisplayServer.get_name() != "headless":
+			_make_probe()
 
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+
+	if _probe:
+		_step_probe(delta)
 
 	if auto_cycle and day_length_seconds > 0:
 		time_of_day += delta / day_length_seconds
@@ -122,12 +149,109 @@ func _update_sky() -> void:
 		return
 
 	sky_material.time_of_day = time_of_day * 24.0
-	# The sky's share of the map's lightmaps follows the time too (shaders/goldsrc_hook.gdshaderinc).
-	var light := sky_material.scene_light()
-	RenderingServer.global_shader_parameter_set(&"wanderyn_sky_light", Vector3(light.r, light.g, light.b))
+	# The sky's share of the map's lightmaps follows the time too (shaders/goldsrc_hook.gdshaderinc):
+	# by the probe once it has noon's light, by the sky's own reckoning until then and in the editor.
+	if _noon_light == Color(0, 0, 0):
+		_set_map_light(Color(0, 0, 0), sky_material.scene_light())
 
 	if environment:
-		environment.ambient_light_energy = lerpf(0.6, 0.2, sky_material.night)
+		environment.ambient_light_energy = lerpf(DAY_AMBIENT, NIGHT_AMBIENT, sky_material.night)
+
+
+func _make_probe() -> void:
+	_probe = SubViewport.new()
+	_probe.name = "LightProbe"
+	_probe.size = Vector2i(4, 4)
+	_probe.own_world_3d = true
+	_probe.use_hdr_2d = true  # unclamped, linear
+	_probe.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_probe_env = environment.duplicate()  # the same sky, so the same ambient light
+	_probe_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_probe_env.tonemap_exposure = 1.0
+	_probe_env.glow_enabled = false
+	_probe_env.ssao_enabled = false
+	_probe_env.background_mode = Environment.BG_COLOR
+	_probe_env.background_color = Color.BLACK
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.0
+	camera.position = Vector3(0, 1, 0)
+	camera.rotation = Vector3(-PI / 2, 0, 0)
+	camera.environment = _probe_env
+	var patch := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(4, 4)
+	patch.mesh = quad
+	var white := StandardMaterial3D.new()
+	white.roughness = 1.0
+	white.metallic_specular = 0.0
+	patch.material_override = white
+	_probe_sun = DirectionalLight3D.new()
+	_probe_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_probe.add_child(camera)
+	_probe.add_child(patch)
+	_probe.add_child(_probe_sun)
+	add_child(_probe)
+
+
+func _step_probe(delta: float) -> void:
+	match _probe_stage:
+		_Probe.NOON:
+			# Noon as the maps were compiled for, read once at the start: the sky turned to noon
+			# for two frames (the first for its light to follow) and the sun as saved.
+			_hours = sky_material.time_of_day
+			sky_material.time_of_day = 12.0
+			_probe_sun.global_basis = Basis.looking_at(-NOON, Vector3.FORWARD)
+			_probe_sun.light_color = sun_light.light_color
+			_probe_sun.light_energy = sun_light.light_energy
+			_probe_env.ambient_light_energy = DAY_AMBIENT
+			_draw_probe()
+			_probe_stage = _Probe.NOON_AGAIN
+		_Probe.NOON_AGAIN:
+			_draw_probe()
+			_probe_stage = _Probe.NOON_READ
+		_Probe.NOON_READ:
+			var noon := _read_probe()
+			_noon_light = Color(maxf(noon.r, 1e-4), maxf(noon.g, 1e-4), maxf(noon.b, 1e-4), 1.0)
+			sky_material.time_of_day = _hours
+			_probe_stage = _Probe.LIT
+		_Probe.LIT:
+			_probe_sun.global_basis = sun_light.global_basis
+			_probe_sun.light_color = sun_light.light_color
+			_probe_sun.light_energy = sun_light.light_energy
+			_probe_sun.visible = sun_light.visible
+			_probe_env.ambient_light_energy = environment.ambient_light_energy
+			_draw_probe()
+			_probe_stage = _Probe.LIT_READ
+		_Probe.LIT_READ:
+			_lit = _read_probe()
+			_probe_sun.visible = false
+			_draw_probe()
+			_probe_stage = _Probe.SKY_READ
+		_Probe.SKY_READ:
+			var sky_lit := _read_probe()
+			# Apart, so the hook can shade only the sun's share under the clouds.
+			_set_map_light(sky_lit / _noon_light, (_lit - sky_lit) / _noon_light)
+			_probe_wait = PROBE_EVERY
+			_probe_stage = _Probe.IDLE
+		_Probe.IDLE:
+			_probe_wait -= delta
+			if _probe_wait <= 0.0:
+				_probe_stage = _Probe.LIT
+
+
+func _draw_probe() -> void:
+	_probe.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _read_probe() -> Color:
+	return _probe.get_texture().get_image().get_pixel(2, 2)
+
+
+## The sky's and the sun's light on the maps, linear, as shares of noon's whole light.
+func _set_map_light(sky: Color, sun: Color) -> void:
+	RenderingServer.global_shader_parameter_set(&"wanderyn_sky_light", Vector3(sky.r, sky.g, sky.b))
+	RenderingServer.global_shader_parameter_set(&"wanderyn_sun_light", Vector3(sun.r, sun.g, sun.b))
 
 
 func _find_or_create_child(child_name: String, type: Variant) -> Node:

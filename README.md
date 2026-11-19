@@ -39,8 +39,11 @@ a freeze that ices the wet ground over, snow, sleet) and F6 jumps to where it is
 - **Maps** import through goldsrc-godot's importer. Each `.bsp.import` holds the options: the
   0.025 scale (inches to metres) and, for the island, the shader hook.
 - **The sky** (`scripts/sky.gd`) is an `OvercastSky` on the environment, turning with the time of
-  day; it moves the sun, sets the `wanderyn_sky_light` global the map shaders read, and converts
-  the level's StandardMaterial3Ds so clouds shade them.
+  day, with volumetric clouds; it moves the sun and converts the level's StandardMaterial3Ds so
+  clouds shade them. The maps are lit by their lightmaps and the rest by Godot, so to dim the maps
+  as the terrain dims it lights a white patch Godot's way off screen and hands the map shaders its
+  sky and sun light, as shares of noon's, in the `wanderyn_sky_light` and `wanderyn_sun_light`
+  globals.
 - **The story** (`scripts/story_manager.gd`, an autoload) walks the soldiers between story points
   and plays their lines.
 

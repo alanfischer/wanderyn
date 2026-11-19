@@ -45,6 +45,7 @@ func _ready() -> void:
 			var map_root := map.instantiate()
 			add_child(map_root)
 			_hide_sky_brushes(map_root)
+			_set_color_space(map_root)
 		else:
 			push_warning("LevelLoader: map not imported: %s" % bsp_name)
 	# The importer leaves a node per entity, its keys in the "entity" meta.
@@ -69,6 +70,17 @@ func _hide_sky_brushes(map_root: Node) -> void:
 	for mi in map_root.find_children("*", "MeshInstance3D", true, false):
 		if mi.has_meta("is_sky_surface"):
 			mi.visible = false
+
+
+## The map's shaders composite in gamma, as GoldSrc did, and must be told whether the renderer
+## wants their output linear (Forward+, Mobile) or as it is (Compatibility).
+func _set_color_space(map_root: Node) -> void:
+	var linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	for mi in map_root.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.get_surface_override_material_count():
+			var mat := mi.get_active_material(i) as ShaderMaterial
+			if mat:
+				mat.set_shader_parameter("linear_output", linear)
 
 
 func _spawn_player(start: Node3D) -> void:
