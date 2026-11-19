@@ -223,6 +223,14 @@ wanderyn_sun_light={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+wanderyn_wind={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+wanderyn_wind_carried={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 overcast_cloud_drift={
 "type": "vec2",
 "value": Vector2(0, 0)

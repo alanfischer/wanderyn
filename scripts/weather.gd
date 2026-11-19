@@ -12,6 +12,8 @@ const PRESET_NAMES := ["clear", "rain", "freeze", "snow", "sleet"]
 const SNOW_EXPOSURE := 0.7
 
 var _preset := 0
+## Metres the wind has carried the air, for the grass's gusts to roll across the field with it.
+var _carried := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -28,6 +30,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
+	if not Engine.is_editor_hint():
+		_carried = (_carried + Vector2(wind_now.x, wind_now.z) * delta).posmod(4096.0)
+		RenderingServer.global_shader_parameter_set(&"wanderyn_wind", wind_now)
+		RenderingServer.global_shader_parameter_set(&"wanderyn_wind_carried", _carried)
 	var env := get_world_3d().environment if is_inside_tree() else null
 	if env and not Engine.is_editor_hint():
 		env.tonemap_exposure = lerpf(1.0, SNOW_EXPOSURE, ground.snow_cover)
