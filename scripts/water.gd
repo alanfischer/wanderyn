@@ -70,10 +70,29 @@ uniform float wave_slope = 0.13;
 
 varying vec3 world_vertex;
 
-const int WAVES = 16;
+const int OCTAVES = 7;
 
-vec2 wave_hash(float n) {
-	return fract(sin(vec2(n * 12.9898, n * 78.233)) * 43758.5453);
+vec2 wave_hash(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return fract(sin(p) * 43758.5453) * 2.0 - 1.0;
+}
+
+// Gradient noise's slope (its derivative), after Inigo Quilez: no pattern to repeat.
+vec2 wave_noise_slope(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+	vec2 ga = wave_hash(i);
+	vec2 gb = wave_hash(i + vec2(1.0, 0.0));
+	vec2 gc = wave_hash(i + vec2(0.0, 1.0));
+	vec2 gd = wave_hash(i + vec2(1.0, 1.0));
+	float va = dot(ga, f);
+	float vb = dot(gb, f - vec2(1.0, 0.0));
+	float vc = dot(gc, f - vec2(0.0, 1.0));
+	float vd = dot(gd, f - vec2(1.0, 1.0));
+	return ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd)
+		+ du * (u.yx * (va - vb - vc + vd) + vec2(vb, vc) - va);
 }
 
 void vertex() {
@@ -103,20 +122,26 @@ void fragment() {
 	// slope to the roughness, so near glints blur into a smooth path toward the horizon.
 	vec2 p = world_vertex.xz;
 	float foot = length(fwidth(p));
-	float wind_ang = atan(wind_dir.y, wind_dir.x);
+	vec2 along = normalize(wind_dir);
+	vec2 across = vec2(-along.y, along.x);
+	// Wind frame, crests drawn out across the wind.
+	vec2 q = vec2(dot(p, along), dot(p, across) * 0.45);
 	vec2 slope = vec2(0.0);
 	float lost = 0.0;
-	for (int i = 0; i < WAVES; i++) {
-		float fi = float(i);
-		vec2 h = wave_hash(fi + 1.0);
-		float wl = 9.0 * pow(0.76, fi) * (0.8 + 0.4 * fract(h.x * 7.31));
+	float wl = 7.0;
+	for (int i = 0; i < OCTAVES; i++) {
 		float k = TAU / wl;
-		float ang = wind_ang + (h.x - 0.5) * 2.4;
-		vec2 d = vec2(cos(ang), sin(ang));
-		float s = wave_slope * sqrt(2.0 / float(WAVES)) * (0.6 + 0.8 * h.y);
+		float s = wave_slope * 0.72;
 		float keep = 1.0 - smoothstep(0.15, 0.5, foot / wl);
-		slope += d * s * keep * cos(dot(d, p) * k - sqrt(9.81 * k) * time + h.y * TAU);
+		// Each layer turned a little and riding the wind at its waves' speed.
+		float turn = float(i) * 0.7;
+		mat2 r = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn)));
+		vec2 at = r * (q / wl) + vec2(sqrt(9.81 / k) * time / wl, float(i) * 17.3);
+		vec2 g = wave_noise_slope(at) * s * keep;
+		g = transpose(r) * g;
+		slope += g.x * along + g.y * 0.45 * across;
 		lost += 0.5 * s * s * (1.0 - keep * keep);
+		wl *= 0.55;
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(-slope.x, 1.0, -slope.y, 0.0)).xyz);
 
