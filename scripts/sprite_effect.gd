@@ -6,7 +6,7 @@ class_name SpriteEffect
 
 const SHADER_CODE = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_opaque;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_opaque, fog_disabled;
 
 uniform sampler2D effect_texture : source_color;
 uniform float brightness_scale = 1.0;

@@ -12,6 +12,8 @@ extends Node3D
 @export var sound := true
 @export var light_range := 4.0
 @export var light_energy := 1.2
+## Whether its light casts shadows: the big fires, which light what stands round them.
+@export var light_shadows := false
 
 const FIRE_SHADER := preload("res://shaders/fire_sprite.gdshader")
 const SPRITE_FPS := 15.0
@@ -39,8 +41,9 @@ func setup(ent: Dictionary) -> void:
 			sprite_frames = preload("res://assets/sprites/FireHL/FireHL.tres")
 			sprite_size = Vector2(0.8, 1.6)
 			tongues = 3
-			light_range = 8.0
-			light_energy = 2.0
+			light_range = 12.0
+			light_energy = 5.0
+			light_shadows = true
 
 
 func _ready() -> void:
@@ -50,6 +53,7 @@ func _ready() -> void:
 	_light.light_energy = light_energy
 	_light.omni_range = light_range
 	_light.omni_attenuation = 1.2
+	_light.shadow_enabled = light_shadows
 	# Lit from the flame's middle, not from among what burns.
 	_light.position.y = sprite_size.y * 0.45
 	add_child(_light)

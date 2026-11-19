@@ -209,5 +209,6 @@ func _spawn_light(at: Node3D, ent: Dictionary) -> void:
 	light.light_energy = energy
 	light.omni_range = 20.0  # Default range
 	light.shadow_enabled = false  # Too many shadows is expensive
+	light.light_cull_mask &= ~2  # the map (layer 2) has this light baked in
 
 	add_child(light)

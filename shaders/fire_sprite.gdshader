@@ -1,7 +1,7 @@
 // A flame sprite drawn on black, which reads over daylight as well as it glows at night.
 // Stands upright and turns to the camera about Y.
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform sampler2D frame : source_color, filter_linear, repeat_disable;
 
