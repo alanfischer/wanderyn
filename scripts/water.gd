@@ -64,8 +64,17 @@ uniform float texture_scale = 100.0;
 uniform vec2 scroll_speed = vec2(0.02, 0.01);
 uniform float time = 0.0;
 uniform float opacity_distance = 80.0;
+// Waves run with the island's breeze; their RMS slope is a light wind's (Cox-Munk, ~3 m/s).
+uniform vec2 wind_dir = vec2(-0.95, -0.32);
+uniform float wave_slope = 0.13;
 
 varying vec3 world_vertex;
+
+const int WAVES = 16;
+
+vec2 wave_hash(float n) {
+	return fract(sin(vec2(n * 12.9898, n * 78.233)) * 43758.5453);
+}
 
 void vertex() {
 	// Subtle wave animation
@@ -90,9 +99,30 @@ void fragment() {
 	// Fade from base alpha to fully opaque based on distance
 	float alpha = mix(water_color.a, 1.0, smoothstep(0.0, opacity_distance, dist));
 
+	// The sun's glitter: wave facets tilted toward it. A wave too fine for its pixel gives its
+	// slope to the roughness, so near glints blur into a smooth path toward the horizon.
+	vec2 p = world_vertex.xz;
+	float foot = length(fwidth(p));
+	float wind_ang = atan(wind_dir.y, wind_dir.x);
+	vec2 slope = vec2(0.0);
+	float lost = 0.0;
+	for (int i = 0; i < WAVES; i++) {
+		float fi = float(i);
+		vec2 h = wave_hash(fi + 1.0);
+		float wl = 9.0 * pow(0.76, fi) * (0.8 + 0.4 * fract(h.x * 7.31));
+		float k = TAU / wl;
+		float ang = wind_ang + (h.x - 0.5) * 2.4;
+		vec2 d = vec2(cos(ang), sin(ang));
+		float s = wave_slope * sqrt(2.0 / float(WAVES)) * (0.6 + 0.8 * h.y);
+		float keep = 1.0 - smoothstep(0.15, 0.5, foot / wl);
+		slope += d * s * keep * cos(dot(d, p) * k - sqrt(9.81 * k) * time + h.y * TAU);
+		lost += 0.5 * s * s * (1.0 - keep * keep);
+	}
+	NORMAL = normalize((VIEW_MATRIX * vec4(-slope.x, 1.0, -slope.y, 0.0)).xyz);
+
 	ALBEDO = final_color;
 	ALPHA = alpha;
-	ROUGHNESS = 0.1;
+	ROUGHNESS = sqrt(sqrt(0.0004 + 2.0 * lost));
 	METALLIC = 0.0;
 	SPECULAR = 0.8;
 }
