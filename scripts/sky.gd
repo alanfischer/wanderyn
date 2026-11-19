@@ -9,6 +9,7 @@ extends Node3D
 
 const OvercastSky = preload("res://addons/overcast/overcast_sky.gd")
 const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
+const OvercastClouds = preload("res://addons/overcast/overcast_clouds.gd")
 
 @export_group("Time Settings")
 @export var time_of_day: float = 0.3:  ## 0.0 = midnight, 0.5 = noon, 1.0 = midnight
@@ -48,6 +49,7 @@ var sky_material: OvercastSky
 
 func _ready() -> void:
 	add_to_group("sky")
+	OvercastClouds.set_volumetric(true)
 	_setup_sky()
 	_update_sky()
 	if not Engine.is_editor_hint():
