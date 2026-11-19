@@ -44,6 +44,10 @@ a freeze that ices the wet ground over, snow, sleet) and F6 jumps to where it is
   as the terrain dims it lights a white patch Godot's way off screen and hands the map shaders its
   sky and sun light, as shares of noon's, in the `wanderyn_sky_light` and `wanderyn_sun_light`
   globals.
+- **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
+  heightmap four times finer, with its detail layer; `scripts/ground_cover.gd` lays grass on the
+  green of its colour map and stones on the pale and the steep, in chunks that draw only near the
+  eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
 - **The story** (`scripts/story_manager.gd`, an autoload) walks the soldiers between story points
   and plays their lines.
 

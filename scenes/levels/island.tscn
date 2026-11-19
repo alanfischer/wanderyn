@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://xft1h8vc1rsq" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
 [ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="9_audio"]
 [ext_resource type="Script" path="res://scripts/weather.gd" id="10_weather"]
+[ext_resource type="Script" path="res://scripts/ground_cover.gd" id="11_ground"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_t8wcp"]
 size = Vector2(50000, 50000)
@@ -44,6 +45,10 @@ rain_beyond_floor = true
 
 [node name="Terrain" parent="." unique_id=372846967 instance=ExtResource("2_terrain")]
 transform = Transform3D(-1, 0, 0, 0, 3.8, 0, 0, 0, -1, 0, 2.8, 0)
+
+[node name="GroundCover" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("11_ground")
+terrain = NodePath("../Terrain")
 
 [node name="Water" type="MeshInstance3D" parent="." unique_id=134682402 node_paths=PackedStringArray("terrain")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5, 0)

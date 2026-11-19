@@ -79,6 +79,25 @@ def texture_to_png_bytes(filepath: Path) -> bytes:
     return buffer.getvalue()
 
 
+def detail_normal_png(detail_path: Path, strength: float = 2.5) -> bytes:
+    """A tiling normal map of detail.bmp read as a height: the grain catching the light."""
+    img = Image.open(detail_path).convert('L')
+    w, h = img.size
+    px = img.load()
+    out = Image.new('RGB', (w, h))
+    op = out.load()
+    for y in range(h):
+        for x in range(w):
+            dx = (px[(x + 1) % w, y] - px[(x - 1) % w, y]) / 255.0 * strength
+            dy = (px[x, (y + 1) % h] - px[x, (y - 1) % h]) / 255.0 * strength
+            n = (-dx, dy, 1.0)
+            length = (n[0] * n[0] + n[1] * n[1] + 1.0) ** 0.5
+            op[x, y] = tuple(round((c / length * 0.5 + 0.5) * 255) for c in n)
+    buffer = io.BytesIO()
+    out.save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
 def create_terrain_gltf(heightmap_path: Path, output_path: Path,
                         texture_path: Path = None,
                         detail_path: Path = None,
@@ -237,6 +256,9 @@ def create_terrain_gltf(heightmap_path: Path, output_path: Path,
             detail_out = output_path.with_name(output_path.stem + "_detail.png")
             detail_out.write_bytes(detail_bytes)
             print(f"Created: {detail_out}")
+            normal_out = output_path.with_name(output_path.stem + "_detail_normal.png")
+            normal_out.write_bytes(detail_normal_png(detail_path))
+            print(f"Created: {normal_out}")
         else:
             png_bytes = texture_to_png_bytes(texture_path)
 

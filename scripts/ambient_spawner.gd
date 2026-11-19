@@ -1,7 +1,7 @@
 extends Node3D
 ## Ambient Spawner
 ##
-## Spawns ambient creatures (frogs, grass) around the player.
+## Spawns ambient creatures (frogs) around the player. Grass is scripts/ground_cover.gd's.
 ## Props are repositioned when player moves away from them.
 
 const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
@@ -10,11 +10,9 @@ const OvercastMaterials = preload("res://addons/overcast/overcast_materials.gd")
 @export var populate_distance: float = 30.0  # Distance from player to spawn props
 @export var fade_start_distance: float = 20.0  # Start fading at this distance
 @export var num_frogs: int = 12
-@export var num_grass: int = 96
 
 @export_group("Models")
 @export var frog_model_path: String = "res://assets/models/Frog/frog.glb"
-@export var grass_model_path: String = "res://assets/models/Grass/grass1.glb"
 
 var player: Node3D = null
 var props: Array = []
@@ -50,13 +48,6 @@ func _spawn_initial_props() -> void:
 			_place_prop(prop, true)  # Random distance for initial spawn
 			props.append(prop)
 
-	# Spawn grass
-	for i in range(num_grass):
-		var prop = _create_static_prop(grass_model_path, 0.025)
-		if prop:
-			_place_prop(prop, true)  # Random distance for initial spawn
-			props.append(prop)
-
 
 func _create_frog() -> Node3D:
 	var model_scene = load(frog_model_path) as PackedScene
@@ -77,20 +68,6 @@ func _create_frog() -> Node3D:
 	add_child(frog)
 
 	return frog
-
-
-func _create_static_prop(model_path: String, prop_scale: float) -> Node3D:
-	var model_scene = load(model_path) as PackedScene
-	if model_scene == null:
-		push_warning("Could not load prop model: " + model_path)
-		return null
-
-	var prop = model_scene.instantiate()
-	prop.scale = Vector3(prop_scale, prop_scale, prop_scale)
-	prop.rotation.x = deg_to_rad(-90)
-	add_child(prop)
-
-	return prop
 
 
 func _place_prop(prop: Node3D, random_distance: bool = false) -> void:
