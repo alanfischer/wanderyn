@@ -3,9 +3,10 @@
 // day turns down the sky's share of the lightmaps, Overcast's clouds shade it, and its weather wets
 // and snows on the map.
 
-// The sky's light on the scene, as a linear multiplier on the map as compiled: sky.gd sets it from
-// the time of day.
+// The light on the scene, linear, as shares of noon's that the map was compiled for: the sky's, and
+// the sun's, which the clouds shade. sky.gd measures them as Godot lights the terrain.
 global uniform vec3 wanderyn_sky_light;
+global uniform vec3 wanderyn_sun_light;
 
 #ifdef GOLDSRC_HOOK_WORLD
 #include "res://addons/overcast/shaders/wet.gdshaderinc"
@@ -13,9 +14,9 @@ global uniform vec3 wanderyn_sky_light;
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
 
 vec3 goldsrc_lightmap(vec3 lm, float sun_share, vec3 world_pos) {
-	vec3 sky = wanderyn_sky_light;
+	vec3 sky = wanderyn_sky_light + wanderyn_sun_light;
 	if (sun_share > 0.0) {
-		sky *= cloud_sunlight(world_pos);
+		sky = wanderyn_sky_light + wanderyn_sun_light * cloud_sunlight(world_pos);
 	}
 	if (sky == vec3(1.0)) {
 		return lm;
@@ -34,10 +35,11 @@ void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 light, float s
 #ifdef GOLDSRC_HOOK_LIQUID
 // Liquid is fullbright, so it has no lightmap share to turn down: this dims it whole.
 vec3 goldsrc_liquid(vec3 albedo, int liquid_type) {
-	if (liquid_type == 2 || wanderyn_sky_light == vec3(1.0)) {
+	vec3 light = wanderyn_sky_light + wanderyn_sun_light;
+	if (liquid_type == 2 || light == vec3(1.0)) {
 		return albedo;  // lava keeps its glow
 	}
-	return albedo * pow(max(wanderyn_sky_light, vec3(0.0)), vec3(0.55));
+	return albedo * pow(max(light, vec3(0.0)), vec3(0.55));
 }
 #endif
 
