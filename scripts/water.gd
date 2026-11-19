@@ -2,7 +2,9 @@
 extends MeshInstance3D
 ## Animated Water Plane
 ##
-## Creates a large water surface with animated texture scrolling.
+## Creates a large water surface with animated texture scrolling. It is opaque, so screen-space
+## reflections take it; the shallows show the terrain under them, read from the terrain's own
+## heights and colour, fading into the deep by how much water lies over it.
 
 @export var water_size: float = 10000.0:
 	set(value):
@@ -21,7 +23,13 @@ extends MeshInstance3D
 
 @export var scroll_speed: Vector2 = Vector2(0.02, 0.01)
 @export var water_color: Color = Color(0.2, 0.4, 0.5, 0.7)
-@export var opacity_distance: float = 80.0  ## Distance at which water becomes fully opaque
+## The terrain whose seabed shows through the shallows: its HeightMapShape3D gives the depth.
+@export var terrain: Node3D:
+	set(value):
+		terrain = value
+		_update_material()
+## Metres of water through which a third of the bed's light still shows.
+@export var clarity := 1.2
 
 var time: float = 0.0
 
@@ -63,10 +71,15 @@ uniform vec4 water_color : source_color = vec4(0.2, 0.4, 0.5, 0.7);
 uniform float texture_scale = 100.0;
 uniform vec2 scroll_speed = vec2(0.02, 0.01);
 uniform float time = 0.0;
-uniform float opacity_distance = 80.0;
-// Waves run with the island's breeze; their RMS slope is a light wind's (Cox-Munk, ~3 m/s).
+uniform float clarity = 1.2;
+uniform sampler2D terrain_heights : filter_linear, repeat_disable;
+uniform sampler2D terrain_albedo : source_color, filter_linear_mipmap, repeat_disable;
+uniform mat4 terrain_from_world;
+uniform vec2 terrain_size = vec2(0.0);
+uniform vec2 terrain_y = vec2(0.0);  // world height = grid height * x + y
+// Waves run with the island's breeze; their RMS slope is a near-calm evening's (Cox-Munk, ~1 m/s).
 uniform vec2 wind_dir = vec2(-0.95, -0.32);
-uniform float wave_slope = 0.13;
+uniform float wave_slope = 0.1;
 
 varying vec3 world_vertex;
 
@@ -112,11 +125,20 @@ void fragment() {
 	vec3 blended = mix(tex1.rgb, tex2.rgb, 0.5);
 	vec3 final_color = blended * water_color.rgb;
 
-	// Calculate distance from camera (XZ plane)
-	float dist = length(world_vertex.xz - CAMERA_POSITION_WORLD.xz);
-
-	// Fade from base alpha to fully opaque based on distance
-	float alpha = mix(water_color.a, 1.0, smoothstep(0.0, opacity_distance, dist));
+	// The bed under the shallows, through the water the eye looks along to it.
+	if (terrain_size.x > 1.0) {
+		vec2 cell = (terrain_from_world * vec4(world_vertex, 1.0)).xz + (terrain_size - 1.0) * 0.5;
+		if (all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, terrain_size - 1.0))) {
+			float bed_y = texture(terrain_heights, (cell + 0.5) / terrain_size).r * terrain_y.x + terrain_y.y;
+			float depth = max(world_vertex.y - bed_y, 0.0);
+			vec3 eye = normalize(CAMERA_POSITION_WORLD - world_vertex);
+			float path = depth / max(eye.y, 0.2);
+			vec3 bed = texture(terrain_albedo, cell / (terrain_size - 1.0)).rgb;
+			// The water takes the red first.
+			vec3 through = exp(-path / (clarity * vec3(0.6, 1.0, 1.2)));
+			final_color = mix(final_color, bed * vec3(0.75, 0.9, 0.85), through);
+		}
+	}
 
 	// The sun's glitter: wave facets tilted toward it. A wave too fine for its pixel gives its
 	// slope to the roughness, so near glints blur into a smooth path toward the horizon.
@@ -146,8 +168,9 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(-slope.x, 1.0, -slope.y, 0.0)).xyz);
 
 	ALBEDO = final_color;
-	ALPHA = alpha;
-	ROUGHNESS = sqrt(sqrt(0.0004 + 2.0 * lost));
+	// Only part of what the lost waves would blur: all of it smears the screen-space reflections
+	// away, where a sea breaks them into streaks.
+	ROUGHNESS = sqrt(sqrt(0.0004 + 0.3 * lost));
 	METALLIC = 0.0;
 	SPECULAR = 0.8;
 }
@@ -165,6 +188,34 @@ void fragment() {
 	mat.set_shader_parameter("texture_scale", texture_scale)
 	mat.set_shader_parameter("scroll_speed", scroll_speed)
 	mat.set_shader_parameter("time", 0.0)
-	mat.set_shader_parameter("opacity_distance", opacity_distance)
+	mat.set_shader_parameter("clarity", clarity)
+	_bind_terrain(mat)
 
 	material_override = mat
+
+
+## The terrain's heights and colour, and how world positions map onto its grid.
+func _bind_terrain(mat: ShaderMaterial) -> void:
+	# Bound again at _ready once all is in the tree; the export's setter runs before.
+	if terrain == null or not terrain.is_inside_tree():
+		return
+	var col: CollisionShape3D = null
+	for node in terrain.find_children("*", "CollisionShape3D", true, false):
+		if node.shape is HeightMapShape3D:
+			col = node
+			break
+	var mi := terrain.find_children("*", "MeshInstance3D", true, false)
+	if col == null or mi.is_empty():
+		return
+	var shape := col.shape as HeightMapShape3D
+	var heights := Image.create_from_data(shape.map_width, shape.map_depth, false, Image.FORMAT_RF,
+		shape.map_data.to_byte_array())
+	var to_world := col.global_transform
+	mat.set_shader_parameter("terrain_heights", ImageTexture.create_from_image(heights))
+	mat.set_shader_parameter("terrain_from_world", Projection(to_world.affine_inverse()))
+	mat.set_shader_parameter("terrain_size", Vector2(shape.map_width, shape.map_depth))
+	mat.set_shader_parameter("terrain_y", Vector2(to_world.basis.y.y, to_world.origin.y))
+	var surface := (mi[0] as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
+	if surface:
+		mat.set_shader_parameter("terrain_albedo", surface.albedo_texture)
+

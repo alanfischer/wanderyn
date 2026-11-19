@@ -1,6 +1,6 @@
 // The portal's swirl: additive, its brightness as its alpha.
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_opaque;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_opaque, fog_disabled;
 
 uniform sampler2D portal_texture : source_color;
 

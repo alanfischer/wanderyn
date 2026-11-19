@@ -103,6 +103,8 @@ func _setup_sky() -> void:
 	sun_light.shadow_bias = 0.1
 	sun_light.light_angular_distance = 1.0  # Soft sun shadows
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Overcast draws its own sun
+	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already.
+	sun_light.light_cull_mask &= ~2
 
 	# Find or create WorldEnvironment
 	var world_env = _find_or_create_child("SkyEnvironment", WorldEnvironment)
@@ -132,6 +134,23 @@ func _setup_sky() -> void:
 	environment.glow_bloom = 0.3
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.glow_hdr_threshold = 0.8  # Lower threshold to catch sun
+	# The air: distance takes on the sky's colour (aerial perspective), and near at hand a thin haze
+	# the sun lights, brightest looking toward it.
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_density = 0.0012
+	environment.fog_aerial_perspective = 1.0
+	environment.fog_sky_affect = 0.0
+	environment.fog_sun_scatter = 0.2
+	environment.volumetric_fog_enabled = true
+	environment.volumetric_fog_density = 0.003
+	environment.volumetric_fog_anisotropy = 0.7
+	environment.volumetric_fog_length = 120.0
+	environment.volumetric_fog_sky_affect = 0.0
+	environment.volumetric_fog_ambient_inject = 0.5
+	# Light off the walls and ground onto what stands among them, and the island in the sea.
+	environment.ssil_enabled = true
+	environment.ssr_enabled = true
 
 	world_env.environment = environment
 
@@ -170,6 +189,10 @@ func _make_probe() -> void:
 	_probe_env.tonemap_exposure = 1.0
 	_probe_env.glow_enabled = false
 	_probe_env.ssao_enabled = false
+	_probe_env.ssil_enabled = false
+	_probe_env.ssr_enabled = false
+	_probe_env.fog_enabled = false
+	_probe_env.volumetric_fog_enabled = false
 	_probe_env.background_mode = Environment.BG_COLOR
 	_probe_env.background_color = Color.BLACK
 	var camera := Camera3D.new()

@@ -5,65 +5,9 @@
 [ext_resource type="Script" uid="uid://d0cn7x2og0ak1" path="res://scripts/water.gd" id="4_water"]
 [ext_resource type="Script" uid="uid://ddonsvp6yooxs" path="res://scripts/sky.gd" id="5_sky"]
 [ext_resource type="Script" uid="uid://ciwg08c8ntqaa" path="res://scripts/level_loader.gd" id="7_loader"]
-[ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="7_shty7"]
 [ext_resource type="Script" uid="uid://xft1h8vc1rsq" path="res://scripts/ambient_spawner.gd" id="8_ambient"]
 [ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="9_audio"]
 [ext_resource type="Script" path="res://scripts/weather.gd" id="10_weather"]
-
-[sub_resource type="Shader" id="Shader_acobo"]
-code = "
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-
-uniform sampler2D water_texture : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec4 water_color : source_color = vec4(0.2, 0.4, 0.5, 0.7);
-uniform float texture_scale = 100.0;
-uniform vec2 scroll_speed = vec2(0.02, 0.01);
-uniform float time = 0.0;
-uniform float opacity_distance = 80.0;
-
-varying vec3 world_vertex;
-
-void vertex() {
-	// Subtle wave animation
-	float wave = sin(VERTEX.x * 0.2 + time) * cos(VERTEX.z * 0.2 + time * 0.7) * 0.1;
-	VERTEX.y += wave;
-	world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-void fragment() {
-	vec2 uv1 = UV * texture_scale + scroll_speed * time;
-	vec2 uv2 = UV * texture_scale * 0.8 - scroll_speed * time * 1.3;
-
-	vec4 tex1 = texture(water_texture, uv1);
-	vec4 tex2 = texture(water_texture, uv2);
-
-	vec3 blended = mix(tex1.rgb, tex2.rgb, 0.5);
-	vec3 final_color = blended * water_color.rgb;
-
-	// Calculate distance from camera (XZ plane)
-	float dist = length(world_vertex.xz - CAMERA_POSITION_WORLD.xz);
-
-	// Fade from base alpha to fully opaque based on distance
-	float alpha = mix(water_color.a, 1.0, smoothstep(0.0, opacity_distance, dist));
-
-	ALBEDO = final_color;
-	ALPHA = alpha;
-	ROUGHNESS = 0.1;
-	METALLIC = 0.0;
-	SPECULAR = 0.8;
-}
-"
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_apmy7"]
-render_priority = 0
-shader = SubResource("Shader_acobo")
-shader_parameter/water_texture = ExtResource("7_shty7")
-shader_parameter/water_color = Color(0.15, 0.35, 0.45, 0.75)
-shader_parameter/texture_scale = 20.0
-shader_parameter/scroll_speed = Vector2(0.02, 0.01)
-shader_parameter/time = 0.0
-shader_parameter/opacity_distance = 10.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_t8wcp"]
 size = Vector2(50000, 50000)
@@ -101,16 +45,15 @@ rain_beyond_floor = true
 [node name="Terrain" parent="." unique_id=372846967 instance=ExtResource("2_terrain")]
 transform = Transform3D(-1, 0, 0, 0, 3.8, 0, 0, 0, -1, 0, 2.8, 0)
 
-[node name="Water" type="MeshInstance3D" parent="." unique_id=134682402]
+[node name="Water" type="MeshInstance3D" parent="." unique_id=134682402 node_paths=PackedStringArray("terrain")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5, 0)
-material_override = SubResource("ShaderMaterial_apmy7")
 mesh = SubResource("PlaneMesh_t8wcp")
 script = ExtResource("4_water")
 water_size = 50000.0
 water_level = -5.0
 texture_scale = 20.0
 water_color = Color(0.15, 0.35, 0.45, 0.75)
-opacity_distance = 10.0
+terrain = NodePath("../Terrain")
 
 [node name="AmbientSpawner" type="Node3D" parent="." unique_id=1565329596]
 script = ExtResource("8_ambient")
