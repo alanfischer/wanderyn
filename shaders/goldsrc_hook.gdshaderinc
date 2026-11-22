@@ -13,16 +13,18 @@ global uniform vec3 wanderyn_sun_light;
 #include "res://addons/overcast/shaders/snow.gdshaderinc"
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
 
-vec3 goldsrc_lightmap(vec3 lm, float sun_share, vec3 world_pos) {
+// sun_share.x is the sky's share, sun included; .y (the direct sun alone) is for a real-time sun.
+vec3 goldsrc_lightmap(vec3 lm, vec2 sun_share, vec3 world_pos) {
+	float share = sun_share.x;
 	vec3 sky = wanderyn_sky_light + wanderyn_sun_light;
-	if (sun_share > 0.0) {
+	if (share > 0.0) {
 		sky = wanderyn_sky_light + wanderyn_sun_light * cloud_sunlight(world_pos);
 	}
 	if (sky == vec3(1.0)) {
 		return lm;
 	}
 	// Lightmaps hold pow(light, 0.55), so the share is scaled before that curve, not after.
-	return lm * pow(max(mix(vec3(1.0), sky, sun_share), vec3(0.0)), vec3(0.55));
+	return lm * pow(max(mix(vec3(1.0), sky, share), vec3(0.0)), vec3(0.55));
 }
 
 void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 light, float sun_share,
