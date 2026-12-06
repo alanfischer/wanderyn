@@ -1,0 +1,97 @@
+name: pages
+
+# The game in the browser, exported for the web and served from GitHub Pages. goldsrc-godot and
+# hop-godot are GDExtensions, so web/build.sh compiles them to WebAssembly for the page, and the
+# import before the export needs them for Linux too.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT: "4.7"
+  # The version Godot 4.7's web templates are built with: a side module must match it.
+  EMSCRIPTEN: "4.0.20"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Godot ${{ env.GODOT }}
+        run: |
+          set -euo pipefail
+          name="Godot_v${GODOT}-stable_linux.x86_64"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/$name.zip"
+          unzip -q godot.zip
+          mkdir -p "$HOME/.local/bin"
+          mv "$name" "$HOME/.local/bin/godot"
+          rm godot.zip
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The templates come only as one 1.3 GB archive: keep just the web one for extensions.
+      - name: Cache the web template
+        id: template
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-web-dlink-template-${{ env.GODOT }}
+
+      - name: Fetch the web template
+        if: steps.template.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          dir="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          mkdir -p "$dir"
+          curl -fsSL -o templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz"
+          unzip -j templates.tpz templates/web_dlink_nothreads_release.zip templates/version.txt -d "$dir"
+          rm templates.tpz
+
+      # The editor that imports the maps loads the libraries by the names their .gdextension
+      # gives Linux: goldsrc's debug build, hop's release build.
+      - name: Build the libraries for Linux
+        run: |
+          set -euo pipefail
+          build() {
+            cmake -S "extern/$1" -B "extern/$1/build-linux" -DCMAKE_BUILD_TYPE="$2" -DGODOTCPP_TARGET="$3"
+            cmake --build "extern/$1/build-linux" --parallel "$(nproc)"
+          }
+          build goldsrc-godot RelWithDebInfo template_debug
+          build hop-godot Release template_release
+          ls extern/goldsrc-godot/addons/goldsrc/bin extern/hop-godot/addons/hop-physics/bin
+
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSCRIPTEN }}
+
+      - name: Export
+        run: BUILD_JOBS="$(nproc)" web/build.sh
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

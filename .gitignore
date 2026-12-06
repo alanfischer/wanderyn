@@ -11,3 +11,6 @@ Thumbs.db
 
 # Local tooling
 .claude_tmp/
+
+# Web export (web/build.sh)
+build/

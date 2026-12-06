@@ -64,6 +64,7 @@ var player_weapon: Node = null  # Actual weapon object, persists across level tr
 var golem: Node = null  # Reference to the golem boss
 var portal_sprite: Node = null  # Reference to the portal sprite effect
 var title_canvas: CanvasLayer = null  # Title/controls screen overlay
+var controls_shown_msec: int = 0
 var title_rect: TextureRect = null  # The image display
 var title_fade: ColorRect = null  # Fade overlay
 var game_started: bool = false  # True once gameplay begins
@@ -493,7 +494,10 @@ func _title_screen_behavior() -> void:
 
 
 func _controls_screen_behavior() -> void:
-	# Wait for input to start game
+	# Wait for input to start game, past the press that brought the controls up (a tap on a
+	# touch screen is often still down at the next think).
+	if Time.get_ticks_msec() - controls_shown_msec < 600:
+		return
 	if Input.is_action_just_pressed("move_forward") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("use") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_start_game()
 
@@ -531,9 +535,12 @@ func _show_title_screen() -> void:
 
 func _transition_to_controls() -> void:
 	current_state = State.CONTROLS_SCREEN
+	controls_shown_msec = Time.get_ticks_msec()
 
-	var tex = load("res://assets/textures/wanderynControls.bmp") as Texture2D
-	if tex == null:
+	# The controls picture shows the keys; on a touch screen the controls are told in words.
+	var touch: bool = TouchControls.active
+	var tex = null if touch else load("res://assets/textures/wanderynControls.bmp") as Texture2D
+	if tex == null and not touch:
 		_start_game()
 		return
 
@@ -542,8 +549,21 @@ func _transition_to_controls() -> void:
 	tween.tween_property(title_rect, "modulate:a", 0.0, 0.5)
 	tween.tween_callback(func():
 		title_rect.texture = tex
+		if touch:
+			title_rect.add_child(_touch_controls_label())
 	)
 	tween.tween_property(title_rect, "modulate:a", 1.0, 0.5)
+
+
+func _touch_controls_label() -> Label:
+	var label := Label.new()
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 40)
+	label.add_theme_constant_override("line_spacing", 12)
+	label.text = "Controls\n\nLeft thumb - Move\nDrag - Look\nButtons - Jump, Attack, Run\n\nTap to begin"
+	return label
 
 
 func _start_game() -> void:

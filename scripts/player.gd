@@ -11,6 +11,8 @@ extends PmoveCharacter3D
 ##   Mouse - Look around
 ##   Left Click - Use item (attack)
 ##   Escape - Toggle mouse capture
+##
+## On a touch screen the TouchControls autoload presses the same actions and calls look().
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -84,12 +86,12 @@ func _restore_weapon() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and mouse_captured:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		if camera:
-			camera.rotate_x(-event.relative.y * mouse_sensitivity)
-			camera.rotation.x = clamp(camera.rotation.x, -PI/2 + 0.1, PI/2 - 0.1)
-			pitch = camera.rotation.x
+	# A touch screen also sends its touches as a mouse; TouchControls handles the touches.
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+
+	if event is InputEventMouseMotion and mouse_captured and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look(event.relative * mouse_sensitivity)
 
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
@@ -97,10 +99,22 @@ func _input(event: InputEvent) -> void:
 				mouse_captured = not mouse_captured
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mouse_captured else Input.MOUSE_MODE_VISIBLE
 
-	# Left click to use item (attack)
+	# Left click to use item (attack). A browser lets go of the mouse on its own (Escape, or
+	# leaving the tab) and takes it again only on a click, so a click while it is let go takes it.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if mouse_captured:
+		if mouse_captured and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif mouse_captured:
 			use_item()
+
+
+## Turns the view: x turns the body, y tilts the camera, in radians.
+func look(turn: Vector2) -> void:
+	rotate_y(-turn.x)
+	if camera:
+		camera.rotate_x(-turn.y)
+		camera.rotation.x = clamp(camera.rotation.x, -PI/2 + 0.1, PI/2 - 0.1)
+		pitch = camera.rotation.x
 
 
 func _physics_process(delta: float) -> void:

@@ -30,6 +30,24 @@ WASD moves, Space jumps, Shift runs, the mouse looks, and left click uses what y
 a weapon to take it. Escape frees the mouse. On the island, F5 cycles the weather (clear, rain,
 a freeze that ices the wet ground over, snow, sleet) and F6 jumps to where it is heading.
 
+On a touch screen (`scripts/touch_controls.gd`), the left thumb moves with a stick that appears
+where it lands, a drag anywhere else looks, and buttons jump, use what you hold, toggle running and,
+on the island, cycle the weather.
+
+## In the browser
+
+`.github/workflows/pages.yml` exports the game for the web on each push to `master` and serves it
+from GitHub Pages (Settings, Pages, Source: GitHub Actions). The export is `web/build.sh`:
+goldsrc-godot and hop-godot are GDExtensions, so it compiles them to WebAssembly side modules with
+Emscripten 4.0.20 (the version Godot 4.7's web templates are built with), names them in their
+`.gdextension` files, and exports with the web template for extensions, without threads, so the
+page needs no special headers. The page (`web/shell.html`) fills the window; on a phone the first
+touch takes the whole screen, and it asks to be turned on its side. The browser renders with
+Godot's Compatibility renderer, so the volumetric fog of Forward+ is not there.
+
+To export it yourself, after `./setup.sh`, with Emscripten 4.0.20's `emcmake` on the path and the
+Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web` over http.
+
 ## How it fits together
 
 - **Levels** (`scenes/levels/`) are a `LevelLoader` node naming its map. The loader instances the

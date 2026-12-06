@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Export Wanderyn for the browser, into build/web.
+#
+# goldsrc-godot and hop-godot are GDExtensions, so the page needs them as WebAssembly too: this
+# compiles each with Emscripten as a side module, names it in the extension's .gdextension, and
+# exports with Godot's web template for extensions (dlink), without threads, so the page runs on
+# GitHub Pages, which cannot send the headers threads need.
+#
+# Needs: ./setup.sh run first (the import), emcmake on PATH from Emscripten 4.0.20 (the version
+# Godot 4.7's web templates are built with: a side module from another version may not load),
+# cmake, and Godot 4.7 with its web export templates.
+#
+# Usage: web/build.sh          (GODOT=/path/to/godot to pick the editor binary)
+#        web/build.sh --libs   (only compile the WebAssembly libraries)
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+# repo:addon:library basename:the CMake option that names the platform in the file name
+NATIVE=(goldsrc-godot:goldsrc:libgoldsrc:GOLDSRC_PLATFORM_NAME hop-godot:hop-physics:libhop-physics:HOP_PLATFORM_NAME)
+WASM_SUFFIX="web.template_release.wasm32.nothreads.wasm"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+command -v emcmake &>/dev/null || die "'emcmake' not found: install and activate Emscripten 4.0.20 (emsdk)"
+command -v cmake &>/dev/null || die "'cmake' not found"
+
+for entry in "${NATIVE[@]}"; do
+    IFS=: read -r repo addon lib platform_opt <<< "$entry"
+    src="extern/$repo"
+    [ -f "$src/CMakeLists.txt" ] || die "$src is empty: run ./setup.sh"
+    git submodule update --init --recursive "$src" > /dev/null
+    echo ""; echo "==> $repo (WebAssembly)"
+    emcmake cmake -S "$src" -B "$src/build-web" -DCMAKE_BUILD_TYPE=Release \
+        -DGODOTCPP_TARGET=template_release -DGODOTCPP_THREADS=OFF \
+        -D"$platform_opt"=web -DCMAKE_SHARED_LINKER_FLAGS="-sSIDE_MODULE=1"
+    cmake --build "$src/build-web" --parallel ${BUILD_JOBS:-}
+
+    # The library's CMake names the file for the host's architecture and Emscripten's suffix;
+    # Godot looks it up by the name the .gdextension gives it, so give it Godot's web name.
+    bin="$src/addons/$addon/bin"
+    built="$(find "$bin" -maxdepth 1 -type f -name "$lib.web.template_release.*" ! -name "*.$WASM_SUFFIX" | head -n 1)"
+    [ -n "$built" ] || die "no $lib.web.template_release.* built in $bin"
+    mv -f "$built" "$bin/$lib.$WASM_SUFFIX"
+    echo "    wrote $bin/$lib.$WASM_SUFFIX"
+
+    # Name it in the .gdextension, once.
+    ext="$(find "$src/addons/$addon" -maxdepth 1 -name '*.gdextension' | head -n 1)"
+    [ -n "$ext" ] || die "no .gdextension in $src/addons/$addon"
+    if ! grep -q '^web\.' "$ext"; then
+        awk -v lib="res://addons/$addon/bin/$lib.$WASM_SUFFIX" '
+            { print }
+            /^\[libraries\]/ {
+                print "web.debug.wasm32.nothreads = \"" lib "\""
+                print "web.release.wasm32.nothreads = \"" lib "\""
+            }' "$ext" > "$ext.tmp" && mv "$ext.tmp" "$ext"
+        echo "    named it in $ext"
+    fi
+done
+
+[ "${1:-}" = "--libs" ] && exit 0
+
+GODOT="${GODOT:-$(command -v godot 2>/dev/null || true)}"
+[ -n "$GODOT" ] || die "Godot not found: set GODOT"
+mkdir -p build/web
+touch build/.gdignore   # keep the export out of the project's import
+"$GODOT" --headless --path "$ROOT" --import > /dev/null 2>&1 || die "import failed: run $GODOT --headless --path . --import"
+"$GODOT" --headless --path "$ROOT" --export-release "Web" build/web/index.html
+test -s build/web/index.pck || die "the export made no index.pck"
+echo ""; echo "Exported to build/web: serve it over http, e.g. python3 -m http.server -d build/web"
