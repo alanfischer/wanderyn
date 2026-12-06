@@ -65,6 +65,8 @@ var golem: Node = null  # Reference to the golem boss
 var portal_sprite: Node = null  # Reference to the portal sprite effect
 var title_canvas: CanvasLayer = null  # Title/controls screen overlay
 var controls_shown_msec: int = 0
+var _press_seen := false  # A press since the last think
+var _pressed_since_think := false  # One in the tenth of a second before this think
 var title_rect: TextureRect = null  # The image display
 var title_fade: ColorRect = null  # Fade overlay
 var game_started: bool = false  # True once gameplay begins
@@ -82,7 +84,21 @@ func _process(delta: float) -> void:
 	think_timer += delta
 	if think_timer >= 0.1:
 		think_timer = 0.0
+		_pressed_since_think = _press_seen
+		_press_seen = false
 		_think()
+
+
+## Notes a press that goes on from a title, controls or credits screen. The story thinks every
+## tenth of a second, and a click or a tap is often over between two thinks.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"attack") or event.is_action_pressed(&"use") \
+			or (event is InputEventScreenTouch and event.pressed):
+		_press_seen = true
+
+
+func _pressed_to_go_on() -> bool:
+	return _pressed_since_think or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
 func register_soldier(soldier_name: String, soldier: Soldier) -> void:
@@ -489,7 +505,7 @@ func _title_screen_behavior() -> void:
 		return
 
 	# Wait for input to proceed to controls
-	if Input.is_action_just_pressed("move_forward") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("use") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if _pressed_to_go_on():
 		_transition_to_controls()
 
 
@@ -498,7 +514,7 @@ func _controls_screen_behavior() -> void:
 	# touch screen is often still down at the next think).
 	if Time.get_ticks_msec() - controls_shown_msec < 600:
 		return
-	if Input.is_action_just_pressed("move_forward") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("use") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if _pressed_to_go_on():
 		_start_game()
 
 
@@ -663,7 +679,7 @@ func _credits_screen_behavior(_screen_num: int, texture_path: String, next_state
 		return
 
 	# Wait for input to proceed to next
-	if credits_ready and (Input.is_action_just_pressed("move_forward") or Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("use") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+	if credits_ready and _pressed_to_go_on():
 		_transition_to_next_credits(next_state)
 
 
