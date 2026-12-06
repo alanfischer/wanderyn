@@ -5,7 +5,7 @@ name: pages
 # import before the export needs them for Linux too.
 on:
   push:
-    branches: [master]
+    branches: [master, claude/wanderyn-github-pages-deploy-pjary3]  # TEMP: test the build on this branch
   workflow_dispatch:
 
 permissions:
