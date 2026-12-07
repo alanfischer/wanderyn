@@ -21,27 +21,35 @@ NATIVE=(goldsrc-godot:goldsrc:libgoldsrc:GOLDSRC_PLATFORM_NAME hop-godot:hop-phy
 WASM_SUFFIX="web.template_release.wasm32.nothreads.wasm"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-command -v emcmake &>/dev/null || die "'emcmake' not found: install and activate Emscripten 4.0.20 (emsdk)"
-command -v cmake &>/dev/null || die "'cmake' not found"
 
 for entry in "${NATIVE[@]}"; do
     IFS=: read -r repo addon lib platform_opt <<< "$entry"
     src="extern/$repo"
     [ -f "$src/CMakeLists.txt" ] || die "$src is empty: run ./setup.sh"
-    git submodule update --init --recursive "$src" > /dev/null
-    echo ""; echo "==> $repo (WebAssembly)"
-    emcmake cmake -S "$src" -B "$src/build-web" -DCMAKE_BUILD_TYPE=Release \
-        -DGODOTCPP_TARGET=template_release -DGODOTCPP_THREADS=OFF \
-        -D"$platform_opt"=web -DCMAKE_SHARED_LINKER_FLAGS="-sSIDE_MODULE=1"
-    cmake --build "$src/build-web" --parallel ${BUILD_JOBS:-}
-
-    # The library's CMake names the file for the host's architecture and Emscripten's suffix;
-    # Godot looks it up by the name the .gdextension gives it, so give it Godot's web name.
     bin="$src/addons/$addon/bin"
-    built="$(find "$bin" -maxdepth 1 -type f -name "$lib.web.template_release.*" ! -name "*.$WASM_SUFFIX" | head -n 1)"
-    [ -n "$built" ] || die "no $lib.web.template_release.* built in $bin"
-    mv -f "$built" "$bin/$lib.$WASM_SUFFIX"
-    echo "    wrote $bin/$lib.$WASM_SUFFIX"
+    # A library already built from the commit the submodule is at is kept.
+    stamp="$bin/$lib.$WASM_SUFFIX.commit"
+    commit="$(git -C "$src" rev-parse HEAD)"
+    if [ -f "$bin/$lib.$WASM_SUFFIX" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$commit" ]; then
+        echo "==> $repo (WebAssembly): built at ${commit:0:7}"
+    else
+        command -v emcmake &>/dev/null || die "'emcmake' not found: install and activate Emscripten 4.0.20 (emsdk)"
+        command -v cmake &>/dev/null || die "'cmake' not found"
+        git submodule update --init --recursive "$src" > /dev/null
+        echo ""; echo "==> $repo (WebAssembly)"
+        emcmake cmake -S "$src" -B "$src/build-web" -DCMAKE_BUILD_TYPE=Release \
+            -DGODOTCPP_TARGET=template_release -DGODOTCPP_THREADS=OFF \
+            -D"$platform_opt"=web -DCMAKE_SHARED_LINKER_FLAGS="-sSIDE_MODULE=1"
+        cmake --build "$src/build-web" --parallel ${BUILD_JOBS:-}
+
+        # The library's CMake names the file for the host's architecture and Emscripten's suffix;
+        # Godot looks it up by the name the .gdextension gives it, so give it Godot's web name.
+        built="$(find "$bin" -maxdepth 1 -type f -name "$lib.web.template_release.*" ! -name "*.$WASM_SUFFIX" ! -name "*.commit" | head -n 1)"
+        [ -n "$built" ] || die "no $lib.web.template_release.* built in $bin"
+        mv -f "$built" "$bin/$lib.$WASM_SUFFIX"
+        echo "$commit" > "$stamp"
+        echo "    wrote $bin/$lib.$WASM_SUFFIX"
+    fi
 
     # Name it in the .gdextension, once.
     ext="$(find "$src/addons/$addon" -maxdepth 1 -name '*.gdextension' | head -n 1)"
