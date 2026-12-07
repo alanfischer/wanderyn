@@ -8,6 +8,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#000000">
 <title>Wanderyn</title>
+<script>
+// Godot runs only in a secure context: a page reached over http goes on over https (a local
+// server on localhost is secure already).
+if (location.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+	location.replace('https:' + location.href.slice(5));
+}
+</script>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#eee;font:16px/1.4 Georgia,'Times New Roman',serif;
 	overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
