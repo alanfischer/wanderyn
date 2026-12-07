@@ -11,15 +11,24 @@ global uniform vec3 wanderyn_sun_light;
 #ifdef GOLDSRC_HOOK_WORLD
 #include "res://addons/overcast/shaders/wet.gdshaderinc"
 #include "res://addons/overcast/shaders/snow.gdshaderinc"
+// The Compatibility renderer (the browser's) gives a shader WebGL's 16 texture units and keeps the
+// top ones for the sky's light and the sun's shadows: the map's own seven, the weather's four and
+// the clouds' three would run into them, and the map would draw white. There the clouds' shade
+// stays off the map; the terrain and the models still have it.
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
+#define WANDERYN_CLOUD_SHADE
+#endif
 
 // sun_share.x is the sky's share, sun included; .y (the direct sun alone) is for a real-time sun.
 vec3 goldsrc_lightmap(vec3 lm, vec2 sun_share, vec3 world_pos) {
 	float share = sun_share.x;
 	vec3 sky = wanderyn_sky_light + wanderyn_sun_light;
+#ifdef WANDERYN_CLOUD_SHADE
 	if (share > 0.0) {
 		sky = wanderyn_sky_light + wanderyn_sun_light * cloud_sunlight(world_pos);
 	}
+#endif
 	if (sky == vec3(1.0)) {
 		return lm;
 	}
