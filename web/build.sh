@@ -7,6 +7,10 @@ set -euo pipefail
 # exports with Godot's web template for extensions (dlink), without threads, so the page runs on
 # GitHub Pages, which cannot send the headers threads need.
 #
+# The page loads both libraries into one symbol namespace, so each is built with its symbols hidden
+# but its entry point (as godot-cpp's SCons build does): left visible, the second library's
+# godot-cpp would bind to the first's, and its first object would fail to construct.
+#
 # Needs: ./setup.sh run first (the import), emcmake on PATH from Emscripten 4.0.20 (the version
 # Godot 4.7's web templates are built with: a side module from another version may not load),
 # cmake, and Godot 4.7 with its web export templates.
@@ -39,7 +43,8 @@ for entry in "${NATIVE[@]}"; do
         echo ""; echo "==> $repo (WebAssembly)"
         emcmake cmake -S "$src" -B "$src/build-web" -DCMAKE_BUILD_TYPE=Release \
             -DGODOTCPP_TARGET=template_release -DGODOTCPP_THREADS=OFF \
-            -D"$platform_opt"=web -DCMAKE_SHARED_LINKER_FLAGS="-sSIDE_MODULE=1"
+            -D"$platform_opt"=web -DCMAKE_SHARED_LINKER_FLAGS="-sSIDE_MODULE=1" \
+            -DCMAKE_CXX_VISIBILITY_PRESET=hidden -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON
         cmake --build "$src/build-web" --parallel ${BUILD_JOBS:-}
 
         # The library's CMake names the file for the host's architecture and Emscripten's suffix;
