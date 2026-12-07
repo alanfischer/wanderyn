@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT: "4.7"
+  GODOT_VERSION: "4.7"
   # The version Godot 4.7's web templates are built with: a side module must match it.
   EMSCRIPTEN: "4.0.20"
 
@@ -31,11 +31,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Godot ${{ env.GODOT }}
+      - name: Install Godot ${{ env.GODOT_VERSION }}
         run: |
           set -euo pipefail
-          name="Godot_v${GODOT}-stable_linux.x86_64"
-          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/$name.zip"
+          name="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$name.zip"
           unzip -q godot.zip
           mkdir -p "$HOME/.local/bin"
           mv "$name" "$HOME/.local/bin/godot"
@@ -48,16 +48,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.local/share/godot/export_templates
-          key: godot-web-dlink-template-${{ env.GODOT }}
+          key: godot-web-dlink-template-${{ env.GODOT_VERSION }}
 
       - name: Fetch the web template
         if: steps.template.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          dir="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$dir"
           curl -fsSL -o templates.tpz \
-            "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz"
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           unzip -j templates.tpz templates/web_dlink_nothreads_release.zip templates/version.txt -d "$dir"
           rm templates.tpz
 
@@ -67,9 +67,9 @@ jobs:
         id: libs
         run: echo "key=libs-$(git submodule status extern/goldsrc-godot extern/hop-godot | sha1sum | cut -c1-16)-em${EMSCRIPTEN}-${{ hashFiles('web/build.sh') }}" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the libraries
+      - name: Restore the libraries
         id: libs-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: |
             extern/goldsrc-godot/addons/goldsrc/bin
@@ -95,8 +95,21 @@ jobs:
         with:
           version: ${{ env.EMSCRIPTEN }}
 
+      - name: Build the libraries for the web
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        run: BUILD_JOBS="$(nproc)" web/build.sh --libs
+
+      - name: Save the libraries
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            extern/goldsrc-godot/addons/goldsrc/bin
+            extern/hop-godot/addons/hop-physics/bin
+          key: ${{ steps.libs.outputs.key }}
+
       - name: Export
-        run: BUILD_JOBS="$(nproc)" web/build.sh
+        run: web/build.sh
 
       - uses: actions/upload-pages-artifact@v5
         with:
