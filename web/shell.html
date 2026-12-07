@@ -63,6 +63,29 @@ if (touch) {
 	};
 	document.addEventListener('touchend', full, { passive: true });
 }
+// Sound. iOS mutes Web Audio while the phone is set to silent unless the page says it plays media,
+// and lets an audio context start only from a tap: each tap resumes any the engine has made.
+if (navigator.audioSession) {
+	try { navigator.audioSession.type = 'playback'; } catch (e) {}
+}
+{
+	const contexts = [];
+	for (const name of ['AudioContext', 'webkitAudioContext']) {
+		const Base = window[name];
+		if (!Base) continue;
+		const Wrapped = function (...args) {
+			const ctx = new Base(...args);
+			contexts.push(ctx);
+			return ctx;
+		};
+		Wrapped.prototype = Base.prototype;
+		window[name] = Wrapped;
+	}
+	const resume = () => contexts.forEach((ctx) => ctx.state !== 'running' && ctx.state !== 'closed' && ctx.resume().catch(() => {}));
+	for (const type of ['touchend', 'pointerup', 'keydown', 'click']) {
+		document.addEventListener(type, resume, { capture: true, passive: true });
+	}
+}
 // No page scrolling, zooming or long-press menu under the game.
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
