@@ -88,7 +88,7 @@ opacity_distance = 5.0
 
 [node name="AudioManager" type="Node" parent="." unique_id=2075750804]
 script = ExtResource("5_audio")
-music_path = "res://assets/music/glynRBrownGordianTombAdventuresSoftMono.ogg"
+music_path = "res://assets/music/glynRBrownGordianTombAdventures.ogg"
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=524081081]
 

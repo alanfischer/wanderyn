@@ -136,7 +136,20 @@ def do_audio(wanderyn_data: Path, godot_assets: Path):
     """Copy music, sounds, and voice files."""
     section("COPYING AUDIO")
 
-    for folder, dst_name in [("Music", "music"), ("Sounds", "sounds"), ("Voices", "voices")]:
+    # The game plays only the quiet mono take of each piece: it is copied without the
+    # "SoftMono" in its name, and the full and Soft takes are left out.
+    src = wanderyn_data / "Music"
+    if src.exists():
+        dst = godot_assets / "music"
+        dst.mkdir(parents=True, exist_ok=True)
+        takes = sorted(src.glob("*SoftMono.ogg"))
+        for f in takes:
+            shutil.copy2(f, dst / f.name.replace("SoftMono", ""))
+        print(f"  Music (OGG): {len(takes)} files")
+    else:
+        print(f"  Music directory not found: {src}")
+
+    for folder, dst_name in [("Sounds", "sounds"), ("Voices", "voices")]:
         src = wanderyn_data / folder
         dst = godot_assets / dst_name
         if src.exists():

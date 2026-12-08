@@ -65,7 +65,7 @@ script = ExtResource("8_ambient")
 
 [node name="AudioManager" type="Node" parent="." unique_id=871391966]
 script = ExtResource("9_audio")
-music_path = "res://assets/music/MarkusSchneiderLordoftheRingsSoftMono.ogg"
+music_path = "res://assets/music/MarkusSchneiderLordoftheRings.ogg"
 ambient_volume_db = -20.0
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=1183919229]

@@ -426,7 +426,7 @@ func _load_level_2() -> void:
 	# Change background music for cathedral
 	var am = _find_audio_manager()
 	if am and am.has_method("play_music"):
-		am.play_music("res://assets/music/glynRBrownGordianTombAdventuresSoftMono.ogg")
+		am.play_music("res://assets/music/glynRBrownGordianTombAdventures.ogg")
 
 	# Preserve player's weapon by reparenting to StoryManager
 	var p = _find_player()
@@ -478,7 +478,7 @@ func _golem_roar_behavior() -> void:
 	if golem.current_state != Golem.State.ROAR:
 		var am = _find_audio_manager()
 		if am:
-			am.play_music("res://assets/music/taximCooperationDemoSoftMono.ogg")
+			am.play_music("res://assets/music/taximCooperationDemo.ogg")
 		current_state = State.GOLEM_BATTLE
 
 
@@ -490,7 +490,7 @@ func _golem_battle_behavior() -> void:
 		# Golem died! Change music and show portal
 		var am = _find_audio_manager()
 		if am:
-			am.play_music("res://assets/music/fallenSoftMono.ogg")
+			am.play_music("res://assets/music/fallen.ogg")
 
 		if portal_sprite and is_instance_valid(portal_sprite):
 			portal_sprite.visible = true
