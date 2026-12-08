@@ -47,7 +47,8 @@ Godot's Compatibility renderer, so the volumetric fog of Forward+ is not there.
 
 A phone or tablet draws less (`scripts/quality.gd`): the 3D at no more than 720 pixels high, scaled
 up to the screen (`scripts/frame_budget.gd`), two shadow cascades over 50 m rather than four over
-100, no glow, half the grass drawn to 60% of the distance, and fires without shadows. Add
+100, no glow, half the grass drawn to 60% of the distance, fires without shadows, and the terrain's
+and models' coarser levels of detail sooner. Add
 `?quality=low` or `?quality=high` to the page's address to choose either way, and `?fps` to see the
 frame rate and the 3D's resolution in the corner.
 
@@ -69,7 +70,8 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   sky and sun light, as shares of noon's, in the `wanderyn_sky_light` and `wanderyn_sun_light`
   globals.
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
-  heightmap four times finer, with its detail layer; `scripts/ground_cover.gd` lays grass on the
+  heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
+  detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
 - **The story** (`scripts/story_manager.gd`, an autoload) walks the soldiers between story points

@@ -14,6 +14,13 @@ extends EditorScenePostImport
 ## has none, so tools/terrain_to_gltf.py writes it beside the GLB, with a normal map of its grain,
 ## and they go on here, over UV2.
 ##
+## In tiles, each with its own levels of detail: the whole island as one mesh would always be drawn
+## whole and in full, as the camera stands on it. Tiled, a tile out of view (or out of a shadow
+## cascade) is not drawn, and a far tile draws one of the coarser meshes Godot's simplifier makes
+## of it (ImporterMesh.generate_lods, as for imported models). The simplifier keeps each tile's
+## edges as they are, so neighbours at different detail still meet. The tiles go under a Node3D
+## that takes the mesh's place, name and transform.
+##
 ## Collision: the terrain is a regular grid (tools/terrain_to_gltf.py), so a HeightMapShape3D —
 ## just the height array, no triangles — rather than a trimesh. Hop collides with it.
 
@@ -24,6 +31,12 @@ const REFINE := 4
 ## about 10 cm there), and their size.
 const RELIEF := 0.025
 const RELIEF_WAVELENGTH := 3.2
+## Cells along a tile's side.
+const TILE_CELLS := 64
+## How much the island's scene stretches heights (its Terrain node's Y scale). The simplifier
+## measures its error in the mesh's own units, where hills are this much flatter than they stand,
+## so it is shown them stretched: it would otherwise flatten them too soon.
+const LOD_HEIGHT_SCALE := 3.8
 
 
 func _post_import(scene: Node) -> Object:
@@ -46,9 +59,41 @@ func _post_import(scene: Node) -> Object:
 				mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
 				mat.uv2_scale = Vector3(DETAIL_REPEAT, DETAIL_REPEAT, 1.0)
 		grid = _refined(grid)
-		mi.mesh = _mesh_of(grid, mat)
-		_add_heightmap_collision(mi, grid, scene)
+		if mi == scene:
+			push_error("terrain_import: the terrain mesh is the scene's root; left as one mesh")
+			continue
+		var tiles := _tiled(mi, scene)
+		var w: int = grid["width"]
+		var d: int = grid["depth"]
+		var count := 0
+		for z0 in range(0, d - 1, TILE_CELLS):
+			for x0 in range(0, w - 1, TILE_CELLS):
+				var tile := MeshInstance3D.new()
+				tile.name = "Tile_%d_%d" % [x0 / TILE_CELLS, z0 / TILE_CELLS]
+				tile.mesh = _tile_mesh(grid, mat, x0, z0, mini(x0 + TILE_CELLS, w - 1), mini(z0 + TILE_CELLS, d - 1))
+				tiles.add_child(tile)
+				tile.owner = scene
+				count += 1
+		_add_heightmap_collision(tiles, grid, scene)
+		print("terrain_import: %dx%d grid in %d tiles" % [w, d, count])
 	return scene
+
+
+## A Node3D in `mi`'s place, with its name, transform and children, to hold the tiles; `mi` is freed.
+func _tiled(mi: MeshInstance3D, scene: Node) -> Node3D:
+	var tiles := Node3D.new()
+	var parent := mi.get_parent()
+	var node_name := mi.name
+	tiles.transform = mi.transform
+	parent.add_child(tiles)
+	parent.move_child(tiles, mi.get_index())
+	tiles.owner = scene
+	for child in mi.get_children():
+		child.reparent(tiles, false)
+	parent.remove_child(mi)
+	mi.free()
+	tiles.name = node_name
+	return tiles
 
 
 func _load(path: String) -> Texture2D:
@@ -144,7 +189,9 @@ static func _catmull_rom(p0: float, p1: float, p2: float, p3: float, t: float) -
 	return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
 
 
-func _mesh_of(grid: Dictionary, material: Material) -> ArrayMesh:
+## The grid's cells from (x0, z0) to (x1, z1), with its levels of detail. Normals and UVs come from
+## the whole grid, so tiles meet without a seam.
+func _tile_mesh(grid: Dictionary, material: Material, x0: int, z0: int, x1: int, z1: int) -> ArrayMesh:
 	var w: int = grid["width"]
 	var d: int = grid["depth"]
 	var h: PackedFloat32Array = grid["heights"]
@@ -152,29 +199,32 @@ func _mesh_of(grid: Dictionary, material: Material) -> ArrayMesh:
 	var lo: Vector2 = grid["lo"]
 	var uv_lo: Vector2 = grid["uv_lo"]
 	var uv_hi: Vector2 = grid["uv_hi"]
+	var tw := x1 - x0 + 1
+	var td := z1 - z0 + 1
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	verts.resize(w * d)
-	normals.resize(w * d)
-	uvs.resize(w * d)
-	for z in d:
-		for x in w:
-			var i := z * w + x
-			verts[i] = Vector3(lo.x + x * cell.x, h[i], lo.y + z * cell.y)
+	verts.resize(tw * td)
+	normals.resize(tw * td)
+	uvs.resize(tw * td)
+	for z in range(z0, z1 + 1):
+		for x in range(x0, x1 + 1):
+			var i := (z - z0) * tw + (x - x0)
+			var g := z * w + x
+			verts[i] = Vector3(lo.x + x * cell.x, h[g], lo.y + z * cell.y)
 			var dx := h[z * w + mini(x + 1, w - 1)] - h[z * w + maxi(x - 1, 0)]
 			var dz := h[mini(z + 1, d - 1) * w + x] - h[maxi(z - 1, 0) * w + x]
 			normals[i] = Vector3(-dx / (2.0 * cell.x), 1.0, -dz / (2.0 * cell.y)).normalized()
 			uvs[i] = uv_lo + (uv_hi - uv_lo) * Vector2(float(x) / (w - 1), float(z) / (d - 1))
 	var indices := PackedInt32Array()
-	indices.resize((w - 1) * (d - 1) * 6)
+	indices.resize((tw - 1) * (td - 1) * 6)
 	var k := 0
 	var down: bool = grid["winds_down"]
-	for z in d - 1:
-		for x in w - 1:
-			var i00 := z * w + x
+	for z in td - 1:
+		for x in tw - 1:
+			var i00 := z * tw + x
 			var i10 := i00 + 1
-			var i01 := i00 + w
+			var i01 := i00 + tw
 			var i11 := i01 + 1
 			# (i00, i10, i01) turns downward; the source's winding decides which way round.
 			var tris := [i00, i10, i01, i10, i11, i01] if down else [i00, i01, i10, i10, i01, i11]
@@ -190,15 +240,34 @@ func _mesh_of(grid: Dictionary, material: Material) -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var st := SurfaceTool.new()
 	st.create_from_arrays(arrays)
-	st.generate_tangents()
-	var mesh := st.commit()
+	st.generate_tangents()  # keeps the vertices in order, so the levels' indices fit them
+	arrays = st.commit_to_arrays()
+
+	# The levels, from the tile with its heights as the scene stands them.
+	var stretched := arrays.duplicate()
+	var tall := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	for i in tall.size():
+		var v := tall[i]
+		v.y *= LOD_HEIGHT_SCALE
+		tall[i] = v
+	stretched[Mesh.ARRAY_VERTEX] = tall
+	var simplify := ImporterMesh.new()
+	simplify.add_surface(Mesh.PRIMITIVE_TRIANGLES, stretched)
+	simplify.generate_lods(60.0, 25.0, [])
+	var lods := {}
+	for i in simplify.get_surface_lod_count(0):
+		lods[simplify.get_surface_lod_size(0, i)] = simplify.get_surface_lod_indices(0, i)
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	mesh.surface_set_material(0, material)
 	return mesh
 
 
-## A StaticBody3D with the grid's heights under `mi`. HeightMapShape3D has unit spacing, so the
-## cell size is the CollisionShape3D's X/Z scale; the mesh node's own transform applies as usual.
-func _add_heightmap_collision(mi: MeshInstance3D, grid: Dictionary, owner_root: Node) -> void:
+## A StaticBody3D with the grid's heights under `mi` (the tiles' node). HeightMapShape3D has unit
+## spacing, so the cell size is the CollisionShape3D's X/Z scale; the node's own transform applies
+## as usual.
+func _add_heightmap_collision(mi: Node3D, grid: Dictionary, owner_root: Node) -> void:
 	var shape := HeightMapShape3D.new()
 	shape.map_width = grid["width"]
 	shape.map_depth = grid["depth"]

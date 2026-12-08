@@ -2,16 +2,20 @@ extends Node
 ## Keeps a low-quality device's frame (see scripts/quality.gd) to what it can draw. A phone's screen
 ## is two or three pixels to each of the page's, so its full resolution is more than its GPU can
 ## shade: the 3D is drawn at most MAX_HEIGHT pixels high and scaled up to the screen, while the
-## touch controls and text stay sharp.
+## touch controls and text stay sharp. Meshes with levels of detail (the terrain's tiles, the
+## models) also go coarser sooner: a coarser level shows where it is off by under MESH_LOD_PIXELS.
 ##
 ## ?fps in the page's address shows the frame rate, the quality and the 3D's resolution in a corner.
 
 const MAX_HEIGHT := 720.0
+const MESH_LOD_PIXELS := 2.0
 
 var _readout: Label
 
 
 func _ready() -> void:
+	if Quality.low():
+		get_tree().root.mesh_lod_threshold = MESH_LOD_PIXELS
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 	if Quality.page_param("fps") != "":
