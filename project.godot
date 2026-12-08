@@ -29,6 +29,7 @@ driver/output_latency.web=250
 StoryManager="*res://scripts/story_manager.gd"
 AudioDrain="*res://scripts/audio_drain.gd"
 TouchControls="*res://scripts/touch_controls.gd"
+FrameBudget="*res://scripts/frame_budget.gd"
 
 [display]
 

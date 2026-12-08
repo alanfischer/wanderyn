@@ -45,6 +45,12 @@ page needs no special headers. The page (`web/shell.html`) fills the window; on 
 touch takes the whole screen, and it asks to be turned on its side. The browser renders with
 Godot's Compatibility renderer, so the volumetric fog of Forward+ is not there.
 
+A phone or tablet draws less (`scripts/quality.gd`): the 3D at no more than 720 pixels high, scaled
+up to the screen (`scripts/frame_budget.gd`), two shadow cascades over 50 m rather than four over
+100, no glow, half the grass drawn to 60% of the distance, and fires without shadows. Add
+`?quality=low` or `?quality=high` to the page's address to choose either way, and `?fps` to see the
+frame rate and the 3D's resolution in the corner.
+
 To export it yourself, after `./setup.sh`, with Emscripten 4.0.20's `emcmake` on the path and the
 Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web` over http.
 

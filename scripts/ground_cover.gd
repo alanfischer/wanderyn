@@ -33,6 +33,11 @@ func _ready() -> void:
 	if _field == null:
 		push_warning("GroundCover: no terrain heightmap to cover")
 		return
+	if Quality.low():
+		# Grass is most of what a phone draws on the island: half as thick, and nearer.
+		grass_density *= 0.5
+		grass_range *= 0.6
+		stone_range *= 0.6
 	var t := Time.get_ticks_msec()
 	_find_blockers()
 	var grass := _grass_mesh()

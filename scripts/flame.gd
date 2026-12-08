@@ -53,7 +53,8 @@ func _ready() -> void:
 	_light.light_energy = light_energy
 	_light.omni_range = light_range
 	_light.omni_attenuation = 1.2
-	_light.shadow_enabled = light_shadows
+	# A light's shadow draws the scene six times over, into a cube: not on a phone.
+	_light.shadow_enabled = light_shadows and not Quality.low()
 	# Lit from the flame's middle, not from among what burns.
 	_light.position.y = sprite_size.y * 0.45
 	add_child(_light)

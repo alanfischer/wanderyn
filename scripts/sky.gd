@@ -44,8 +44,10 @@ const NOON := Vector3.UP
 ## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
 const DAY_AMBIENT := 0.6
 const NIGHT_AMBIENT := 0.2
-## Seconds between readings of the light probe.
-const PROBE_EVERY := 0.25
+## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
+## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
+## the light changes over minutes.
+var probe_every := 1.0 if OS.has_feature("web") else 0.25
 enum _Probe { NOON, NOON_AGAIN, NOON_READ, LIT, LIT_READ, SKY_READ, IDLE }
 
 var sun_light: DirectionalLight3D
@@ -101,6 +103,14 @@ func _setup_sky() -> void:
 	sun_light.directional_shadow_split_2 = 0.2
 	sun_light.directional_shadow_split_3 = 0.5
 	sun_light.shadow_bias = 0.1
+	if Quality.low():
+		# Each cascade draws the scene again into the shadow map: two, over a shorter reach.
+		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun_light.directional_shadow_max_distance = 50.0
+		sun_light.directional_shadow_split_1 = 0.25
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	sun_light.light_angular_distance = 1.0  # Soft sun shadows
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Overcast draws its own sun
 	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already.
@@ -134,6 +144,8 @@ func _setup_sky() -> void:
 	environment.glow_bloom = 0.3
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.glow_hdr_threshold = 0.8  # Lower threshold to catch sun
+	# Glow blurs the whole screen several times over: too much for a phone.
+	environment.glow_enabled = not Quality.low()
 	# The air: distance takes on the sky's colour (aerial perspective), and near at hand a thin haze
 	# the sun lights, brightest looking toward it.
 	environment.fog_enabled = true
@@ -255,7 +267,7 @@ func _step_probe(delta: float) -> void:
 			var sky_lit := _read_probe()
 			# Apart, so the hook can shade only the sun's share under the clouds.
 			_set_map_light(sky_lit / _noon_light, (_lit - sky_lit) / _noon_light)
-			_probe_wait = PROBE_EVERY
+			_probe_wait = probe_every
 			_probe_stage = _Probe.IDLE
 		_Probe.IDLE:
 			_probe_wait -= delta

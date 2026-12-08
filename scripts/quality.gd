@@ -1,0 +1,42 @@
+@tool
+class_name Quality
+extends RefCounted
+## How much the device can draw. A phone's browser draws the island many times slower than a
+## desktop, at a screen three times as dense, so on a phone or tablet the game draws less: the 3D at
+## a lower resolution (scripts/frame_budget.gd), fewer shadow cascades and no glow (scripts/sky.gd),
+## thinner and nearer grass (scripts/ground_cover.gd), and fires without shadows (scripts/flame.gd).
+##
+## In the browser the page's address can choose: ?quality=low or ?quality=high. Otherwise a touch
+## screen (a coarse pointer, as the page itself asks; it catches iPads, which call themselves Macs)
+## or a native mobile export is low.
+
+static var _low := -1
+
+
+static func low() -> bool:
+	if _low < 0:
+		_low = 1 if _detect() else 0
+	return _low == 1
+
+
+## A flag in the page's address (?name or ?name=value), "" where there is none or no page.
+static func page_param(name: String) -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var value = JavaScriptBridge.eval(
+		"(() => { const p = new URLSearchParams(location.search); return p.has('%s') ? (p.get('%s') || 'yes') : ''; })()"
+		% [name, name], true)
+	return str(value).to_lower() if value != null else ""
+
+
+static func _detect() -> bool:
+	if Engine.is_editor_hint():
+		return false
+	match page_param("quality"):
+		"low":
+			return true
+		"high":
+			return false
+	if OS.has_feature("web"):
+		return bool(JavaScriptBridge.eval("matchMedia('(pointer:coarse)').matches", true))
+	return OS.has_feature("mobile")
