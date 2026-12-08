@@ -68,7 +68,7 @@ subdivide_depth = 1
 
 [node name="Cathedral" type="Node3D" unique_id=858635720]
 script = ExtResource("4_loader")
-bsp_name = "cathedralNostep"
+bsp_name = "cathedral"
 
 [node name="Player" parent="." unique_id=889613907 instance=ExtResource("2_player")]
 
