@@ -20,7 +20,8 @@ def parse_sprite_descriptor(txt_path: Path) -> list:
     frames = []
     with open(txt_path, 'r') as f:
         for line in f:
-            line = line.strip()
+            # Some lists quote their names, or leave a stray quote (the Moon's).
+            line = line.strip().strip('"\'')
             if line and not line.startswith('#'):
                 # Extract just the filename
                 if '/' in line:
