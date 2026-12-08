@@ -32,6 +32,10 @@ const HIT_SLOP := 1.3
 var _pad: Control
 ## Touch index -> Role.
 var _touches := {}
+## Touch index -> where it was last. A drag's own `relative` will not do in the browser: Godot's web
+## build measures it from the last touch in the same place in the browser's list of the touches that
+## moved, not from the same finger, so with the stick held a look leapt by the distance between them.
+var _last := {}
 var _stick_base := Vector2.ZERO
 var _stick_at := Vector2.ZERO
 var _held := {}
@@ -72,6 +76,8 @@ func _input(event: InputEvent) -> void:
 			_touch_up(event.index)
 		_pad.queue_redraw()
 	elif event is InputEventScreenDrag and _touches.has(event.index):
+		var moved: Vector2 = event.position - _last.get(event.index, event.position)
+		_last[event.index] = event.position
 		match _touches[event.index]:
 			Role.STICK:
 				_stick_at = event.position
@@ -79,13 +85,14 @@ func _input(event: InputEvent) -> void:
 			Role.LOOK:
 				var p = _player()
 				if p:
-					p.look(event.relative * look_sensitivity)
+					p.look(moved * look_sensitivity)
 		_pad.queue_redraw()
 
 
 func _touch_down(index: int, at: Vector2) -> void:
 	var role := _role_at(at)
 	_touches[index] = role
+	_last[index] = at
 	match role:
 		Role.STICK:
 			_stick_base = at
@@ -117,6 +124,7 @@ func _touch_up(index: int) -> void:
 		return
 	var role: Role = _touches[index]
 	_touches.erase(index)
+	_last.erase(index)
 	_held.erase(role)
 	match role:
 		Role.STICK:
