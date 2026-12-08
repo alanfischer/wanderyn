@@ -38,7 +38,7 @@ var cached_environment: Environment = null
 var water_node: Node3D = null
 var held_item: Item = null
 
-const STEP_HEIGHT: float = 0.15  # Original: setStairStep(6), 6 * 0.025 = 0.15
+const STEP_HEIGHT: float = 0.45  # GoldSrc sv_stepsize, 18 map units at 0.025 m; the cathedral's stairs rise 16
 const STAND_HEIGHT: float = 2.5  # Matches the capsule in player.tscn
 const EYE_HEIGHT: float = 2.2    # Matches the camera in player.tscn
 
