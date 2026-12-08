@@ -31,8 +31,13 @@ func _ready() -> void:
 		play_ambient(ambient_path, ambient_volume_db)
 
 
+## On the web a sound plays by default as a sample, decoded whole and copied each time it starts:
+## for a track of minutes that holds the game up for seconds. Music and the ambient loops stream
+## instead, as everywhere else; the page mixes far enough ahead (output_latency.web) to keep them
+## going through a slow frame.
 func _setup_music_player() -> void:
 	music_player = AudioStreamPlayer.new()
+	music_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	music_player.bus = "Music"
 	music_player.volume_db = music_volume_db
 	add_child(music_player)
@@ -79,6 +84,7 @@ func play_ambient(path: String, volume_db: float = -15.0) -> AudioStreamPlayer:
 		return null
 
 	var player = AudioStreamPlayer.new()
+	player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	player.stream = stream
 	player.volume_db = volume_db
 	player.bus = "Ambient"

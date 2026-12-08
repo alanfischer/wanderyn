@@ -20,6 +20,10 @@ run/main_scene="res://scenes/levels/island.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[audio]
+
+driver/output_latency.web=250
+
 [autoload]
 
 StoryManager="*res://scripts/story_manager.gd"

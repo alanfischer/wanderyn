@@ -129,6 +129,8 @@ func _add_sparks() -> void:
 
 func _add_sound() -> void:
 	var audio := AudioStreamPlayer3D.new()
+	# A loop, streamed: as a web sample it is copied whole each time it starts (see AudioManager).
+	audio.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	audio.stream = preload("res://assets/sounds/burning1.ogg")
 	audio.volume_db = -18.0
 	audio.max_distance = 15.0

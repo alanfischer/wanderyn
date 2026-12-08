@@ -242,6 +242,8 @@ func _create_meteor_effect() -> void:
 
 func _start_rumble_sound() -> void:
 	rumble_audio = AudioStreamPlayer3D.new()
+	# Restarted as it ends, so streamed: as a web sample it is copied whole each time (see AudioManager).
+	rumble_audio.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	rumble_audio.stream = RUMBLE_SOUND
 	rumble_audio.volume_db = 6.0
 	rumble_audio.max_distance = 30.0
