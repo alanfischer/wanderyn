@@ -134,6 +134,14 @@ timing is a model.
 | `src/crt0.s`, `gba.ld`, `mapdata.s` | start-up, memory map, the blob in ROM |
 | `native/main.cpp` | the renderer on a PC, writing frames |
 | `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log and frames |
+| `.clang-format` | hop's, unchanged |
+
+Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names
+for types, constants and enumerators (with a shared prefix, as `prof_span`), `static_cast` and
+`reinterpret_cast` rather than C casts, and hop's `.clang-format` (tabs, `T * p`, 120 columns, no
+blocks on one line). Macros stay upper case. The fixed-point values are plain `int32_t` with their
+format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` needs clang-format 20
+or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
 Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.4 KB). EWRAM holds
 211 KB: textures, the vertex cache (sized for 4,096 vertices, far more than this map needs) and

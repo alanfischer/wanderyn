@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 namespace hud {
-constexpr uint8_t WHITE = 255, BLACK = 0;
+constexpr uint8_t white = 255, black = 0;
 // Draws upper-case text, digits and . : % / - = ; returns the x after the last glyph.
-int text(uint16_t* fb, int x, int y, const char* s, uint8_t colour = WHITE);
+int text(uint16_t * fb, int x, int y, const char * s, uint8_t colour = white);
 // Writes v in decimal into buf (no sign), returns buf.
-char* utoa(uint32_t v, char* buf);
+char * utoa(uint32_t v, char * buf);
 // Appends src to dst, returns the new end.
-char* cat(char* dst, const char* src);
-}
+char * cat(char * dst, const char * src);
+} // namespace hud
