@@ -19,7 +19,12 @@ SECTIONS {
     } > rom
     .rodata : { *(.rodata .rodata.*) . = ALIGN(4); } > rom
     .ARM.exidx : { __exidx_start = .; *(.ARM.exidx*) __exidx_end = .; } > rom
-    .init_array : { *(.init_array*) } > rom
+    .init_array : {
+        __init_array_start = .;
+        KEEP(*(SORT(.init_array.*)))
+        KEEP(*(.init_array))
+        __init_array_end = .;
+    } > rom
     . = ALIGN(4);
     __iwram_lma = .;
 

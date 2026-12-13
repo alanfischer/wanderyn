@@ -17,4 +17,8 @@ rom[0xB2] = 0x96
 rom[0xB3:0xBD] = bytes(10)
 rom[0xBD] = (-(sum(rom[0xA0:0xBD]) + 0x19)) & 0xFF
 rom += bytes(-len(rom) % 256)
+# mGBA takes a ROM of 256 KB or less for a multiboot image and runs it from EWRAM, where this
+# code, linked for the cart, hangs. Carts don't care about the size.
+if len(rom) <= 256 * 1024:
+    rom += bytes(256 * 1024 + 256 - len(rom))
 open(path, "wb").write(rom)

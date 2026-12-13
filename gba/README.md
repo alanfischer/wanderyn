@@ -133,7 +133,9 @@ timing is a model.
 | `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight, text |
 | `src/crt0.s`, `gba.ld`, `mapdata.s` | start-up, memory map, the blob in ROM |
 | `native/main.cpp` | the renderer on a PC, writing frames |
-| `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log and frames |
+| `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log, frames and PC samples |
+| `src/gba.h` | registers, timers, mGBA's log and the stack check |
+| `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names
@@ -164,4 +166,6 @@ buffers. The ROM is 216 KB.
 4. **The island** needs a second renderer: its ground is a 128 × 128 heightmap, not BSP
    geometry. That would be a column-based height-field renderer, with the BSP buildings drawn
    into the same coverage lists.
-5. **The other spikes**: 0b, the fixed-point hull trace, and 0c, hop on the ARM7.
+5. **The other spikes**: 0b, the fixed-point hull trace, is next. 0c, hop on the ARM7, is done:
+   see [PHYSICS.md](PHYSICS.md). The full simulator misses the 20 Hz budget (32% of the CPU,
+   not 20%); `hop::lite` takes 4%, but needs 0b's hull trace to collide with the map.

@@ -3,11 +3,15 @@
 #   make            build/wanderyn.gba (the ROM) and build/native (the PC renderer)
 #   make bench      run the ROM headless in mGBA, print per-camera timings and the summary
 #   make shots      render every benchmark camera on the PC into build/shots.png
+#   make physics-bench HOP=<hop checkout>
+#                   spike 0c: hop's bounce scene on the GBA, timed in mGBA and checked bit for
+#                   bit against the same code on the PC
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
 # a host C++ compiler, and libmgba (headers and library) for `make bench`.
 # For a real cart, have devkitPro's gbafix on PATH: it writes the logo hardware checks.
 
+SHELL    := /bin/bash
 CROSS    ?= arm-none-eabi-
 CC       := $(CROSS)gcc
 CXX      := $(CROSS)g++
@@ -82,4 +86,57 @@ shots: $(B)/native $(B)/cathedral.bin
 clean:
 	rm -rf $(B)
 
-.PHONY: all bench shots clean
+# Spike 0c: hop on the ARM7. HOP is a checkout of github.com/alanfischer/hop new enough to have
+# examples/scenes.h (hop-godot's pinned one is older). PHYS_ISA picks Thumb or ARM code for
+# hop, run from ROM; PHYS_FAST_DIV=1 gives fixed16's divide to the ARM routine in IWRAM.
+HOP      ?=
+PHYS_ISA ?= arm
+PHYS_OPT ?= -O3
+PHYS_FAST_DIV ?= 1
+PHYS_DEFS := -DHOP_THREAD_LOCAL=static
+PHYS_OBJS := $(B)/crt0.o $(B)/physics_bench.o
+ifeq ($(PHYS_FAST_DIV),1)
+PHYS_GBA_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16
+PHYS_OBJS += $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o
+ifeq ($(PHYS_ISA),thumb)
+PHYS_GBA_DEFS += -DHOP_FIXED16_MUL_RAW=gba_mul16 -DHOP_FIXED16_FUSED=gba_fused16
+endif
+endif
+PHYS_INC = -I$(HOP)/include -I$(HOP)/examples
+
+hop-check:
+	@test -n "$(HOP)" -a -f "$(HOP)/examples/scenes.h" || \
+		{ echo "set HOP to a checkout of github.com/alanfischer/hop (with examples/scenes.h)"; exit 1; }
+
+$(B)/physics_bench.o: src/physics_bench.cpp src/gba.h src/fixed16_gba.h | hop-check $(B)
+	$(CXX) $(ARCH) -m$(PHYS_ISA) $(PHYS_OPT) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+		-ffunction-sections -fdata-sections -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_GBA_DEFS) \
+		$(PHYS_INC) -Isrc -c $< -o $@
+
+$(B)/fixed16_gba.o: src/fixed16_gba.cpp src/fixed16_gba.h | $(B)
+	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
+
+$(B)/fixed16_gba_s.o: src/fixed16_gba.s | $(B)
+	$(CC) $(ARCH) -c $< -o $@
+
+$(B)/physics.elf: $(PHYS_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS) -specs=nosys.specs $(PHYS_OBJS) -lstdc++ -lc -lgcc -o $@ -Wl,-Map,$(B)/physics.map
+
+# The settings are baked into the objects: rebuild them whenever the bench is built.
+.PHONY: $(B)/physics_bench.o
+
+$(B)/physics.gba: $(B)/physics.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNPHYS
+	@$(CROSS)size $<
+
+$(B)/physics_host: src/physics_bench.cpp | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_INC) $< -o $@
+
+physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
+	$(B)/mgba_bench $(B)/physics.gba $(B)/physics_shots 60000 | tee $(B)/physics_gba.txt
+	$(B)/physics_host > $(B)/physics_host.txt
+	@if diff <(grep '^HOP ' $(B)/physics_gba.txt) $(B)/physics_host.txt > /dev/null; \
+		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
+
+.PHONY: all bench shots clean hop-check physics-bench

@@ -1,5 +1,5 @@
 @ GBA start-up: the cartridge header, stacks, copying code and data into IWRAM and EWRAM,
-@ zeroing .bss, then main(). No interrupts are used.
+@ zeroing .bss, running static constructors, then main(). No interrupts are used.
     .section .crt0, "ax"
     .arm
     .global _start
@@ -30,6 +30,15 @@ start:
     ldr     r2, =__ewram_bss_end
     bl      zero
 
+    ldr     r4, =__init_array_start   @ static constructors
+    ldr     r5, =__init_array_end
+1:  cmp     r4, r5
+    bhs     2f
+    ldr     r0, [r4], #4
+    mov     lr, pc
+    bx      r0
+    b       1b
+2:
     ldr     r0, =main
     mov     lr, pc
     bx      r0
@@ -49,3 +58,21 @@ zero:
     blt     1b
     bx      lr
     .pool
+
+@ void gba_call_on_stack(void (*fn)(), void * stack_top): calls fn with sp at stack_top, then
+@ puts the stack back. For code whose stack wants more than IWRAM's few KB.
+    .text
+    .arm
+    .align  2
+    .global gba_call_on_stack
+    .type   gba_call_on_stack, %function
+gba_call_on_stack:
+    stmfd   sp!, {r4, lr}
+    mov     r4, sp
+    mov     sp, r1
+    mov     lr, pc
+    bx      r0
+    mov     sp, r4
+    ldmfd   sp!, {r4, lr}
+    bx      lr
+    .size   gba_call_on_stack, . - gba_call_on_stack

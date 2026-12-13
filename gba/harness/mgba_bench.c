@@ -4,6 +4,11 @@
 // shot998.ppm.
 //
 //   mgba_bench ROM.gba SHOTDIR [max_frames]
+//   mgba_bench --profile ROM.gba OUTDIR [max_frames]
+//
+// With --profile, between the ROM's "PROFILE START name" and "PROFILE STOP" log lines it steps
+// the CPU an instruction at a time and samples the program counter every 64 cycles, writing
+// OUTDIR/profile_name.txt: one "address samples" line per address (tools/profile.py names them).
 //
 // Timings come from the ROM itself (timer 2+3 counting CPU cycles), so they are mGBA's model of
 // the hardware: wait states, prefetch and the ARM7's cycle counts.
@@ -15,8 +20,16 @@
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
+#include <mgba/core/timing.h>
+#include <mgba/internal/arm/arm.h>
 
 static int shot_pending = -1, shot_countdown = 0, done = 0;
+
+// Profiling: PC samples by address, ROM (0x08...) and IWRAM (0x03...) only.
+enum { profile_interval = 64, rom_slots = 1 << 20, iwram_slots = 1 << 14 };
+static int profiling = 0;
+static char profile_name[64];
+static uint32_t *rom_samples, *iwram_samples;
 
 static void on_log(struct mLogger * logger, int category, enum mLogLevel level, const char * format, va_list args) {
 	(void)logger;
@@ -25,6 +38,19 @@ static void on_log(struct mLogger * logger, int category, enum mLogLevel level, 
 		return; // only the ROM's own messages
 	char msg[512];
 	vsnprintf(msg, sizeof msg, format, args);
+	if (strncmp(msg, "PROFILE START ", 14) == 0) {
+		if (!rom_samples)
+			return; // not profiling
+		snprintf(profile_name, sizeof profile_name, "%.63s", msg + 14);
+		profiling = 1;
+		return;
+	}
+	if (strcmp(msg, "PROFILE STOP") == 0) {
+		if (!rom_samples)
+			return;
+		profiling = 2; // written out by the main loop
+		return;
+	}
 	if (strncmp(msg, "SHOW ", 5) == 0) {
 		shot_pending = atoi(msg + 5);
 		shot_countdown = 2;
@@ -53,9 +79,56 @@ static void save(const char * dir, int i, const color_t * buf, unsigned w, unsig
 	fclose(f);
 }
 
+static void write_profile(const char * dir) {
+	char path[600];
+	snprintf(path, sizeof path, "%s/profile_%s.txt", dir, profile_name);
+	FILE * f = fopen(path, "w");
+	if (f) {
+		for (uint32_t i = 0; i < rom_slots; i++)
+			if (rom_samples[i])
+				fprintf(f, "%08x %u\n", 0x08000000u + i * 2, rom_samples[i]);
+		for (uint32_t i = 0; i < iwram_slots; i++)
+			if (iwram_samples[i])
+				fprintf(f, "%08x %u\n", 0x03000000u + i * 2, iwram_samples[i]);
+		fclose(f);
+	}
+	memset(rom_samples, 0, rom_slots * sizeof *rom_samples);
+	memset(iwram_samples, 0, iwram_slots * sizeof *iwram_samples);
+}
+
+// Runs one frame's worth of cycles an instruction at a time, sampling the PC.
+static void run_profiled(struct mCore * core, const char * dir) {
+	struct ARMCore * cpu = core->cpu;
+	uint64_t end = mTimingGlobalTime(core->timing) + (uint64_t)core->frameCycles(core);
+	uint64_t next = mTimingGlobalTime(core->timing) + profile_interval;
+	while (mTimingGlobalTime(core->timing) < end && profiling == 1) {
+		core->step(core);
+		uint64_t now = mTimingGlobalTime(core->timing);
+		while (now >= next) {
+			uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 4 : 8);
+			if (pc >= 0x08000000u && pc < 0x08000000u + rom_slots * 2)
+				rom_samples[(pc - 0x08000000u) / 2]++;
+			else if (pc >= 0x03000000u && pc < 0x03000000u + iwram_slots * 2)
+				iwram_samples[(pc - 0x03000000u) / 2]++;
+			next += profile_interval;
+		}
+	}
+	if (profiling == 2) {
+		write_profile(dir);
+		profiling = 0;
+	}
+}
+
 int main(int argc, char ** argv) {
+	int profile = argc > 1 && strcmp(argv[1], "--profile") == 0;
+	if (profile) {
+		argv++;
+		argc--;
+		rom_samples = calloc(rom_slots, sizeof *rom_samples);
+		iwram_samples = calloc(iwram_slots, sizeof *iwram_samples);
+	}
 	if (argc < 3) {
-		fprintf(stderr, "usage: %s ROM SHOTDIR [max_frames]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--profile] ROM DIR [max_frames]\n", argv[0]);
 		return 2;
 	}
 	int max_frames = argc > 3 ? atoi(argv[3]) : 20000;
@@ -85,7 +158,10 @@ int main(int argc, char ** argv) {
 
 	int frames = 0;
 	for (; frames < max_frames && !done; frames++) {
-		core->runFrame(core);
+		if (profiling)
+			run_profiled(core, argv[2]);
+		else
+			core->runFrame(core);
 		if (shot_pending >= 0 && --shot_countdown <= 0) {
 			save(argv[2], shot_pending, buf, w, h);
 			shot_pending = -1;
@@ -95,7 +171,7 @@ int main(int argc, char ** argv) {
 		core->runFrame(core); // the summary screen
 	save(argv[2], 999, buf, w, h);
 	// Then fly: press A to leave the results, hold forward and left, and keep a frame.
-	if (done) {
+	if (done && !profile) {
 		core->setKeys(core, 1); // A
 		for (int i = 0; i < 4; i++)
 			core->runFrame(core);

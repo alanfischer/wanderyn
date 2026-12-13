@@ -11,26 +11,13 @@
 //   Select + L / R    change the view: full screen, status bar, half the rows
 #include <stdint.h>
 
+#include "gba.h"
 #include "hud.h"
 #include "render.h"
 #include "tables.h"
 
 extern "C" const uint8_t map_blob[];
 extern "C" int main();
-
-#define REG16(a) (*reinterpret_cast<volatile uint16_t *>(a))
-#define REG_DISPCNT REG16(0x04000000)
-#define REG_VCOUNT REG16(0x04000006)
-#define REG_TM2D REG16(0x04000108)
-#define REG_TM2CNT REG16(0x0400010A)
-#define REG_TM3D REG16(0x0400010C)
-#define REG_TM3CNT REG16(0x0400010E)
-#define REG_KEYINPUT REG16(0x04000130)
-#define REG_WAITCNT REG16(0x04000204)
-#define REG_DEBUG_ENABLE REG16(0x04FFF780)
-#define REG_DEBUG_FLAGS REG16(0x04FFF700)
-#define DEBUG_STRING (reinterpret_cast<volatile char *>(0x04FFF600))
-#define PALETTE (reinterpret_cast<volatile uint16_t *>(0x05000000))
 
 enum key_bits {
 	key_a = 1,
@@ -45,47 +32,12 @@ enum key_bits {
 	key_l = 512
 };
 
-constexpr uint32_t cpu_hz = 16777216;
+using gba::cpu_hz;
+using gba::cycles;
+using gba::log;
 constexpr int max_cams = 64;
 
-static uint8_t tex_ram[96 * 1024] __attribute__((section(".ewram_bss")));
-
-static uint32_t cycles() {
-	uint32_t hi = REG_TM3D, lo = REG_TM2D, hi2 = REG_TM3D;
-	if (hi != hi2)
-		lo = REG_TM2D;
-	return (hi2 << 16) | lo;
-}
-
-static bool have_log;
-
-// Stack high-water mark: the free IWRAM between .bss and the stack is painted at boot.
-extern "C" char __bss_end[];
-constexpr uint32_t stack_top = 0x03007F00, paint_word = 0x5AC4C0DE;
-static void paint_stack() {
-	uint32_t here = reinterpret_cast<uint32_t>(__builtin_frame_address(0)) - 64;
-	for (uint32_t * p = reinterpret_cast<uint32_t *>((reinterpret_cast<uint32_t>(__bss_end) + 3) & ~3u);
-	     reinterpret_cast<uint32_t>(p) < here;
-	     p++)
-		*p = paint_word;
-}
-static uint32_t stack_size() { return stack_top - reinterpret_cast<uint32_t>(__bss_end); }
-static uint32_t stack_used() {
-	uint32_t * p = reinterpret_cast<uint32_t *>((reinterpret_cast<uint32_t>(__bss_end) + 3) & ~3u);
-	while (reinterpret_cast<uint32_t>(p) < stack_top && *p == paint_word)
-		p++;
-	return stack_top - reinterpret_cast<uint32_t>(p);
-}
-
-static void log(const char * s) {
-	if (!have_log)
-		return;
-	int i = 0;
-	for (; s[i] && i < 255; i++)
-		DEBUG_STRING[i] = s[i];
-	DEBUG_STRING[i] = 0;
-	REG_DEBUG_FLAGS = 3 | 0x100; // info
-}
+static uint8_t tex_ram[96 * 1024] EWRAM_BSS;
 
 static int shown = 0;
 static uint16_t * back() { return reinterpret_cast<uint16_t *>(0x06000000 + (shown ^ 1) * 0xA000); }
@@ -124,9 +76,6 @@ static const view_config views[] = {
 constexpr int num_views = sizeof views / sizeof views[0];
 static int view = 0;
 
-#define REG_BG2PA REG16(0x04000020)
-#define REG_BG2PD REG16(0x04000026)
-
 static void set_view(int v) {
 	view = v;
 	renderer::set_view(views[v].rows, views[v].focal);
@@ -144,7 +93,7 @@ static void set_view(int v) {
 struct bench_result {
 	uint32_t cycles, span;
 };
-static bench_result results[max_cams] __attribute__((section(".ewram_bss")));
+static bench_result results[max_cams] EWRAM_BSS;
 static uint32_t p90_by_view[num_views], median_by_view[num_views];
 static int pass_by_view[num_views];
 
@@ -158,9 +107,9 @@ static void sort(uint32_t * a, int n) {
 }
 
 // Text buffers live here, not on the stack: IWRAM's stack is about 2 KB.
-static char line[220] __attribute__((section(".ewram_bss")));
-static char num[16] __attribute__((section(".ewram_bss")));
-static uint32_t sorted[max_cams] __attribute__((section(".ewram_bss")));
+static char line[220] EWRAM_BSS;
+static char num[16] EWRAM_BSS;
+static uint32_t sorted[max_cams] EWRAM_BSS;
 
 static void bench_view(int v) {
 	set_view(v);
@@ -280,9 +229,9 @@ static void bench() {
 	hud::text(fb, 4, y + 26, "PRESS A");
 	flip();
 	char * p = hud::cat(line, "STACK used ");
-	p = hud::cat(p, hud::utoa(stack_used(), num));
+	p = hud::cat(p, hud::utoa(gba::stack_used(), num));
 	p = hud::cat(p, " of ");
-	hud::cat(p, hud::utoa(stack_size(), num));
+	hud::cat(p, hud::utoa(gba::stack_size(), num));
 	log(line);
 	log("BENCH DONE");
 }
@@ -290,14 +239,10 @@ static void bench() {
 static uint16_t keys() { return static_cast<uint16_t>(~REG_KEYINPUT & 0x3FF); }
 
 int main() {
-	paint_stack();
-	REG_WAITCNT = 0x4317; // ROM 3/1 wait states, prefetch on: what carts run at
-	REG_DEBUG_ENABLE = 0xC0DE;
-	have_log = REG_DEBUG_ENABLE == 0x1DEA;
-	REG_TM2CNT = 0;
-	REG_TM3CNT = 0;
-	REG_TM3CNT = 0x84; // count TM2 overflows
-	REG_TM2CNT = 0x80; // every cycle
+	gba::paint_stack();
+	gba::set_cart_timing();
+	gba::start_log();
+	gba::start_cycle_counter();
 	renderer::clock = cycles;
 
 	if (!renderer::init(map_blob, tex_ram)) {
