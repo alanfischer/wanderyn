@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""Convert a GoldSrc map (BSP v30 + WAD3) into the blob the GBA renderer reads in place from ROM.
+
+    convert.py assets/maps/cathedral.bsp assets/maps/textures.wad -o gba/build/cathedral.bin
+
+What goes in, and how it changes on the way:
+
+  geometry   planes, nodes, leaves and vertices as the BSP has them (the tree is what the
+             renderer walks). Faces on the same node with the same texture and facing are merged
+             where they share an edge and stay convex: GoldSrc cuts them small for its lightmaps.
+             Each face's surfedges become a plain vertex-index list. Positions become Q16.16 map
+             units, normals Q30.
+  textures   resampled from the full-size WAD image to at most 64 texels a side (box filter),
+             mapped onto one global 256-colour palette shared by every texture, and tiled up
+             to exactly 64 x 64 (the GBA's texel fetch assumes it).
+  light      one level per face, 0..31: the average of its lightmap (style 0), area-weighted over
+             merged faces. Faces whose texture name starts with '~' (stained glass) are full
+             bright. Unlit faces get a dim floor.
+  colormap   32 rows of 256 bytes: row l maps a palette colour to its nearest colour at light l.
+  visibility the PVS, decompressed to one bit row per leaf, so the GBA never runs the RLE.
+  cameras    a fixed set of sample viewpoints for the benchmark: info_player_start and random
+             eye-height spots on floors in empty leaves, each with a random yaw. Seeded, so the
+             same map always gives the same samples.
+
+The layout is described by `HEADER` below and mirrored by gba/src/map.h. Every array starts on a
+4-byte boundary. Little-endian throughout, as the ARM7 is.
+"""
+
+import argparse
+import math
+import random
+import struct
+import sys
+
+import numpy as np
+from PIL import Image
+
+LUMPS = ["entities", "planes", "textures", "vertexes", "visibility", "nodes", "texinfo",
+         "faces", "lighting", "clipnodes", "leafs", "marksurfaces", "edges", "surfedges",
+         "models"]
+SPECS = {
+    "planes": ("<3ffi", 20), "vertexes": ("<3f", 12), "edges": ("<2H", 4),
+    "surfedges": ("<i", 4), "texinfo": ("<4f4fIi", 40), "faces": ("<HHiHH4Bi", 20),
+    "nodes": ("<i8h2H", 24), "leafs": ("<ii6h2H4B", 28), "models": ("<9f7i", 64),
+    "marksurfaces": ("<H", 2),
+}
+CONTENTS_EMPTY, CONTENTS_SOLID = -1, -2
+
+MAX_TEX = 64          # texels a side on the GBA
+LIGHT_LEVELS = 32
+EYE_HEIGHT = 64       # map units above the floor (GoldSrc: 36 to the origin + 28 view offset)
+NUM_CAMERAS = 64
+ANGLES = 1024         # a full turn, in the GBA's angle units
+
+MAGIC = 0x31424157    # 'WAB1'
+VERSION = 1
+
+
+class Bsp:
+    def __init__(self, path):
+        self.raw = open(path, "rb").read()
+        version = struct.unpack_from("<i", self.raw, 0)[0]
+        if version != 30:
+            sys.exit(f"{path}: BSP version {version}, want 30")
+        self.dir = [struct.unpack_from("<ii", self.raw, 4 + i * 8) for i in range(len(LUMPS))]
+
+    def blob(self, name):
+        off, size = self.dir[LUMPS.index(name)]
+        return self.raw[off:off + size]
+
+    def rows(self, name):
+        fmt, size = SPECS[name]
+        data = self.blob(name)
+        rows = [struct.unpack_from(fmt, data, i) for i in range(0, len(data), size)]
+        return [r[0] for r in rows] if len(rows) and len(rows[0]) == 1 else rows
+
+    def entities(self):
+        text = self.blob("entities").decode("latin1")
+        ents, cur = [], None
+        for line in text.splitlines():
+            line = line.strip()
+            if line == "{":
+                cur = {}
+            elif line == "}":
+                ents.append(cur)
+            elif line.startswith('"') and cur is not None:
+                parts = line.split('"')
+                cur[parts[1]] = parts[3]
+        return ents
+
+
+def read_wad(path):
+    """name (lower case) -> (w, h, RGB uint8 array h x w x 3) for every miptex in a WAD3."""
+    d = open(path, "rb").read()
+    magic, count, diroff = struct.unpack_from("<4sii", d, 0)
+    if magic != b"WAD3":
+        sys.exit(f"{path}: not a WAD3")
+    out = {}
+    for i in range(count):
+        pos, _, _, typ, comp, _, name = struct.unpack_from("<iiibbh16s", d, diroff + i * 32)
+        if typ != 0x43 or comp:
+            continue
+        out[name.split(b"\0")[0].decode().lower()] = parse_miptex(d, pos)
+    return out
+
+
+def parse_miptex(d, pos):
+    _, w, h, o0, _, _, o3 = struct.unpack_from("<16sII4I", d, pos)
+    idx = np.frombuffer(d, np.uint8, w * h, pos + o0).reshape(h, w)
+    pal_at = pos + o3 + (w // 8) * (h // 8)
+    ncol = struct.unpack_from("<H", d, pal_at)[0]
+    pal = np.frombuffer(d, np.uint8, ncol * 3, pal_at + 2).reshape(ncol, 3)
+    return w, h, pal[idx]
+
+
+def downsample(rgb, w, h):
+    k = max(1, max(w, h) // MAX_TEX)   # one factor for both axes keeps the texel square
+    tw, th = w // k, h // k
+    img = Image.fromarray(rgb, "RGB")
+    if (tw, th) != (w, h):
+        img = img.resize((tw, th), Image.BOX)
+    return tw, th, np.asarray(img, np.uint8)
+
+
+# Light curve: lightmap average (0..255) to level 0..31. GoldSrc maps are lit dim and drawn
+# with a gamma lift, so the curve lifts the low end and saturates a little above mid grey.
+def light_level(avg):
+    x = min(1.0, avg / 160.0)
+    return max(4, min(LIGHT_LEVELS - 1, round((LIGHT_LEVELS - 1) * x ** 0.55)))
+
+
+def light_scale(level):
+    """Brightness multiplier of a colormap row. Level 31 is the texture as painted."""
+    return level / (LIGHT_LEVELS - 1)
+
+
+def build_palette(images):
+    """One 256-colour palette for every texture, at every light level the colormap uses.
+    Index 0 is black and 255 is white (kept for the HUD); 254 colours are fitted to the art,
+    sampled bright and dark so that the shaded rows of the colormap have colours to land on."""
+    tiles = []
+    for rgb in images:
+        f = rgb.astype(np.float32)
+        for s in (1.0, 0.7, 0.45, 0.25):
+            tiles.append((f * s).reshape(-1, 3))
+    sample = np.concatenate(tiles).clip(0, 255).astype(np.uint8)
+    side = int(math.ceil(math.sqrt(len(sample))))
+    pad = np.zeros((side * side - len(sample), 3), np.uint8)
+    img = Image.fromarray(np.concatenate([sample, pad]).reshape(side, side, 3), "RGB")
+    q = img.quantize(colors=254, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    fitted = np.array(q.getpalette()[:254 * 3], np.uint8).reshape(-1, 3)
+    if len(fitted) < 254:
+        fitted = np.concatenate([fitted, np.zeros((254 - len(fitted), 3), np.uint8)])
+    return np.concatenate([[[0, 0, 0]], fitted, [[255, 255, 255]]]).astype(np.uint8)
+
+
+def nearest(palette, rgb):
+    """Index of the nearest palette colour for each row of rgb (N x 3), weighted for the eye."""
+    w = np.array([0.30, 0.59, 0.11], np.float32) ** 0.5
+    p = palette.astype(np.float32) * w
+    c = rgb.astype(np.float32).reshape(-1, 3) * w
+    out = np.empty(len(c), np.int32)
+    for i in range(0, len(c), 4096):
+        d = ((c[i:i + 4096, None, :] - p[None, :, :]) ** 2).sum(-1)
+        out[i:i + 4096] = d.argmin(1)
+    return out
+
+
+def to_palette(palette, rgb):
+    h, w, _ = rgb.shape
+    pimg = Image.new("P", (1, 1))
+    pimg.putpalette(palette.reshape(-1).tolist())
+    q = Image.fromarray(rgb, "RGB").quantize(palette=pimg, dither=Image.Dither.FLOYDSTEINBERG)
+    return np.asarray(q, np.uint8).reshape(h, w)
+
+
+def colormap(palette):
+    rows = []
+    for level in range(LIGHT_LEVELS):
+        rows.append(nearest(palette, palette.astype(np.float32) * light_scale(level)))
+    return np.array(rows, np.uint8)
+
+
+def bgr555(palette):
+    p = palette.astype(np.int32) >> 3
+    return (p[:, 0] | (p[:, 1] << 5) | (p[:, 2] << 10)).astype(np.uint16)
+
+
+MAX_POLY = 32   # the GBA renderer's limit on a face's vertices
+
+
+def polygon_area(pts):
+    """Area of a planar polygon in 3D."""
+    cx = cy = cz = 0.0
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        cx += a[1] * b[2] - a[2] * b[1]
+        cy += a[2] * b[0] - a[0] * b[2]
+        cz += a[0] * b[1] - a[1] * b[0]
+    return 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
+def merge_polygons(pa, pb, verts, normal):
+    """The union of two polygons (vertex index lists, same winding) sharing an edge, if it is
+    convex; else None. normal points the way the winding turns."""
+    def key(v):
+        return tuple(round(c, 3) for c in verts[v])
+    ka, kb = [key(v) for v in pa], [key(v) for v in pb]
+    for i in range(len(pa)):
+        a0, a1 = ka[i], ka[(i + 1) % len(pa)]
+        for j in range(len(pb)):
+            if kb[j] == a1 and kb[(j + 1) % len(pb)] == a0:
+                merged = pa[:i + 1] + [pb[(j + 2 + k) % len(pb)] for k in range(len(pb) - 2)] + pa[i + 1:]
+                # Polygons sharing more than one edge splice into spikes (x, y, x): fold them.
+                changed = True
+                while changed and len(merged) >= 3:
+                    changed = False
+                    m = len(merged)
+                    for k in range(m):
+                        if key(merged[(k - 1) % m]) == key(merged[(k + 1) % m]):
+                            drop = {k, (k + 1) % m}
+                            merged = [v for t, v in enumerate(merged) if t not in drop]
+                            changed = True
+                            break
+                keys = [key(v) for v in merged]
+                if len(merged) < 3 or len(set(keys)) != len(keys):
+                    return None
+                if is_convex([verts[v] for v in merged], normal):
+                    return merged
+    return None
+
+
+def is_convex(pts, normal):
+    m = len(pts)
+    for i in range(m):
+        a, b, c = pts[i], pts[(i + 1) % m], pts[(i + 2) % m]
+        e1 = [b[k] - a[k] for k in range(3)]
+        e2 = [c[k] - b[k] for k in range(3)]
+        cr = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+              e1[0] * e2[1] - e1[1] * e2[0])
+        if sum(cr[k] * normal[k] for k in range(3)) < -1e-3:
+            return False
+    return True
+
+
+def q16(x):
+    return int(round(x * 65536))
+
+
+def decompress_vis(vis, offset, numleafs):
+    """One row of the PVS: a bit per leaf 1..numleafs (bit i = leaf i+1)."""
+    row = bytearray((numleafs + 7) // 8)
+    if offset < 0:
+        return bytes(b"\xff" * len(row))
+    i, o = 0, offset
+    while i < len(row):
+        b = vis[o]
+        o += 1
+        if b:
+            row[i] = b
+            i += 1
+        else:
+            i += vis[o]
+            o += 1
+    return bytes(row)
+
+
+def point_leaf(nodes, planes, p):
+    n = 0
+    while n >= 0:
+        node = nodes[n]
+        nx, ny, nz, dist, _ = planes[node[0]]
+        side = 0 if nx * p[0] + ny * p[1] + nz * p[2] - dist >= 0 else 1
+        n = node[1 + side]
+    return -1 - n
+
+
+def sample_cameras(bsp, nodes, planes, leafs, ents, rng):
+    """Benchmark viewpoints: the player start, then random spots at eye height above a floor."""
+    def contents(p):
+        return leafs[point_leaf(nodes, planes, p)][0]
+
+    cams = []
+    for e in ents:
+        if e.get("classname") == "info_player_start":
+            x, y, z = map(float, e["origin"].split())
+            yaw = float(e.get("angles", "0 0 0").split()[1])
+            cams.append((x, y, z + 28, int(yaw / 360 * ANGLES) % ANGLES, 0))
+    mins = bsp.rows("models")[0][0:3]
+    maxs = bsp.rows("models")[0][3:6]
+    tries = 0
+    while len(cams) < NUM_CAMERAS and tries < 200000:
+        tries += 1
+        p = [rng.uniform(mins[i] + 16, maxs[i] - 16) for i in range(3)]
+        if contents(p) != CONTENTS_EMPTY:
+            continue
+        # Drop to the floor, then stand up.
+        z = p[2]
+        while z > mins[2] and contents((p[0], p[1], z - 4)) == CONTENTS_EMPTY:
+            z -= 4
+        if z <= mins[2] + 1:
+            continue
+        eye = (p[0], p[1], z + EYE_HEIGHT)
+        # Room to stand: empty up to the eye and a little above, and a body's width around it.
+        if any(contents((eye[0] + dx, eye[1] + dy, eye[2] + dz)) != CONTENTS_EMPTY
+               for dx, dy, dz in ((0, 0, 0), (0, 0, 8), (16, 0, -32), (-16, 0, -32),
+                                  (0, 16, -32), (0, -16, -32))):
+            continue
+        cams.append((eye[0], eye[1], eye[2], rng.randrange(ANGLES), 0))
+    return cams
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("bsp")
+    ap.add_argument("wad")
+    ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--palette-png", help="also write the palette and textures as a PNG sheet")
+    args = ap.parse_args()
+
+    bsp = Bsp(args.bsp)
+    planes = bsp.rows("planes")
+    verts = bsp.rows("vertexes")
+    edges = bsp.rows("edges")
+    surfedges = bsp.rows("surfedges")
+    texinfo = bsp.rows("texinfo")
+    faces = bsp.rows("faces")
+    nodes = bsp.rows("nodes")
+    leafs = bsp.rows("leafs")
+    marks = bsp.rows("marksurfaces")
+    lighting = bsp.blob("lighting")
+    vis = bsp.blob("visibility")
+    ents = bsp.entities()
+
+    # --- textures -------------------------------------------------------------------------
+    tdata = bsp.blob("textures")
+    ntex = struct.unpack_from("<i", tdata, 0)[0]
+    toffs = struct.unpack_from(f"<{ntex}i", tdata, 4)
+    wad = read_wad(args.wad)
+    tex_names, tex_src = [], []
+    for off in toffs:
+        name, w, h, o0, *_ = struct.unpack_from("<16sII4I", tdata, off)
+        name = name.split(b"\0")[0].decode()
+        if o0:
+            src = parse_miptex(tdata, off)
+        elif name.lower() in wad:
+            src = wad[name.lower()]
+        else:
+            print(f"warning: texture {name} not found; using grey", file=sys.stderr)
+            src = (w, h, np.full((h, w, 3), 128, np.uint8))
+        tex_names.append(name)
+        tex_src.append(src)
+    small = [downsample(rgb, w, h) for (w, h, rgb) in tex_src]
+    palette = build_palette([rgb for (_, _, rgb) in small])
+    cmap = colormap(palette)
+    # Every texture is stored 64 x 64, so the GBA's texel fetch uses constant shifts and masks.
+    # A smaller one is tiled up: it repeats anyway, so drawing is unchanged.
+    tex_idx = []
+    for (tw, th, rgb) in small:
+        idx = to_palette(palette, rgb)
+        tex_idx.append(np.tile(idx, (MAX_TEX // th, MAX_TEX // tw)))
+
+    # --- faces ------------------------------------------------------------------------------
+    # Per BSP face: its polygon (vertex indices), and its light as (lightmap average, or None
+    # for full bright) with its area as the weight when faces merge.
+    polys, lights, areas = [], [], []
+    for fi, (pl, side, fe, ne, ti, s0, s1, s2, s3, lofs) in enumerate(faces):
+        vlist = []
+        for k in range(ne):
+            se = surfedges[fe + k]
+            vlist.append(edges[se][0] if se >= 0 else edges[-se][1])
+        sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
+        if tex_names[miptex].startswith("~"):
+            light = None
+        elif s0 == 255 or lofs < 0:
+            light = 0.0
+        else:
+            us = [sum(a * b for a, b in zip(verts[v], (sx, sy, sz))) + so for v in vlist]
+            vs = [sum(a * b for a, b in zip(verts[v], (tx, ty, tz))) + to for v in vlist]
+            lw = math.ceil(max(us) / 16) - math.floor(min(us) / 16) + 1
+            lh = math.ceil(max(vs) / 16) - math.floor(min(vs) / 16) + 1
+            light = float(np.frombuffer(lighting, np.uint8, lw * lh * 3, lofs).mean())
+        polys.append(vlist)
+        lights.append(light)
+        areas.append(polygon_area([verts[v] for v in vlist]))
+
+    # Merge: on each node, faces with the same texinfo and facing that share an edge, while the
+    # union stays convex. GoldSrc cuts faces at most 256 texels across for its lightmaps; whole
+    # walls are fewer faces to transform and set up, and fewer span breaks.
+    new_faces = []            # (plane, side, texinfo, vertex list, light, area)
+    face_map = [0] * len(faces)
+    node_faces = []
+    merged_away = 0
+    for ni, nd in enumerate(nodes):
+        first = len(new_faces)
+        groups = {}
+        for fi in range(nd[9], nd[9] + nd[10]):
+            groups.setdefault((faces[fi][4], faces[fi][1]), []).append(fi)
+        for (ti, side), fis in groups.items():
+            items = [[list(polys[fi]), [fi]] for fi in fis]
+            pn = planes[nd[0]][:3]
+            # GoldSrc winds faces clockwise seen from the front: test convexity against -normal.
+            normal = [c if side else -c for c in pn]
+            changed = True
+            while changed:
+                changed = False
+                for i in range(len(items)):
+                    for j in range(i + 1, len(items)):
+                        m = merge_polygons(items[i][0], items[j][0], verts, normal)
+                        if m is not None and len(m) <= MAX_POLY:
+                            items[i] = [m, items[i][1] + items[j][1]]
+                            del items[j]
+                            merged_away += 1
+                            changed = True
+                            break
+                    if changed:
+                        break
+            for poly, members in items:
+                for fi in members:
+                    face_map[fi] = len(new_faces)
+                lit = [fi for fi in members if lights[fi] is not None]
+                if len(lit) < len(members):
+                    light = None
+                else:
+                    w = sum(areas[fi] for fi in members) or 1.0
+                    light = sum(lights[fi] * areas[fi] for fi in members) / w
+                new_faces.append((nd[0], side, ti, poly, light))
+        node_faces.append((first, len(new_faces) - first))
+
+    face_rows, facevert_rows = [], []
+    for pl, side, ti, vlist, light in new_faces:
+        sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
+        w0, h0, _ = tex_src[miptex]
+        tw, th, _ = small[miptex]
+        ks, kt = tw / w0, th / h0
+        level = LIGHT_LEVELS - 1 if light is None else light_level(light)
+        face_rows.append((pl, side, level, len(facevert_rows), len(vlist), miptex, 0,
+                          [round(c * ks * (1 << 24)) for c in (sx, sy, sz)], q16(so * ks),
+                          [round(c * kt * (1 << 24)) for c in (tx, ty, tz)], q16(to * kt)))
+        facevert_rows.extend(vlist)
+    # Leaves list the merged faces, once each.
+    new_marks, leaf_marks = [], []
+    for l in leafs:
+        seen = []
+        for m in marks[l[8]:l[8] + l[9]]:
+            if face_map[m] not in seen:
+                seen.append(face_map[m])
+        leaf_marks.append((len(new_marks), len(seen)))
+        new_marks += seen
+    marks = new_marks
+    print(f"faces: {len(faces)} in the BSP, {len(new_faces)} after merging", file=sys.stderr)
+
+    # --- tree -------------------------------------------------------------------------------
+    node_parent = [-1] * len(nodes)
+    leaf_parent = [-1] * len(leafs)
+    for i, n in enumerate(nodes):
+        for c in n[1:3]:
+            if c >= 0:
+                node_parent[c] = i
+            else:
+                leaf_parent[-1 - c] = i
+    numleafs = len(leafs) - 1          # leaf 0 is the shared solid leaf
+    visrow = ((numleafs + 7) // 8 + 3) & ~3
+    vis_rows = bytearray()
+    for i in range(1, len(leafs)):
+        row = decompress_vis(vis, leafs[i][1], numleafs)
+        vis_rows += row + bytes(visrow - len(row))
+
+    rng = random.Random(1)
+    cams = sample_cameras(bsp, nodes, planes, leafs, ents, rng)
+
+    # --- pack ---------------------------------------------------------------------------------
+    sections = {}
+    sections["planes"] = b"".join(
+        struct.pack("<4i", *(round(c * (1 << 30)) for c in (nx, ny, nz)), q16(d))
+        for nx, ny, nz, d, _ in planes)
+    sections["nodes"] = b"".join(
+        struct.pack("<H2h6h3H", n[0], n[1], n[2], *n[3:9], *node_faces[i], node_parent[i] & 0xFFFF)
+        for i, n in enumerate(nodes))
+    sections["leaves"] = b"".join(
+        struct.pack("<hh6hHHi", l[0], leaf_parent[i], *l[2:8], *leaf_marks[i],
+                    (i - 1) * visrow if i else -1)
+        for i, l in enumerate(leafs))
+    sections["marks"] = struct.pack(f"<{len(marks)}H", *marks)
+    sections["faces"] = b"".join(
+        struct.pack("<HBBHHHH4i4i", f[0], f[1], f[2], f[3], f[4], f[5], f[6], *f[7], f[8],
+                    *f[9], f[10])
+        for f in face_rows)
+    sections["faceverts"] = struct.pack(f"<{len(facevert_rows)}H", *facevert_rows)
+    sections["verts"] = b"".join(struct.pack("<3i", *(q16(c) for c in v)) for v in verts)
+    texheads, texbytes = b"", b""
+    for idx in tex_idx:
+        th, tw = idx.shape
+        texheads += struct.pack("<HHBBHI", tw, th, tw.bit_length() - 1, th.bit_length() - 1,
+                                0, len(texbytes))
+        texbytes += idx.tobytes()
+        texbytes += bytes(-len(texbytes) % 4)
+    sections["textures"] = texheads
+    sections["texdata"] = texbytes
+    sections["vis"] = bytes(vis_rows)
+    sections["palette"] = bgr555(palette).tobytes()
+    sections["colormap"] = cmap.tobytes()
+    sections["cameras"] = b"".join(
+        struct.pack("<3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
+
+    counts = {"planes": len(planes), "nodes": len(nodes), "leaves": len(leafs),
+              "marks": len(marks), "faces": len(face_rows), "faceverts": len(facevert_rows),
+              "verts": len(verts), "textures": len(small), "texdata": len(texbytes),
+              "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams)}
+    order = list(counts)
+    header_size = 8 + 8 * len(order)
+    body, offsets = b"", {}
+    for name in order:
+        body += bytes(-(header_size + len(body)) % 4)
+        offsets[name] = header_size + len(body)
+        body += sections[name]
+    header = struct.pack("<II", MAGIC, VERSION)
+    for name in order:
+        header += struct.pack("<II", offsets[name], counts[name])
+    out = header + body
+    with open(args.out, "wb") as f:
+        f.write(out)
+
+    print(f"{args.out}: {len(out)} bytes; {len(face_rows)} faces, {len(verts)} verts, "
+          f"{len(nodes)} nodes, {len(leafs)} leaves, {len(small)} textures "
+          f"({len(texbytes)} bytes), {len(cams)} cameras")
+    if args.palette_png:
+        sheet_w = (MAX_TEX + 1) * len(small)
+        sheet = np.zeros((MAX_TEX + 20, max(sheet_w, 256), 3), np.uint8)
+        x = 0
+        for idx in tex_idx:
+            th, tw = idx.shape
+            sheet[:th, x:x + tw] = palette[idx]
+            x += tw + 1
+        for i in range(256):
+            sheet[MAX_TEX + 4:MAX_TEX + 20, i] = palette[i]
+        Image.fromarray(sheet).resize((sheet.shape[1] * 3, sheet.shape[0] * 3),
+                                      Image.NEAREST).save(args.palette_png)
+
+
+if __name__ == "__main__":
+    main()
