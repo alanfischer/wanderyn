@@ -417,6 +417,10 @@ def main():
         wad.update(read_wad(path))
     tex_names, tex_src = [], []
     for off in toffs:
+        if off < 0:  # an empty slot: no face uses it
+            tex_names.append("")
+            tex_src.append((16, 16, np.full((16, 16, 3), 128, np.uint8)))
+            continue
         name, w, h, o0, *_ = struct.unpack_from("<16sII4I", tdata, off)
         name = name.split(b"\0")[0].decode()
         if o0:
