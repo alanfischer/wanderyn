@@ -39,8 +39,6 @@ var water_node: Node3D = null
 var held_item: Item = null
 
 const STEP_HEIGHT: float = 0.45  # GoldSrc sv_stepsize, 18 map units at 0.025 m; the cathedral's stairs rise 16
-const STAND_HEIGHT: float = 2.5  # Matches the capsule in player.tscn
-const EYE_HEIGHT: float = 2.2    # Matches the camera in player.tscn
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -62,10 +60,8 @@ func _make_movement_config() -> MovementConfig:
 	cfg.jump_speed = jump_velocity
 	cfg.gravity = gravity * gravity_multiplier
 	cfg.step_height = STEP_HEIGHT
-	cfg.stand_height = STAND_HEIGHT
-	cfg.stand_eye = EYE_HEIGHT
-	cfg.crouch_height = STAND_HEIGHT * 0.5
-	cfg.crouch_eye = EYE_HEIGHT * 0.5
+	# The size is pmove's default, as in Wizard Wars: GoldSrc's player hull, 32 x 32 x 72 map
+	# units (the capsule in player.tscn), with the eye 64 above the floor (its camera).
 	return cfg
 
 
