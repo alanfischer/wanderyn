@@ -61,10 +61,11 @@ static uint32_t prof_last;
 
 namespace {
 
-constexpr int max_verts = 4096;
-constexpr int max_faces = 4096;
-constexpr int max_nodes = 2048;
-constexpr int max_leaves = 2048;
+// Sized for every Wizard Wars map (the largest, ww_varrock, has 10,174 nodes and 6,616 leaves).
+constexpr int max_faces = 16384;
+constexpr int max_nodes = 10240;
+constexpr int max_leaves = 8192;
+constexpr int vcache_size = 4096; // transformed vertices, by index modulo this: a power of two
 constexpr int max_gaps = 12; // undrawn runs a scanline can hold
 // Vertices of a face after clipping: each of the five clip planes adds at most one to a convex
 // face, so the converter keeps faces to max_poly - 5 (MAX_FACE_VERTS in tools/convert.py).
@@ -95,20 +96,22 @@ uint8_t colormap[map::light_levels * 256] IWRAM_DATA;
 int32_t recip_tab[257] IWRAM_DATA;
 int32_t inv_len[seg_len] IWRAM_DATA; // 65536 / n
 
-// Per frame.
-uint16_t frame;
-uint16_t leaf_frame[max_leaves] EWRAM_BSS;
-uint16_t node_frame[max_nodes] EWRAM_BSS;
-uint16_t face_frame[max_faces] EWRAM_BSS;
+// Per frame. A byte a stamp keeps big maps' stamps small; every 255 frames they are all cleared.
+uint8_t frame;
+uint8_t leaf_frame[max_leaves] EWRAM_BSS;
+uint8_t node_frame[max_nodes] EWRAM_BSS;
+uint8_t face_frame[max_faces] EWRAM_BSS;
 
+// A vertex transformed this frame. A map can have more vertices than the cache has room for
+// (ww_chasm has 15,853), so each slot holds whichever vertex last used it.
 struct view_vert {
 	int32_t x, y, z; // view space, Q16
 	int32_t sx, sy; // screen, Q16: valid when out == 0
-	uint16_t frame;
+	uint16_t id; // the vertex
+	uint8_t frame;
 	uint8_t out; // outside which clip planes
-	uint8_t pad;
 };
-view_vert vcache[max_verts] EWRAM_BSS;
+view_vert vcache[vcache_size] EWRAM_BSS;
 
 int32_t cam[3]; // Q16
 int32_t cR[3], cD[3], cF[3]; // Q14 right, down, forward
@@ -645,7 +648,17 @@ void transform(int vi, view_vert & out) {
 	out.out = o;
 	if (!o)
 		project(out.x, out.y, out.z, &out.sx, &out.sy);
+	out.id = static_cast<uint16_t>(vi);
 	out.frame = frame;
+}
+
+// Vertex vi in view space, transformed if this frame hasn't yet, or if another vertex has taken
+// its slot since. Read a vertex's fields before asking for the next: the next can take the slot.
+inline const view_vert & view_vertex(int vi) {
+	view_vert & v = vcache[vi & (vcache_size - 1)];
+	if (v.frame != frame || v.id != vi)
+		transform(vi, v);
+	return v;
 }
 
 void edge(const screen_pos & p0, const screen_pos & p1) {
@@ -684,9 +697,7 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	uint8_t all = 0xFF, any = 0;
 	const uint16_t * fv = faceverts + f.firstvert;
 	for (int k = 0; k < n; k++) {
-		view_vert & v = vcache[fv[k]];
-		if (v.frame != frame)
-			transform(fv[k], v);
+		const view_vert & v = view_vertex(fv[k]);
 		all &= v.out;
 		any |= v.out;
 	}
@@ -696,7 +707,7 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	} // wholly outside one plane
 	if (!any) {
 		for (int k = 0; k < n; k++) {
-			const view_vert & v = vcache[fv[k]];
+			const view_vert & v = view_vertex(fv[k]);
 			sv[k].x = v.sx;
 			sv[k].y = v.sy;
 			pv[k] = { v.x, v.y, v.z };
@@ -704,7 +715,7 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	} else {
 		view_pos(&buf)[2][max_poly] = clipbuf;
 		for (int k = 0; k < n; k++) {
-			const view_vert & v = vcache[fv[k]];
+			const view_vert & v = view_vertex(fv[k]);
 			buf[0][k] = { v.x, v.y, v.z };
 		}
 		int cur_buf = 0;
@@ -773,7 +784,9 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	// Affine error estimate, in pixels: about a quarter of the depth ratio's excess over 1,
 	// times the face's size on screen.
 	int32_t extent = (xmax - xmin) > (ymax - ymin) ? (xmax - xmin) : (ymax - ymin); // Q16
-	F.affine = static_cast<int64_t>(zmax - zmin) * (extent >> 8) <= static_cast<int64_t>(zmin) * (4 * affine_err << 8);
+	// A sky face is one flat colour (map::face_sky), so affine is exact however deep it is.
+	F.affine = (f.flags & map::face_sky) ||
+	           static_cast<int64_t>(zmax - zmin) * (extent >> 8) <= static_cast<int64_t>(zmin) * (4 * affine_err << 8);
 	for (; y < ye; y++) {
 		if (lines[y].n == line_full)
 			continue;
@@ -974,7 +987,7 @@ template <class T> const T * section(const uint8_t * blob, int s) {
 
 } // namespace
 
-COLD bool init(const uint8_t * blob, uint8_t * tex_ram) {
+COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 	hdr = reinterpret_cast<const map::header *>(blob);
 	if (hdr->magic != map::blob_magic || hdr->version != map::blob_version)
 		return false;
@@ -995,12 +1008,12 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram) {
 	num_faces = hdr->sec[map::sec_faces].count;
 	num_verts = hdr->sec[map::sec_verts].count;
 	num_cams = hdr->sec[map::sec_cameras].count;
-	if (num_nodes > max_nodes || num_leaves > max_leaves || num_faces > max_faces || num_verts > max_verts)
+	if (num_nodes > max_nodes || num_leaves > max_leaves || num_faces > max_faces || num_verts > 65535)
 		return false;
 	for (uint32_t i = 0; i < hdr->sec[map::sec_textures].count; i++)
 		if (textures[i].w != 64 || textures[i].h != 64)
 			return false;
-	if (tex_ram) {
+	if (tex_ram && hdr->sec[map::sec_texdata].count <= tex_ram_size) {
 		memcpy(tex_ram, texdata, hdr->sec[map::sec_texdata].count);
 		texdata = tex_ram;
 	}
@@ -1033,11 +1046,11 @@ COLD void render(const camera & c, uint16_t * target) {
 	fb = target;
 	stats = frame_stats {};
 	if (++frame == 0) { // stamps wrapped: forget every old one
-		memset(leaf_frame, 0, sizeof(leaf_frame));
-		memset(node_frame, 0, sizeof(node_frame));
-		memset(face_frame, 0, sizeof(face_frame));
-		for (int i = 0; i < num_verts; i++)
-			vcache[i].frame = 0;
+		memset(leaf_frame, 0, num_leaves);
+		memset(node_frame, 0, num_nodes);
+		memset(face_frame, 0, num_faces);
+		for (view_vert & v : vcache)
+			v.frame = 0;
 		frame = 1;
 	}
 	prof_last = clock();

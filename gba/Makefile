@@ -9,6 +9,9 @@
 #   make trace-bench HOP=<hop checkout> [HOP_GODOT=<hop-godot checkout>]
 #                   spike 0b: hop-godot's BSP hull trace in fixed16, checked against the same
 #                   trace in double on the PC, then timed in mGBA and checked bit for bit
+#   make walk-bench HOP=<hop checkout> [WALK_MAP=ww_chasm WW=<wizardwars checkout>]
+#                   the three together: a player walking a map, timed in mGBA and checked bit
+#                   for bit against the PC (WALK.md)
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
 # a host C++ compiler, and libmgba (headers and library) for `make bench`.
@@ -216,28 +219,52 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 
 .PHONY: all bench profile shots clean hop-check physics-bench trace-bench walk walk-bench
 
-# Walking the cathedral: the renderer, the hull trace and a player moving through it
-# (src/pmove.h), timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs
-# the same ticks on the PC; walk-bench checks the two agree bit for bit.
+# Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h),
+# timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
+# on the PC; walk-bench checks the two agree bit for bit.
+#
+# WALK_MAP picks the map: the cathedral by default, or a Wizard Wars map by name (ww_chasm),
+# read from the checkout WW names. Its textures come from WW's two WADs, its sky colour from WW's
+# skybox, and its benchmark cameras from its baked bot waypoints if it has them.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
 WALK_HDRS = src/pmove.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
+WALK_MAP ?= cathedral
+WW ?= ../../wizardwars
+
+ifeq ($(WALK_MAP),cathedral)
+WALK := walk
+WALK_BLOB := $(B)/cathedral.bin
+WALK_HULLS := $(B)/cathedral_hulls.bin
+else
+WALK := walk_$(WALK_MAP)
+WALK_BLOB := $(B)/$(WALK_MAP).bin
+WALK_HULLS := $(B)/$(WALK_MAP)_hulls.bin
+WW_WPT := $(wildcard $(WW)/maps/waypoints/$(WALK_MAP).gen_wpt)
+
+$(WALK_BLOB): tools/convert.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
+	$(PYTHON) tools/convert.py $(WW)/maps/$(WALK_MAP).bsp $(WW)/ww_wad.wad $(WW)/ww_base.wad \
+		--sky $(WW)/sky $(if $(WW_WPT),--waypoints $(WW_WPT)) -o $@
+
+$(WALK_HULLS): tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
+	$(PYTHON) tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp -o $@
+endif
 
 $(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h src/render.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -m$(WALK_ISA) $(WALK_OPT) -g -std=c++17 -fno-exceptions -fno-rtti \
 		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
 		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -Ibuild -c $< -o $@
 
-$(B)/walkdata.o: src/walkdata.s $(B)/cathedral.bin $(B)/cathedral_hulls.bin
-	$(CC) $(ARCH) -c $< -o $@
+$(B)/$(WALK)data.o: src/walkdata.S $(WALK_BLOB) $(WALK_HULLS)
+	$(CC) $(ARCH) -DMAP_BLOB='"$(WALK_BLOB)"' -DHULL_BLOB='"$(WALK_HULLS)"' -c $< -o $@
 
-WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/hud.o $(B)/walkdata.o $(B)/fixed16_gba.o \
+WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/hud.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o \
              $(B)/fixed16_gba_s.o
 
-$(B)/walk.elf: $(WALK_OBJS) src/gba.ld
-	$(CXX) $(LDFLAGS) -specs=nosys.specs $(WALK_OBJS) -lstdc++ -lc -lgcc -o $@ -Wl,-Map,$(B)/walk.map
+$(B)/$(WALK).elf: $(WALK_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS) -specs=nosys.specs $(WALK_OBJS) -lstdc++ -lc -lgcc -o $@ -Wl,-Map,$(B)/$(WALK).map
 
-$(B)/walk.gba: $(B)/walk.elf tools/gbaheader.py
+$(B)/$(WALK).gba: $(B)/$(WALK).elf tools/gbaheader.py
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/gbaheader.py $@ WANDERYNWALK
 ifneq ($(GBAFIX),)
@@ -248,10 +275,10 @@ endif
 $(B)/walk_host: src/walk_main.cpp src/hud.cpp $(WALK_HDRS) src/map.h | hop-check $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(TRACE_INC) -Ibuild $< src/hud.cpp -o $@
 
-walk: $(B)/walk.gba
+walk: $(B)/$(WALK).gba
 
-walk-bench: $(B)/walk.gba $(B)/walk_host $(B)/mgba_bench
-	$(B)/mgba_bench $(B)/walk.gba $(B)/walk_shots 60000 | tee $(B)/walk_gba.txt
-	$(B)/walk_host $(B)/cathedral.bin $(B)/cathedral_hulls.bin > $(B)/walk_host.txt
-	@if diff <(grep '^WALK_HASH' $(B)/walk_gba.txt) <(grep '^WALK_HASH' $(B)/walk_host.txt) > /dev/null; \
+walk-bench: $(B)/$(WALK).gba $(B)/walk_host $(B)/mgba_bench
+	$(B)/mgba_bench $(B)/$(WALK).gba $(B)/$(WALK)_shots 60000 | tee $(B)/$(WALK)_gba.txt
+	$(B)/walk_host $(WALK_BLOB) $(WALK_HULLS) > $(B)/$(WALK)_host.txt
+	@if diff <(grep '^WALK_HASH' $(B)/$(WALK)_gba.txt) <(grep '^WALK_HASH' $(B)/$(WALK)_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi

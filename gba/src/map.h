@@ -55,10 +55,12 @@ struct leaf {
 struct face {
 	uint16_t plane;
 	uint8_t side, light; // side 1: faces against the plane
-	uint16_t firstvert, numverts, tex, flags;
+	uint16_t firstvert, numverts, tex, flags; // flags: face_sky
 	int32_t s[3], soff; // u = s.p + soff: s Q24, soff Q16 texels
 	int32_t t[3], toff;
 };
+
+constexpr uint16_t face_sky = 1; // the sky: a flat colour, full bright
 
 struct texture {
 	uint16_t w, h;

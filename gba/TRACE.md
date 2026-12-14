@@ -57,7 +57,7 @@ The worst cases are long hitscans, which cross many planes. Each crossing costs 
 
 Estimated here as 6 to 10 traces a tick for a walking body, and now measured
 ([WALK.md](WALK.md)): GoldSrc's player move, walking the cathedral, makes **6.5 traces a tick**
-on average (median 9, worst 13), and a tick takes 28,162 cycles. That is 3.4% of the CPU at 20
+on average (median 9, worst 13), and a tick takes 29,930 cycles. That is 3.6% of the CPU at 20
 ticks a second for each walking body. The player and three creatures would take about 14%.
 
 ## How it works

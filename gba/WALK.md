@@ -1,45 +1,53 @@
-# Walking the cathedral: renderer, trace and player move in one frame
+# Walking a map: renderer, trace and player move in one frame
 
-This is the first step of the GBA port plan's Phase 2 (`wizardwars/plans/gba_port.md`), whose exit is "one
-player runs, jumps and casts around ww_2fort on a real Micro". It puts the three spikes into one ROM, in
-Wanderyn's cathedral:
+This is the first step of the GBA port plan's Phase 2 (`wizardwars/plans/gba_port.md`), whose exit is
+"one player runs, jumps and casts around ww_2fort on a real Micro". It puts the three spikes into one
+ROM:
 - the renderer (0a, [README.md](README.md));
 - the hull trace in fixed16 (0b, [TRACE.md](TRACE.md));
 - a player moved through that trace by GoldSrc's player move, ported to fixed16 (`src/pmove.h`).
 
 The D-pad drives the player, and the frame draws what they see.
 
+It runs in Wanderyn's cathedral and in Wizard Wars' **ww_chasm** (see [Wizard Wars' maps](#wizard-wars-maps-ww_chasm)).
+
 It answers two questions. **Do the budgets add up** when the walk and the drawing share the frame?
 And **how many traces does a walking player really make** in a tick?
 
 ## Verdict
 
-- **The walk is cheap.** A tick takes **28,162 cycles** on average (1.7 ms). That is **3.4% of the CPU**
-  at 20 ticks a second. The worst tick takes 87,384 cycles (5.2 ms).
-- **It makes 6.5 traces a tick on average**:
-  - The median is 9 and the worst is 13. Ticks in the air make fewer traces than ticks walking into
-    walls.
+- **The walk is cheap, on both maps.** In the cathedral a tick takes **29,930 cycles** on average
+  (1.8 ms), which is **3.6% of the CPU** at 20 ticks a second. The worst tick takes 89,671 cycles
+  (5.3 ms). In ww_chasm a tick averages 30,768 cycles (3.7%), and the worst takes 137,089.
+- **It makes 5 to 6.5 traces a tick on average**:
+  - In the cathedral the average is 6.5, the median 9 and the worst 13. In ww_chasm the average is
+    4.9 (median 3, worst 14), because its open slopes stop the player less than the cathedral's
+    walls do.
   - TRACE.md estimated 6 to 10.
-  - A trace costs 4,321 cycles on average, inside 0b's 4,574.
-  - So a tick is about **all trace**: 6.5 × 4,321 is 28,087 of its 28,162 cycles.
-- **The frame stays the renderer's.** Played in real time, the walk takes 22K to 35K cycles of each frame.
-  The drawing takes 505K to 902K, on average for each view. With the walk running:
+  - A tick is nearly **all trace**. Dividing a tick by its traces gives 4,592 cycles in the
+    cathedral, against 0b's 4,574 for a trace alone. The rest is the water check, one point test
+    a tick: before it, the figure was 4,321. In ww_chasm, whose hull tree is deeper, it is 6,311.
+- **In the cathedral the frame stays the renderer's.** Played in real time, the walk takes 24K to
+  38K cycles of each frame. The drawing takes 508K to 907K, on average for each view. With the walk
+  running:
 
   | View | Pixels drawn | Mean fps | Median | 90% of frames at least | Frames at 15+ fps |
   |---|---|---|---|---|---|
-  | Full screen | 120 × 160 | 15.7 | 14.9 | 11.9 | 75% |
-  | Status bar of 32 rows | 120 × 128 | 18.2 | 19.9 | 14.9 | 93% |
-  | Half the rows, each shown twice | 120 × 80 | 25.2 | 29.9 | 19.9 | **100%** |
+  | Full screen | 120 × 160 | 15.6 | 14.9 | 11.9 | 74% |
+  | Status bar of 32 rows | 120 × 128 | 17.9 | 19.9 | 14.9 | 92% |
+  | Half the rows, each shown twice | 120 × 80 | 24.9 | 29.9 | 19.9 | **100%** |
 
   Every frame of the half-rows view is at 15 fps or more. No tick was dropped in any view: the
   ticks keep to 20 Hz whatever the frame rate.
-- **The GBA and the PC agree bit for bit** over 1,200 ticks. `make walk-bench` checks this each
-  time.
+- **ww_chasm walks, but draws too slowly.** In the half-rows view, 72% of its frames are at 15 fps
+  or more, and 90% are at 10 fps or more. The walk is not the problem; the drawing is (below).
+- **The GBA and the PC agree bit for bit** over 1,200 ticks, on both maps. `make walk-bench`
+  checks this each time.
 
-What it leaves for the rest of a game, in the half-rows view at 15 fps:
+What the cathedral leaves for the rest of a game, in the half-rows view at 15 fps:
 - A frame has 1,123,584 cycles: four vertical blanks.
-- The drawing takes 505K of them on average, and even the slowest frames on the route fit.
-- Each further walking body would cost about 3.4% of the CPU, as the player does. So the player
+- The drawing takes 508K of them on average, and even the slowest frames on the route fit.
+- Each further walking body would cost about 3.6% of the CPU, as the player does. So the player
   and three creatures, walking, would take about 14%.
 
 ## How it was measured
@@ -52,12 +60,19 @@ the same hash.
 
 **Then in real time, once per view:** 600 ticks are run at 20 Hz on the GBA's clock. A frame is drawn
 between ticks as fast as it goes, with the camera placed between the last two ticks' positions.
-Frames are timed flip to flip, so they include the wait for the vertical blank.
+Frames are timed flip to flip, so they include the wait for the vertical blank. A frame that takes
+longer than three ticks drops the rest; the log counts them.
 
-The script is a wanderer. It starts at the map's player start. It walks and sprints, turns when
-something stops it, and now and then strafes or jumps. It reads only the player's own state, so the
-same ticks come out however the frames fall. Over the minute it covers about 800 × 1,000 units of
-the floor, and jumps.
+The script is a wanderer:
+- It starts at the map's player start.
+- It walks and sprints, turns when something stops it (walking or swimming), and now and then
+  strafes or jumps.
+- It reads only the player's own state, so the same ticks come out however the frames fall.
+
+Over the minute it covers about 800 × 1,000 units of the cathedral's floor, and 2,700 × 1,500 units of
+ww_chasm. The log counts the ticks spent on the ground, in water and in the air:
+- the cathedral: 927 on the ground, 273 in the air;
+- ww_chasm: 887 on the ground, 313 in the air.
 
 These are mGBA's cycle counts, with cart wait states as carts run them (3/1, prefetch on). The code
 is ARM at -O3 from ROM, as in spike 0b. Only the divide and the renderer's hot loops are in IWRAM.
@@ -74,17 +89,29 @@ The pieces:
 - `PM_WalkMove`'s step up, kept when it gets further than the plain slide;
 - pmove-godot's step down, which keeps a player on stairs and ramps on the ground.
 
+**Swimming is pmove-godot's** (`ladder_water.gd`), as the game has it:
+- **When it swims:** waist deep in water, slime or lava (the map's point hull, hull 0, says which),
+  the player swims.
+- **The swim:** water drag, then acceleration toward the wish at 200 units a second. Jump swims
+  up, and there is no gravity.
+- **Climbing out:** swimming into a bank whose lip is below head height launches the player up
+  and over it. A probe ahead at 36 units above the feet must hit the bank, and one at 72 must
+  not.
+
+ww_chasm needed it. A player who falls into its river without swimming sinks into the riverbed's V and
+can never leave. GoldSrc would have them swim.
+
 The speeds are Wanderyn's player's (`scripts/player.gd`), at 40 map units to the metre:
 - walk at 200 units a second and sprint at 400;
 - jump at 240;
 - gravity of 588.
 
-Left out for now: ducking, water, ladders, movers and edge friction.
+Left out for now: ducking, ladders, movers and edge friction.
 
 **The player is GoldSrc's hull 1**, the standing player: a 32 × 32 × 72 box, with the eye 64
-above the floor. The game's player is a capsule 44 units across and 100 tall, moved by Godot. The map's
-compiled hulls are GoldSrc's boxes, so matching the game's size means compiling a hull for it, or
-deciding the GBA's player is hull 1.
+above the floor. Wizard Wars' player is this size: a capsule 0.4 m in radius and 1.8 m tall, with
+the eye at 1.6 m. Wanderyn's player has been made the same size (it was 0.55 m by 2.5 m, with the
+eye at 2.2 m). So the GBA collides with the maps' own compiled hull, as GoldSrc did.
 
 **Fixed16 and velocities.** Q16.16 holds up to 32,767. So the product of two velocities overflows past
 181 units a second, a walk's pace. `fly_move` compares the slid velocity with the one it started
@@ -94,10 +121,93 @@ and the player stuck to walls. That comparison is now a 64-bit dot product. The 
 - the friction's speed is hop's exact 64-bit length;
 - the step comparison squares one tick's travel, which the velocity cap keeps under 100 units an axis.
 
+## Wizard Wars' maps: ww_chasm
+
+`make walk-bench WALK_MAP=ww_chasm WW=<wizardwars checkout>` builds the walk ROM for any Wizard Wars
+map. ww_chasm is a big outdoor map: a river in a canyon under a stormy sky. Its size against the
+cathedral's:
+
+| | Faces (merged) | Vertices | Nodes | Leaves | Textures | Blob | Hulls |
+|---|---|---|---|---|---|---|---|
+| Cathedral | 610 | 1,213 | 389 | 158 | 18 (72 KB) | 171 KB | 46 KB |
+| ww_chasm | 9,982 | 15,853 | 5,733 | 3,769 | 45 (180 KB) | 3.1 MB | 618 KB |
+
+The ROM is 3.8 MB, half of it the PVS, which the converter unpacks so the GBA never runs its RLE.
+
+**What it took.**
+
+The converter:
+- **Several WADs:** it reads them in order; Wizard Wars' textures are in `ww_wad.wad` and
+  `ww_base.wad`.
+- **The PVS rows:** each row is as long as the world's own leaves. The brush entities' leaves come
+  after them, and reading them overran the data.
+- **Texture sizes:** a side that isn't a power of two (48, 80, 96 or 160) is resampled to the
+  nearest power of two, with the face's texture axes scaled to match. The GBA wraps texels with a
+  mask.
+- **The sky:** faces textured `sky` draw in one flat colour at full brightness: the average of
+  the map's skybox (`--sky`). Their texture becomes that colour, and a flag on the face has the
+  renderer always draw them with its cheap affine spans, which are exact on a flat texture.
+- **The cameras:** these come from the game's baked bot waypoints (`--waypoints`), places a player
+  can reach. On an open map, the old random spots over floors were mostly mountain tops.
+- **The start:** the start is the first team spawn. ww_chasm's `info_player_start` is a leftover
+  point over the river.
+
+The renderer:
+- **Vertices:** its cache of transformed vertices has 4,096 slots. A vertex goes in the slot its
+  index picks, modulo 4,096, and carries its index, so a map can have any number of vertices.
+  ww_chasm's 15,853 would have needed 380 KB.
+- **Stamps:** its "seen this frame" stamps are a byte each, cleared every 255 frames. Its limits
+  are sized for every Wizard Wars map; the largest, ww_varrock, has 10,174 nodes.
+- **Textures:** they are copied to RAM only if they fit. ww_chasm's are read from ROM, which costs
+  a frame about 1.5%.
+
+None of this changes the cathedral's pixels. Together it costs the cathedral's renderer bench 0.7%,
+and its walk replay 0.5%. The half-rows view still passes at 61 of 64 positions. The full screen
+loses one position that was on the edge, and passes at 38.
+
+**How it walks.** The walk is as cheap as the cathedral's: 3.7% of the CPU. The traces cost more,
+because ww_chasm's hull tree is deeper, but the open ground makes fewer of them.
+
+An earlier run, started from the `info_player_start`, fell straight into the river. It swam for 806
+of its 1,200 ticks, climbed out and in again, and the GBA and the PC agreed on every tick.
+
+**How it draws.** With the walk running:
+
+| View | Mean fps | Median | 90% of frames at least | Frames at 15+ fps | Ticks dropped |
+|---|---|---|---|---|---|
+| Full screen | 11.2 | 14.9 | 7.5 | 51% | 18 |
+| Status bar | 12.7 | 14.9 | 8.5 | 62% | 12 |
+| Half rows | 16.9 | 19.9 | 10.0 | 72% | 5 |
+
+The renderer's own benchmark is harder, over 64 waypoints spread across the whole map:
+
+| View | Median | 90% at least | Worst | At 15+ fps |
+|---|---|---|---|---|
+| Full screen | 9.0 fps | 5.4 | 4.8 | 8 / 64 |
+| Status bar | 10.8 fps | 6.1 | 5.0 | 19 / 64 |
+| Half rows | 13.1 fps | 7.3 | 6.2 | 28 / 64 |
+
+The time goes to geometry, not pixels:
+- At the median camera, ww_chasm walks 6 times the cathedral's leaves (276 against 43) and nodes
+  (157 against 27), and tries 6 times the faces (142 against 24).
+- Filling pixels takes 31% of a half-rows frame, against 57% in the cathedral.
+
+Outdoors, the PVS lets most of the map through, and the terrain is many small faces. Ways to win
+it back, for the next step:
+- a far plane with fog: GBA shooters of the day hid their draw distance;
+- merging the terrain's faces across nodes;
+- a lighter BSP walk for leaves far away.
+
+**Two warnings.**
+- **The renderer ROM's stack:** on ww_chasm it peaks at 4,376 of its 4,652 bytes. The BSP walk
+  recurses, and deeper trees go deeper. It needs to become a loop with its own stack, or shrink its
+  frame, before bigger maps.
+- **The light:** ww_chasm looks dark. The light curve was tuned for the cathedral's interior.
+
 ## Fitting it in IWRAM
 
 The renderer had already filled IWRAM. The walk ROM adds the trace, the player move and the walk's
-own state, and it fits with 268 bytes to spare. Making room took:
+own state, and it fits with 284 bytes to spare. Making room took:
 
 | Change | Freed (bytes) |
 |---|---|
@@ -112,19 +222,18 @@ The last needs a promise from the converter:
 - It no longer merges two faces into one that would be larger.
 - The cathedral's largest face has 8 vertices, and its blob is byte-identical.
 
-The stack uses 2,608 of the 4,364 bytes left to it.
-
-The renderer's own benchmark is unchanged: the same pixels, and the same positions pass. The trace
-and physics benches give the same hashes and times as before.
+The walk ROM's stack uses 2,592 of 4,380 bytes in the cathedral and 3,144 in ww_chasm. EWRAM has
+15 KB to spare. The walk ROM keeps up to 80 KB of textures there, the renderer ROM up to 96 KB.
 
 ## Next steps
 
 1. **On a real Micro.** The walk ROM runs the benchmark at boot, then hands the player over.
-2. **Decide the player's hull:** hull 1, or a hull compiled to the game's size.
-3. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
+2. **Outdoor maps draw too slowly.** A far plane with fog is the first thing to try (above).
+3. **The renderer's stack**, before bigger maps.
+4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
-4. **More bodies:** creatures through the same player move, against the 20% budget.
-5. **ww_2fort**, as the plan's exit asks.
+5. **More bodies:** creatures through the same player move, against the 20% budget.
+6. **ww_2fort**, as the plan's exit asks: `make walk-bench WALK_MAP=ww_2fort`.
 
 ## Build and run
 
@@ -132,12 +241,15 @@ and physics benches give the same hashes and times as before.
 cd gba
 make walk-bench HOP=/path/to/hop   # run in mGBA, run on the PC, then compare the hashes
 make walk HOP=/path/to/hop         # just build/walk.gba
+make walk-bench WALK_MAP=ww_chasm WW=/path/to/wizardwars HOP=/path/to/hop   # a Wizard Wars map
 ```
 
-It needs what the trace bench needs (see [TRACE.md](TRACE.md)). The steps:
+It needs what the trace bench needs (see [TRACE.md](TRACE.md)). `WW` defaults to
+`../../wizardwars`, a checkout beside this one. The steps:
 
-1. `build/walk.gba` runs in mGBA. It logs to `build/walk_gba.txt`, and the half-rows replay's
-   screenshots go to `build/walk_shots`.
+1. `build/walk.gba` (`build/walk_<map>.gba` for a Wizard Wars map) runs in mGBA. It logs to
+   `build/walk_gba.txt` (`walk_<map>_gba.txt`). The half-rows replay's screenshots go to
+   `build/walk_shots` (`walk_<map>_shots`).
 2. `build/walk_host` runs the ticks on the PC.
 3. The run ends with "GBA and PC agree bit for bit".
 
@@ -150,7 +262,7 @@ After the benchmark, the player is yours:
 | D-pad up / down | forward / back |
 | D-pad left / right | turn |
 | L / R | strafe |
-| A | jump |
+| A | jump; swim up |
 | B (held) | walk, not run |
 | Select + up / down | look up / down |
 | Select + L / R | change view: full, status bar, half rows |
@@ -164,4 +276,4 @@ tick.
 | `src/pmove.h` | the player move, in fixed16 |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
-| `src/walkdata.s` | the map and the hulls in ROM |
+| `src/walkdata.S` | the map and the hulls in ROM, for the map the Makefile names |

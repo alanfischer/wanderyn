@@ -3,8 +3,8 @@
 // through Godot's move_and_slide; this is the walk itself, on the GBA, with hull 1.
 //
 // Positions are GoldSrc's: map units, z up, the origin at the centre of hull 1's 32 x 32 x 72
-// box, so the feet are 36 below it and the eye 28 above. Leaves out what the cathedral does
-// not need yet: ducking, water, ladders, movers and base velocity.
+// box, so the feet are 36 below it and the eye 28 above. Swimming is pmove-godot's, as the game
+// has it. Leaves out ducking, ladders, movers and base velocity.
 //
 // Integer arithmetic throughout, so the GBA and the PC take the same steps bit for bit.
 #pragma once
@@ -34,6 +34,17 @@ struct config {
 	F max_velocity = lit(2000);
 	F step = lit(18);
 	F dt = lit(1.0 / 20); // the tick
+	// Swimming, pmove-godot's (ladder_water.gd): drag, then acceleration toward the wish.
+	F water_speed = lit(200);
+	F water_friction = lit(4);
+	// The climb out onto a bank: a launch up and toward it, which then flies as a jump does.
+	F waterjump_up = lit(340);
+	F waterjump_forward = lit(320);
+	F waterjump_sink_cutoff = lit(-180); // no launch while plunging in
+	F waterjump_reach = lit(36); // how far ahead to look for the bank
+	F waterjump_low = lit(36); // above the feet: a bank must block here...
+	F waterjump_high = lit(72); // ...and not here, or it is a wall
+	int waterjump_ticks = 12; // 0.6 s
 };
 
 inline constexpr int eye_above_origin = 28; // GoldSrc's view offset: the eye 64 above the floor
@@ -44,6 +55,8 @@ struct player {
 	F velocity[3] = {};
 	bool on_ground = false;
 	bool jump_held = false;
+	bool in_water = false; // waist deep, GoldSrc's waterlevel 2: swimming
+	int waterjump_ticks = 0; // counting down while a climb out is in flight
 };
 
 // One tick's input. wish is the horizontal direction to move in, unit length or zero.
@@ -53,14 +66,24 @@ struct command {
 	bool sprint = false;
 };
 
-// The hull the player is traced through, and a count of the traces.
+// The hull the player is traced through, the point hull (hull 0) for what is where and for
+// probes, and a count of the traces.
 struct world {
 	const hopbsp::hull<F> * hull = nullptr;
+	const hopbsp::hull<F> * points = nullptr;
 	int traces = 0;
 
 	hopbsp::hull_trace<F> trace(const F a[3], const F b[3]) {
 		++traces;
 		return hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID);
+	}
+	hopbsp::hull_trace<F> probe(const F a[3], const F b[3]) {
+		++traces;
+		return hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID);
+	}
+	bool liquid_at(const F p[3]) const {
+		const int c = hopbsp::hull_point_contents(*points, points->root, p);
+		return c <= hop_bsp::CONTENTS_WATER && c >= hop_bsp::CONTENTS_LAVA;
 	}
 };
 
@@ -257,6 +280,47 @@ inline bool step_down(player & p, world & w, const config & k) {
 	return true;
 }
 
+// pmove-godot's water_velocity: drag, then acceleration toward the wish at the swim speed, up
+// as well with jump held.
+inline void swim(player & p, const command & c, const config & k) {
+	F drag = F::from_int(1) - k.water_friction * k.dt;
+	if (drag < F {})
+		drag = F {};
+	for (F & v : p.velocity)
+		v = v * drag;
+	const F wish[3] = { c.wish[0] * k.water_speed, c.wish[1] * k.water_speed, c.jump ? k.water_speed : F {} };
+	const F wish_speed = M::length(wish);
+	if (wish_speed == F {})
+		return;
+	const F dir[3] = { wish[0] / wish_speed, wish[1] / wish_speed, wish[2] / wish_speed };
+	const F add = wish_speed - dot(p.velocity, dir);
+	if (add <= F {})
+		return;
+	F speed = k.accelerate * k.dt * wish_speed;
+	if (speed > add)
+		speed = add;
+	for (int i = 0; i < 3; ++i)
+		p.velocity[i] += speed * dir[i];
+}
+
+// pmove-godot's water_jump: swimming into a bank whose lip is below head height, launch over it.
+inline bool water_jump(player & p, const command & c, world & w, const config & k) {
+	if ((c.wish[0] == F {} && c.wish[1] == F {}) || p.velocity[2] < k.waterjump_sink_cutoff)
+		return false;
+	const F feet = p.origin[2] - F::from_int(feet_below_origin);
+	F a[3] = { p.origin[0], p.origin[1], feet + k.waterjump_low };
+	F b[3] = { a[0] + c.wish[0] * k.waterjump_reach, a[1] + c.wish[1] * k.waterjump_reach, a[2] };
+	if (!w.probe(a, b).hit)
+		return false;
+	a[2] = b[2] = feet + k.waterjump_high;
+	if (w.probe(a, b).hit)
+		return false;
+	p.velocity[0] = c.wish[0] * k.waterjump_forward;
+	p.velocity[1] = c.wish[1] * k.waterjump_forward;
+	p.velocity[2] = k.waterjump_up;
+	return true;
+}
+
 } // namespace detail
 
 // One tick: PM_PlayerMove for a walking player, in pmove-godot's order (gravity before the
@@ -264,11 +328,26 @@ inline bool step_down(player & p, world & w, const config & k) {
 inline void tick(player & p, const command & c, world & w, const config & k) {
 	using namespace detail;
 	categorize(p, w);
+	p.in_water = w.liquid_at(p.origin);
+	if (p.waterjump_ticks > 0)
+		p.waterjump_ticks = p.on_ground ? 0 : p.waterjump_ticks - 1;
+	if (p.in_water && p.waterjump_ticks == 0) { // pmove-godot's velocity override: no gravity
+		if (water_jump(p, c, w, k))
+			p.waterjump_ticks = k.waterjump_ticks;
+		else
+			swim(p, c, k);
+		fly_move(p, w, k);
+		categorize(p, w);
+		p.jump_held = p.jump_held && c.jump; // a swim releases jump but never latches it
+		return;
+	}
+	// A climb out in flight moves as a jump does, but neither jumps again nor latches jump.
+	const bool climbing_out = p.in_water;
 	const bool moving = c.wish[0] != F {} || c.wish[1] != F {};
 	const F wish_speed = moving ? (c.sprint ? k.max_speed : k.walk_speed) : F {};
 	bool walking = false;
 	if (p.on_ground) {
-		if (c.jump && !p.jump_held) {
+		if (c.jump && !p.jump_held && !climbing_out) {
 			p.velocity[2] = k.jump_speed;
 			p.on_ground = false;
 			accelerate(p, c, wish_speed, k.air_speed_cap, k.air_accelerate, k);
@@ -297,7 +376,8 @@ inline void tick(player & p, const command & c, world & w, const config & k) {
 		p.on_ground = step_down(p, w, k);
 	if (p.on_ground)
 		p.velocity[2] = F {};
-	p.jump_held = c.jump;
+	if (!climbing_out)
+		p.jump_held = c.jump;
 }
 
 } // namespace pmove

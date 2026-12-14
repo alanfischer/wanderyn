@@ -202,7 +202,7 @@ int main() {
 	gba::start_cycle_counter();
 	renderer::clock = cycles;
 
-	if (!renderer::init(map_blob, tex_ram)) {
+	if (!renderer::init(map_blob, tex_ram, sizeof(tex_ram))) {
 		log("map blob rejected");
 		for (;;) {
 		}

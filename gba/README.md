@@ -17,9 +17,12 @@ with cart wait states set as carts run them (3/1, prefetch on).
 
 | View | Pixels drawn | Median | 90% of positions at least | Worst | Positions at 15+ fps |
 |---|---|---|---|---|---|
-| Full screen | 120 × 160 (double-wide pixels) | 17.5 fps | 10.6 fps | 7.3 fps | 39 / 64 |
-| Status bar of 32 rows | 120 × 128 | 20.9 fps | 11.9 fps | 7.9 fps | 46 / 64 |
-| Half the rows, each shown twice | 120 × 80 | 31.0 fps | 15.7 fps | 11.3 fps | 61 / 64 |
+| Full screen | 120 × 160 (double-wide pixels) | 17.4 fps | 10.5 fps | 7.2 fps | 38 / 64 |
+| Status bar of 32 rows | 120 × 128 | 20.8 fps | 11.8 fps | 7.8 fps | 46 / 64 |
+| Half the rows, each shown twice | 120 × 80 | 30.9 fps | 15.6 fps | 11.1 fps | 61 / 64 |
+
+(Making the renderer take Wizard Wars' much bigger maps cost these 0.7%, and the full screen one
+position: see [WALK.md](WALK.md). Before, they were 17.5, 20.9 and 31.0 fps at the median.)
 
 **The half-rows view passes**: 61 of 64 positions are at 15 fps or more, and passing needs 58.
 The margin is thin: four of the passing positions are within 5% of the budget, and one misses it by
@@ -147,7 +150,7 @@ timing is a model.
 | `src/gba.h` | registers, timers, mGBA's log and the stack check |
 | `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
 | `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
-| `src/pmove.h`, `walk_main.cpp`, `screen.h`, `walkdata.s` | walking the cathedral: renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
+| `src/pmove.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names
@@ -159,9 +162,15 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
 Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.3 KB). It is full:
 anything more there has to come out of the stack's headroom. (The walk ROM, which adds the trace
-and the player move, fits with 268 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
-211 KB: textures, the vertex cache (sized for 4,096 vertices, far more than this map needs) and
-buffers. The ROM is 216 KB.
+and the player move, fits with 284 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
+228 KB:
+- textures, copied there if they fit in 96 KB, else read from ROM;
+- the cache of transformed vertices: 4,096 slots, each taken by vertex index modulo 4,096, so a
+  map may have any number of vertices;
+- the per-frame stamps, sized for every Wizard Wars map;
+- buffers.
+
+The ROM is 256 KB.
 
 ## Next steps
 
@@ -190,5 +199,6 @@ buffers. The ROM is 216 KB.
      CPU at 20 Hz on the mean, against a 20% budget. Its worst ticks still miss.
 
    **All three together** ([WALK.md](WALK.md)): a player walking the cathedral through GoldSrc's
-   player move takes 3.4% of the CPU, at 6.5 traces a tick. The half-rows view keeps every frame
-   at 15 fps or more with the walk running.
+   player move takes 3.6% of the CPU, at 6.5 traces a tick. The half-rows view keeps every frame
+   at 15 fps or more with the walk running. Wizard Wars' ww_chasm walks as cheaply, but its open
+   ground draws too slowly: 72% of half-rows frames reach 15 fps.

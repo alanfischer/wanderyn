@@ -93,8 +93,9 @@ struct wanderer {
 		const F dx = p.origin[0] - last[0], dy = p.origin[1] - last[1];
 		last[0] = p.origin[0];
 		last[1] = p.origin[1];
-		// Stopped by something, once up to speed: turn away from it, a quarter turn or more.
-		const bool stalled = p.on_ground && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
+		// Stopped by something, once up to speed, walking or swimming: turn away from it, a
+		// quarter turn or more.
+		const bool stalled = (p.on_ground || p.in_water) && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
 		if (stalled && yaw == target) {
 			target = (yaw + 256 + static_cast<int>(next() % 512)) & 1023;
 			moving_for = 0;
@@ -145,6 +146,8 @@ uint64_t hash_player(uint64_t h, const pmove::player & p) {
 		mix(p.velocity[i].raw);
 	}
 	mix(p.on_ground);
+	mix(p.in_water);
+	mix(p.waterjump_ticks);
 	return h;
 }
 
@@ -205,8 +208,9 @@ struct line_out {
 // Phase 1: the ticks back to back. Returns the hash of the player after each.
 uint64_t run_ticks(const start_pose & s, bool report) {
 	walk_state w = start_at(s);
-	pmove::world world { &hulls_[1] };
+	pmove::world world { &hulls_[1], &hulls_[0] };
 	uint64_t h = 0xcbf29ce484222325ull;
+	uint32_t walking = 0, swimming = 0;
 	for (int t = 0; t < bench_ticks; ++t) {
 		const pmove::command c = w.bot.step(w.player);
 		const int traces_before = world.traces;
@@ -215,6 +219,8 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 		tick_cycles_[t] = cycles() - t0;
 		tick_traces_[t] = static_cast<uint32_t>(world.traces - traces_before);
 		h = hash_player(h, w.player);
+		walking += w.player.on_ground;
+		swimming += w.player.in_water;
 		if (report && t % 100 == 99) {
 			line_out()
 			    .s("WALK_AT tick ")
@@ -227,6 +233,8 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 			    .i(w.player.origin[2].raw >> 16)
 			    .s(" ground ")
 			    .u(w.player.on_ground)
+			    .s(" water ")
+			    .u(w.player.in_water)
 			    .out();
 		}
 	}
@@ -260,6 +268,14 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 		    .s(" cycles_per_trace ")
 		    .u(static_cast<uint32_t>(traces ? total / traces : 0))
 		    .out();
+		line_out()
+		    .s("WALK_STATES ticks_on_ground ")
+		    .u(walking)
+		    .s(" in_water ")
+		    .u(swimming)
+		    .s(" in_air ")
+		    .u(bench_ticks - walking - swimming)
+		    .out();
 		line_out().s("WALK_HASH ").hex(h).out();
 	}
 	return h;
@@ -272,7 +288,9 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 namespace {
 
 using namespace screen;
-uint8_t tex_ram[96 * 1024] EWRAM_BSS;
+// Textures copied out of ROM, if they fit (the cathedral's take 72 KB; ww_chasm's 180 KB stay in ROM,
+// which costs a frame about 2%).
+uint8_t tex_ram[80 * 1024] EWRAM_BSS;
 char line[220] EWRAM_BSS;
 char num[16] EWRAM_BSS;
 int view = 2;
@@ -304,7 +322,7 @@ void replay(const start_pose & s, int v) {
 	set_view(v);
 	walk_state w = start_at(s);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1] };
+	pmove::world world { &hulls_[1], &hulls_[0] };
 	uint64_t tick_total = 0, render_total = 0;
 	int ticks = 0, frames = 0, dropped = 0, shots = 0;
 	uint32_t acc = 0, last = cycles();
@@ -409,7 +427,7 @@ int main() {
 	gba::start_log();
 	gba::start_cycle_counter();
 
-	if (!renderer::init(map_blob, tex_ram) || !hulls::load_hulls(hull_blob, hulls_)) {
+	if (!renderer::init(map_blob, tex_ram, sizeof(tex_ram)) || !hulls::load_hulls(hull_blob, hulls_)) {
 		say("map or hull blob rejected");
 		for (;;) {
 		}
@@ -426,7 +444,7 @@ int main() {
 	set_view(view);
 	walk_state w = start_at(start);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1] };
+	pmove::world world { &hulls_[1], &hulls_[0] };
 	int yaw8 = w.bot.yaw << 8, pitch8 = 0;
 	uint32_t acc = 0, last = cycles(), frame_mark = last, frame_cycles = tick_period, tick_cycles = 0;
 	int traces = 0;

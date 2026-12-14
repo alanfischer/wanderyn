@@ -41,9 +41,9 @@ extern frame_stats stats;
 extern bool profile; // fill stats.cycles, timed with clock()
 extern uint32_t (*clock)(); // a cycle counter, set by the platform
 
-// blob: the converter's output. tex_ram: where to copy the textures (fast RAM on the GBA), or
-// nullptr to read them in place.
-bool init(const uint8_t * blob, uint8_t * tex_ram);
+// blob: the converter's output. tex_ram: where to copy the textures (fast RAM on the GBA), if
+// they fit in tex_ram_size bytes; with nullptr, or if they don't, they are read in place.
+bool init(const uint8_t * blob, uint8_t * tex_ram = nullptr, uint32_t tex_ram_size = 0);
 // The view: how many rows to draw (from the top of fb) and the vertical focal length in rows.
 // 160 rows at 120 is the full screen with square pixels; 128 at 120 leaves a 32-row status bar;
 // 80 at 60 is half the rows, for the display to show each one twice. Defaults to 160 at 120.

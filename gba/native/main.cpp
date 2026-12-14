@@ -40,7 +40,7 @@ int main(int argc, char ** argv) {
 	while ((ch = fgetc(f)) != EOF)
 		blob.push_back(static_cast<uint8_t>(ch));
 	fclose(f);
-	if (!renderer::init(blob.data(), nullptr)) {
+	if (!renderer::init(blob.data())) {
 		fprintf(stderr, "bad map\n");
 		return 1;
 	}

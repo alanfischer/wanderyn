@@ -3,6 +3,8 @@
 
     convert.py assets/maps/cathedral.bsp assets/maps/textures.wad -o gba/build/cathedral.bin
 
+More than one WAD may follow the map: a texture comes from the first that has it.
+
 What goes in, and how it changes on the way:
 
   geometry   planes, nodes, leaves and vertices as the BSP has them (the tree is what the
@@ -18,9 +20,15 @@ What goes in, and how it changes on the way:
              bright. Unlit faces get a dim floor.
   colormap   32 rows of 256 bytes: row l maps a palette colour to its nearest colour at light l.
   visibility the PVS, decompressed to one bit row per leaf, so the GBA never runs the RLE.
-  cameras    a fixed set of sample viewpoints for the benchmark: info_player_start and random
-             eye-height spots on floors in empty leaves, each with a random yaw. Seeded, so the
-             same map always gives the same samples.
+  sky        faces textured "sky" are drawn in one flat colour, full bright: the average of the
+             map's skybox (worldspawn's skyname, from --sky), or a grey-blue without one. Their
+             texture becomes that colour, and they are flagged so the GBA always draws them with
+             its cheap affine spans, which are exact on a flat texture.
+  cameras    a fixed set of sample viewpoints for the benchmark: the player start, then
+             eye-height spots: random ones on floors in empty leaves, or with --waypoints,
+             the game's baked bot waypoints (places a player can reach: an open map's random
+             floors are mostly mountain tops). Each has a random yaw. Seeded, so the same map
+             always gives the same samples.
 
 The layout is described by `HEADER` below and mirrored by gba/src/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
@@ -114,8 +122,11 @@ def parse_miptex(d, pos):
 
 
 def downsample(rgb, w, h):
-    k = max(1, max(w, h) // MAX_TEX)   # one factor for both axes keeps the texel square
-    tw, th = w // k, h // k
+    # A side that isn't a power of two (Wizard Wars has 48, 80, 96 and 160) goes to the nearest
+    # one first: the GBA wraps texels with a mask. The face's texture axes scale with it.
+    pw, ph = (1 << max(0, round(math.log2(n))) for n in (w, h))
+    k = max(1, max(pw, ph) // MAX_TEX)   # one factor for both axes keeps the texel square
+    tw, th = max(1, pw // k), max(1, ph // k)
     img = Image.fromarray(rgb, "RGB")
     if (tw, th) != (w, h):
         img = img.resize((tw, th), Image.BOX)
@@ -132,6 +143,22 @@ def light_level(avg):
 def light_scale(level):
     """Brightness multiplier of a colormap row. Level 31 is the texture as painted."""
     return level / (LIGHT_LEVELS - 1)
+
+
+def sky_colour(folder, ents):
+    """The skybox's average colour: its four sides' upper halves and its top. A grey-blue if
+    there is no skybox to read."""
+    name = next((e.get("skyname") for e in ents if e.get("classname") == "worldspawn"), None)
+    if folder and name:
+        try:
+            parts = []
+            for side in ("ft", "bk", "lf", "rt", "up"):
+                rgb = np.asarray(Image.open(f"{folder}/{name}{side}.tga").convert("RGB"), np.float32)
+                parts.append((rgb if side == "up" else rgb[: rgb.shape[0] // 2]).reshape(-1, 3))
+            return tuple(int(round(c)) for c in np.concatenate(parts).mean(axis=0))
+        except OSError:
+            print(f"warning: no skybox {name} in {folder}", file=sys.stderr)
+    return (96, 104, 120)
 
 
 def build_palette(images):
@@ -297,17 +324,42 @@ def point_leaf(nodes, planes, p):
     return -1 - n
 
 
-def sample_cameras(bsp, nodes, planes, leafs, ents, rng):
-    """Benchmark viewpoints: the player start, then random spots at eye height above a floor."""
+def read_waypoints(path):
+    """Floor positions from a Wizard Wars baked waypoint file (maps/waypoints/<map>.gen_wpt),
+    in map units. The file has them in Godot's space: metres, y up."""
+    d = open(path, "rb").read()
+    if d[:8] != b"WWGENWPT":
+        sys.exit(f"{path}: not a baked waypoint file")
+    n = struct.unpack_from("<I", d, 12)[0]
+    out = []
+    for i in range(n):
+        x, y, z, _ = struct.unpack_from("<3fI", d, 16 + 16 * i)
+        out.append((-x / 0.025, z / 0.025, y / 0.025))
+    return out
+
+
+def sample_cameras(bsp, nodes, planes, leafs, ents, rng, waypoints=None):
+    """Benchmark viewpoints: the player start, then spots at eye height above a floor."""
     def contents(p):
         return leafs[point_leaf(nodes, planes, p)][0]
 
+    # The start: the first team spawn, where Wizard Wars (as TFC) puts its players; a map's
+    # info_player_start may be anywhere. Else the info_player_start.
     cams = []
-    for e in ents:
-        if e.get("classname") == "info_player_start":
+    for cls in ("info_player_teamspawn", "info_player_start"):
+        e = next((e for e in ents if e.get("classname") == cls), None)
+        if e:
             x, y, z = map(float, e["origin"].split())
             yaw = float(e.get("angles", "0 0 0").split()[1])
             cams.append((x, y, z + 28, int(yaw / 360 * ANGLES) % ANGLES, 0))
+            break
+    if waypoints:
+        for x, y, z in rng.sample(waypoints, len(waypoints)):
+            if len(cams) == NUM_CAMERAS:
+                break
+            if contents((x, y, z + EYE_HEIGHT)) == CONTENTS_EMPTY:
+                cams.append((x, y, z + EYE_HEIGHT, rng.randrange(ANGLES), 0))
+        return cams
     mins = bsp.rows("models")[0][0:3]
     maxs = bsp.rows("models")[0][3:6]
     tries = 0
@@ -335,9 +387,11 @@ def sample_cameras(bsp, nodes, planes, leafs, ents, rng):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("bsp")
-    ap.add_argument("wad")
+    ap.add_argument("wad", nargs="+")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--palette-png", help="also write the palette and textures as a PNG sheet")
+    ap.add_argument("--sky", help="the folder of skybox images, <skyname><side>.tga")
+    ap.add_argument("--waypoints", help="the game's baked waypoints, to place the cameras")
     args = ap.parse_args()
 
     bsp = Bsp(args.bsp)
@@ -358,7 +412,9 @@ def main():
     tdata = bsp.blob("textures")
     ntex = struct.unpack_from("<i", tdata, 0)[0]
     toffs = struct.unpack_from(f"<{ntex}i", tdata, 4)
-    wad = read_wad(args.wad)
+    wad = {}
+    for path in reversed(args.wad):  # the first WAD named wins
+        wad.update(read_wad(path))
     tex_names, tex_src = [], []
     for off in toffs:
         name, w, h, o0, *_ = struct.unpack_from("<16sII4I", tdata, off)
@@ -373,12 +429,19 @@ def main():
         tex_names.append(name)
         tex_src.append(src)
     small = [downsample(rgb, w, h) for (w, h, rgb) in tex_src]
-    palette = build_palette([rgb for (_, _, rgb) in small])
+    has_sky = any(n.lower() == "sky" for n in tex_names)
+    sky_rgb = sky_colour(args.sky, ents) if has_sky else None
+    extra = [np.full((8, 8, 3), sky_rgb, np.uint8)] if has_sky else []
+    palette = build_palette([rgb for (_, _, rgb) in small] + extra)
+    sky_index = int(nearest(palette, np.array([sky_rgb], np.uint8))[0]) if has_sky else 0
     cmap = colormap(palette)
     # Every texture is stored 64 x 64, so the GBA's texel fetch uses constant shifts and masks.
     # A smaller one is tiled up: it repeats anyway, so drawing is unchanged.
     tex_idx = []
-    for (tw, th, rgb) in small:
+    for name, (tw, th, rgb) in zip(tex_names, small):
+        if name.lower() == "sky":
+            tex_idx.append(np.full((MAX_TEX, MAX_TEX), sky_index, np.uint8))
+            continue
         idx = to_palette(palette, rgb)
         tex_idx.append(np.tile(idx, (MAX_TEX // th, MAX_TEX // tw)))
 
@@ -392,7 +455,7 @@ def main():
             se = surfedges[fe + k]
             vlist.append(edges[se][0] if se >= 0 else edges[-se][1])
         sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
-        if tex_names[miptex].startswith("~"):
+        if tex_names[miptex].startswith("~") or tex_names[miptex].lower() == "sky":
             light = None
         elif s0 == 255 or lofs < 0:
             light = 0.0
@@ -464,7 +527,8 @@ def main():
         tw, th, _ = small[miptex]
         ks, kt = tw / w0, th / h0
         level = LIGHT_LEVELS - 1 if light is None else light_level(light)
-        face_rows.append((pl, side, level, len(facevert_rows), len(vlist), miptex, 0,
+        flags = 1 if tex_names[miptex].lower() == "sky" else 0  # bit 0: sky, always affine
+        face_rows.append((pl, side, level, len(facevert_rows), len(vlist), miptex, flags,
                           [round(c * ks * (1 << 24)) for c in (sx, sy, sz)], q16(so * ks),
                           [round(c * kt * (1 << 24)) for c in (tx, ty, tz)], q16(to * kt)))
         facevert_rows.extend(vlist)
@@ -491,13 +555,17 @@ def main():
                 leaf_parent[-1 - c] = i
     numleafs = len(leafs) - 1          # leaf 0 is the shared solid leaf
     visrow = ((numleafs + 7) // 8 + 3) & ~3
+    # The PVS has rows for the world's leaves only (the brush entities' leaves come after them,
+    # and the renderer never reaches them), and its rows are only as long as the world's leaves.
+    visleafs = bsp.rows("models")[0][13]
     vis_rows = bytearray()
     for i in range(1, len(leafs)):
-        row = decompress_vis(vis, leafs[i][1], numleafs)
+        row = decompress_vis(vis, leafs[i][1], visleafs) if i <= visleafs else b""
         vis_rows += row + bytes(visrow - len(row))
 
     rng = random.Random(1)
-    cams = sample_cameras(bsp, nodes, planes, leafs, ents, rng)
+    waypoints = read_waypoints(args.waypoints) if args.waypoints else None
+    cams = sample_cameras(bsp, nodes, planes, leafs, ents, rng, waypoints)
 
     # --- pack ---------------------------------------------------------------------------------
     sections = {}
