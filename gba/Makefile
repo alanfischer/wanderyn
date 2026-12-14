@@ -2,6 +2,7 @@
 #
 #   make            build/wanderyn.gba (the ROM) and build/native (the PC renderer)
 #   make bench      run the ROM headless in mGBA, print per-camera timings and the summary
+#   make buckets    the same, plus where each frame's cycles go (a slower build, with the bucket clock)
 #   make shots      render every benchmark camera on the PC into build/shots.png
 #   make physics-bench HOP=<hop checkout>
 #                   spike 0c: hop's bounce scene on the GBA, timed in mGBA and checked bit for
@@ -55,7 +56,7 @@ $(B)/cathedral.bin: tools/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
 
 # The renderer is ARM code (it runs from IWRAM's 32-bit bus); everything else is Thumb in ROM.
 $(B)/render.o: src/render.cpp src/render.h src/map.h $(B)/tables.h
-	$(CXX) $(CXXFLAGS) -marm -c $< -o $@
+	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
 
 $(B)/%.o: src/%.cpp src/*.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
@@ -85,6 +86,15 @@ $(B)/mgba_bench: harness/mgba_bench.c
 
 bench: $(B)/wanderyn.gba $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/wanderyn.gba $(B)/mgba_shots
+
+# The benchmark with the renderer's cycle buckets (mark walk face edge cover setup span fill,
+# and span_cycles): each camera rendered again with the bucket clock on. The checks cost the
+# hot paths about 5%, so other builds leave them out. Drops its objects after, as profile does.
+buckets:
+	rm -f $(B)/*.o
+	$(MAKE) $(B)/mgba_bench $(B)/wanderyn.gba RENDER_EXTRA=-DRENDER_PROFILE
+	$(B)/mgba_bench $(B)/wanderyn.gba $(B)/mgba_shots
+	rm -f $(B)/*.o
 
 # A PC-sample profile of one view's renders that miss 15 fps (PROFILE_VIEW: 0 full, 1 bar,
 # 2 half), by function and source line. Builds the ROM with the profile hook, and drops its
@@ -217,7 +227,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 	@if diff <(grep '^TRACE_HASH' $(B)/trace_gba.txt) <(grep '^TRACE_HASH' $(B)/trace_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-.PHONY: all bench profile shots clean hop-check physics-bench trace-bench walk walk-bench
+.PHONY: all bench buckets profile shots clean hop-check physics-bench trace-bench walk walk-bench
 
 # Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h),
 # timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks

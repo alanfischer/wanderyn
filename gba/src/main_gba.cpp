@@ -1,7 +1,8 @@
 // Wanderyn cathedral, GBA renderer spike.
 //
 // At boot it renders every benchmark camera in the map, in each of three views (full screen,
-// a 32-row status bar, half the rows shown twice), twice each: once timed, once profiled.
+// a 32-row status bar, half the rows shown twice), timed. A build with RENDER_PROFILE
+// (`make buckets`) renders each again, profiled, for the cycle buckets.
 // Results go to mGBA's debug log (one line per camera, then a summary per view) and onto the
 // screen. Then it is a free-flying camera:
 //
@@ -86,9 +87,11 @@ static void bench_view(int v) {
 		uint32_t t0 = cycles();
 		renderer::render(c, back());
 		uint32_t t = cycles() - t0;
-		renderer::profile = true;
-		renderer::render(c, back());
-		renderer::profile = false;
+		if (renderer::profile_built) { // again, for the buckets
+			renderer::profile = true;
+			renderer::render(c, back());
+			renderer::profile = false;
+		}
 		results[i] = { t, renderer::stats.cycles[renderer::prof_span] };
 		const renderer::frame_stats & s = renderer::stats;
 		p = line;

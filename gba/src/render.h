@@ -29,7 +29,8 @@ enum profile_bucket {
 };
 
 // Counters for the last frame. spans, segments and pixels (and the cycle buckets) are only
-// counted when profile is on.
+// counted when profile is on, in a build with RENDER_PROFILE (`make buckets`). Elsewhere the
+// checks are compiled out: at run time they cost the hot paths about 5%.
 struct frame_stats {
 	uint32_t leaves_visible, nodes_walked, nodes_occluded;
 	uint32_t faces_tried, faces_drawn, faces_affine;
@@ -38,7 +39,12 @@ struct frame_stats {
 };
 
 extern frame_stats stats;
-extern bool profile; // fill stats.cycles, timed with clock()
+#ifdef RENDER_PROFILE
+constexpr bool profile_built = true;
+#else
+constexpr bool profile_built = false;
+#endif
+extern bool profile; // fill stats.cycles, timed with clock(): only if profile_built
 extern uint32_t (*clock)(); // a cycle counter, set by the platform
 
 // blob: the converter's output. tex_ram: where to copy the textures (fast RAM on the GBA), if

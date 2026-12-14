@@ -52,7 +52,7 @@ static uint32_t prof_last;
 // Charge the time since the last tick to bucket b.
 #define TICK(b) \
 	do { \
-		if (profile) { \
+		if (profile_built && profile) { \
 			uint32_t now_ = clock(); \
 			stats.cycles[b] += now_ - prof_last; \
 			prof_last = now_; \
@@ -317,7 +317,12 @@ inline uint32_t pack_step(int32_t du16, int32_t dv16) {
 	return (static_cast<uint32_t>(du16 >> 6) << 16) + static_cast<uint32_t>(dv16 >> 6);
 }
 
-#define TEXEL(uv) tex[(((uv) & 0xFC00) >> 4) | ((uv) >> 26)]
+// The row mask is in a register (texmask, hidden from the optimiser), so that ARM can mask and
+// shift in one instruction: and r, mask, uv, lsr #4.
+#define TEXEL(uv) tex[(((uv) >> 4) & texmask) | ((uv) >> 26)]
+#define TEXMASK \
+	uint32_t texmask = 0xFC0; \
+	asm("" : "+r"(texmask))
 #define PIXEL(i) \
 	{ \
 		uint32_t c = cm[TEXEL(uv)]; \
@@ -408,6 +413,7 @@ NOINLINE void draw_span(active_face & F, int y, int x0, int x1) {
 	uint16_t * dst = fb + y * width + x0;
 	const uint8_t * tex = F.tex;
 	const uint8_t * cm = F.cmap;
+	TEXMASK;
 	int left = n;
 	for (int k = 0; k < nseg; k++) {
 		uint32_t uv = pack_uv(us[k], vs[k]);
@@ -514,6 +520,7 @@ NOINLINE void draw_span_affine(const active_face & F, int y, int x0, int x1) {
 	const uint8_t * tex = F.tex;
 	const uint8_t * cm = F.cmap;
 	uint16_t * dst = fb + y * width + x0;
+	TEXMASK;
 	PIXELS(x1 - x0);
 }
 
@@ -541,7 +548,7 @@ inline void cover(active_face & F, int y, int a, int b) {
 			draw_span_affine(F, y, s, e);
 		else
 			draw_span(F, y, s, e);
-		if (profile) { // counted only when profiling: this is hot
+		if (profile_built && profile) { // counted only when profiling: this is hot
 			stats.spans++;
 			stats.pixels += e - s;
 			if (!F.affine)
