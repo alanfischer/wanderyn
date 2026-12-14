@@ -180,6 +180,48 @@ An older hop without `HOP_FIXED16_SQRT_RAW` needs `PHYS_FAST_SQRT=0`. The hop pi
 `extern/hop-godot/extern/hop` (`ae58b52`) is too old for all three, so `make physics-bench`
 takes the checkout as `HOP=`.
 
+## hop's heightfield on the ARM7
+
+The game collides with the island's terrain through hop's `heightfield_traceable`
+(`hop/traceables/heightfield_traceable.h`): a player's capsule, a solid in hop, swept against
+each cell's two triangles. `src/hf_bench.cpp` (`make hf-bench HOP=...`) times that on the GBA:
+- **The setup.** A 64 × 64 crop of the island's ground (32-unit cells) is a heightfield on a
+  static solid in `hop::simulator<fixed16>`, in metres with Y up, as the game has it.
+- **The moves.** 400 moves like a walking player's. Each box first rests on the ground; then
+  it steps up to 20 units and drops 0 to 10, or makes the ground check's 2-unit drop.
+- **The comparison.** Each move goes through `simulator::trace_solid`, the query the game's
+  `test_motion` makes, and through `src/ground_trace.h`'s point sweep, the walk's.
+
+| Sweep | Mean | Median | p90 | Worst |
+|---|---|---|---|---|
+| hop, the game's capsule (0.4 m radius, 1.8 m tall) | 247,520 | 228,663 | 359,252 | 1,007,947 |
+| hop, a 32 × 72 × 32 box | 417,283 | 395,080 | 655,295 | 973,612 |
+| `ground_trace::sweep`, a point at the feet | 5,663 to 6,779 | | | 12,937 |
+
+Cycles per sweep, ARM at `-O3` from ROM, with the ARM divide and root.
+
+**Too slow for walking, by about 40 times.** A walking tick makes about 5 traces. At 248K cycles
+each that is 1.2M cycles a tick, against the whole 838K of a 20 Hz tick. PC samples put the time
+in the per-triangle sweep:
+- `hop::project` takes 40%;
+- `closest_segment_triangle` and `closest_point_triangle` take 28%;
+- the divide takes 7%.
+
+All of it is under `conservative_advance`, which walks a capsule toward each triangle a
+closest-distance query at a time. The box goes through GJK instead, and costs more. 0c's
+cheaper settings (plane inflation, fewer iterations) don't reach the triangle sweeps.
+
+**Memory.** The run peaks at 53 KB of heap for the 64 × 64 crop, and an 8.9 KB stack:
+- `build()` copies every height into a `std::vector`, 4 bytes a point, plus a byte of edge
+  flags a cell. The island's 512 × 512 grid would need 1.3 MB of EWRAM, which has 256 KB.
+- The walk ROM has 11.6 KB of EWRAM free and a 4 KB stack.
+
+hop's code for this is 168 KB of ROM, which is no constraint.
+
+The GBA and the PC agree bit for bit. hop's capsule and the point agree on hit or miss in 75% of moves, and the box
+and the point in 56%. Where they differ, hop's shape touches a slope that the point at the feet
+clears.
+
 ## Next steps
 
 1. **Fix the GJK spike** in hop, or use the plane inflation narrowphase. Then the worst ticks
@@ -219,6 +261,7 @@ line, which shows where inside hop's large inlined functions the time goes.
 | Path | What |
 |---|---|
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
+| `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |

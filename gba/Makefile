@@ -356,3 +356,34 @@ walk-bench: $(B)/$(WALK).gba $(B)/walk_host $(B)/mgba_bench
 	$(B)/walk_host $(WALK_BLOB) $(WALK_HULLS) > $(B)/$(WALK)_host.txt
 	@if diff <(grep '^WALK_HASH' $(B)/$(WALK)_gba.txt) <(grep '^WALK_HASH' $(B)/$(WALK)_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
+
+# Spike: hop's heightfield_traceable on the ARM7, against src/ground_trace.h (src/hf_bench.cpp).
+# A player's box swept over a crop of the island's ground by hop's simulator, and the same moves
+# through ground_trace's point sweep; cycles, heap, and how often the two agree.
+HF_DEFS := -DHOP_THREAD_LOCAL=static -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 \
+	-DHOP_FIXED16_SQRT_RAW=gba_sqrt16
+HF_EXTRA ?=
+$(B)/hf_bench.o: src/hf_bench.cpp src/ground_trace.h src/map.h src/gba.h | hop-check $(B)
+	$(CXX) $(ARCH) -marm -O3 -g $(HF_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+		-ffunction-sections -fdata-sections -Wall -Wno-unused-local-typedefs $(HF_DEFS) $(TRACE_INC) -c $< -o $@
+.PHONY: $(B)/hf_bench.o
+
+HF_OBJS := $(B)/crt0.o $(B)/hf_bench.o $(B)/islanddata.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o
+
+$(B)/hf.elf: $(HF_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS:wanderyn.map=hf.map) -specs=nosys.specs $(HF_OBJS) -lstdc++ -lc -lgcc -o $@
+
+$(B)/hf.gba: $(B)/hf.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNHF
+	@$(CROSS)size $<
+
+$(B)/hf_host: src/hf_bench.cpp src/ground_trace.h src/map.h | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs -DHOP_THREAD_LOCAL=static $(HF_EXTRA) $(TRACE_INC) $< -o $@
+
+hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
+	$(B)/mgba_bench $(B)/hf.gba $(B)/hf_shots 60000 | tee $(B)/hf_gba.txt
+	$(B)/hf_host $(B)/island.bin > $(B)/hf_host.txt
+	@if diff <(grep '^HF_HASH\|^HF_AGREE' $(B)/hf_gba.txt) <(grep '^HF_HASH\|^HF_AGREE' $(B)/hf_host.txt) > /dev/null; \
+		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
+.PHONY: hf-bench $(B)/hf_host
