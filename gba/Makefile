@@ -84,6 +84,10 @@ endif
 $(B)/native: src/render.cpp src/hud.cpp native/main.cpp src/*.h $(B)/tables.h
 	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Isrc -Ibuild src/render.cpp src/hud.cpp native/main.cpp -o $@
 
+# Frames along a path of cameras, for tools/path_gif.py.
+$(B)/path_render: native/path_render.cpp src/render.cpp src/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Isrc -Ibuild native/path_render.cpp src/render.cpp -o $@
+
 $(B)/mgba_bench: harness/mgba_bench.c
 	$(HOSTCC) -O2 -Wall $< -o $@ -lmgba
 

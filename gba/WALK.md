@@ -327,6 +327,15 @@ What this shows:
     leaves that reach across it.
   - coverage: 240k.
 
+Walking across the bridge at 200 units a second makes this concrete. The walk starts in the
+south canyon and ends at the north fort, 900 units in 4.6 s. Each frame was timed in mGBA and
+held until the vertical blank after it is drawn, as the ROM page-flips. In the half-rows view:
+- without fog the GBA shows 33 frames, 7.2 fps;
+- with fog from 400 to 800, it shows 44, 9.6 fps.
+
+The canyon end is the slowest part. `tools/path_gif.py` makes the GIF, side by side, and its
+docstring gives the commands.
+
 The walk bench's 2fort route keeps to the blue fort, where little is 400 units away. Its numbers
 are the same with fog as without (73% of frames at 15+ fps full, 96% half rows), and the GBA and
 PC still agree bit for bit.

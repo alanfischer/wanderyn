@@ -148,6 +148,7 @@ timing is a model.
 | `tools/gen_tables.py` | sine and reciprocal tables |
 | `tools/gbaheader.py` | header title and checksum, for emulators |
 | `tools/contact_sheet.py` | tiles frames into one PNG |
+| `tools/path_gif.py`, `native/path_render.cpp` | a GIF of walking a line through a map, at the frame rate mGBA times for each frame |
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the blob's layout |
 | `src/span_arm.s` | the perspective span in ARM (the C in render.cpp draws the same, on the PC) |
 | `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight, text |
