@@ -11,7 +11,7 @@ cycles of the 838,861 in a 50 ms tick at 16.78 MHz.
 
 - **The full simulator now meets 20 Hz on the mean.** A mean tick takes 101k cycles, which is
   12% of the CPU, and p90 is 148k (18%). It started at 264k (32%). Most of the changes are in
-  hop itself, on hop's `gba-lean` branch; see [What got it here](#what-got-it-here).
+  hop itself, merged into hop's `main` (`2ab2b9b`); see [What got it here](#what-got-it-here).
 - **The worst ticks still miss.** The worst at 20 Hz is 500k cycles (30 ms). The worst one
   studied was one GJK query that never converged; see [The worst tick](#the-worst-tick).
 - **`hop::lite` passes easily.** It is hop's translation-only simulator and needs no heap. It runs
@@ -62,7 +62,7 @@ port, the 68020 at 14 MHz takes 0.24M cycles for the same tick.
 ## What got it here
 
 The mean cycles per tick of translate_50ms after each step. The first four are the port; the
-rest are changes to hop (`gba-lean`) and to the divide and the root.
+rest are changes to hop (in its `main` since `2ab2b9b`) and to the divide and the root.
 
 | Step | Mean | CPU |
 |---|---|---|
@@ -172,11 +172,11 @@ inflation narrowphase avoids it: translate_50ms_cheap's worst tick is 217k.
 The bench needs a current hop checkout. It uses:
 
 - `examples/scenes.h`;
-- the `HOP_FIXED16_*_RAW` and `HOP_FIXED16_FUSED` hooks;
+- the `HOP_FIXED16_*_RAW` and `HOP_FIXED16_FUSED` hooks, `HOP_FIXED16_SQRT_RAW` among them;
 - `HOP_THREAD_LOCAL`, for a bare-metal build.
 
-The numbers above are with hop's `gba-lean` branch, based on `bbaa742`. hop's `main` at
-`bbaa742` runs the bench too, at the older speeds. The hop pinned under
+The numbers above are with hop's `main` at `2ab2b9b`, which has the changes described here.
+An older hop without `HOP_FIXED16_SQRT_RAW` needs `PHYS_FAST_SQRT=0`. The hop pinned under
 `extern/hop-godot/extern/hop` (`ae58b52`) is too old for all three, so `make physics-bench`
 takes the checkout as `HOP=`.
 
