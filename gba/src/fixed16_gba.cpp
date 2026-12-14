@@ -35,7 +35,27 @@ int gba_div16_self_test(int n) {
 			bad += gba_div16(a, b) != reference(a, b);
 	uint32_t s = 1;
 	for (int i = 0; i < n; ++i) {
-		int32_t a = any(s), b = any(s);
+		int32_t a, b;
+		switch (i % 3) {
+		case 0: // any sizes
+			a = any(s);
+			b = any(s);
+			break;
+		case 1: { // the largest quotients that fit: |a| just under |b| * 2^16
+			const uint32_t m = (next(s) >> (next(s) >> 27)) | 1u;
+			const uint64_t big = (static_cast<uint64_t>(m) << 16) - 1 - (next(s) >> 16);
+			a = static_cast<int32_t>(big > 0x7FFFFFFFu ? 0x7FFFFFFFu - (next(s) >> 20) : big);
+			b = static_cast<int32_t>(m);
+			break;
+		}
+		default: // divisors at and beside powers of two
+			a = any(s);
+			b = static_cast<int32_t>((1u << (next(s) >> 27)) + (next(s) >> 30) - 1u);
+			b = b ? b : 1;
+			break;
+		}
+		if (next(s) & 0x80000000u)
+			b = -b;
 		bad += gba_div16(a, b) != reference(a, b);
 	}
 	return bad;

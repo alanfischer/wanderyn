@@ -16,6 +16,7 @@
 // spike's exit is a 20 Hz tick with 8 bodies in at most 20% of the CPU: 167,772 cycles a tick.
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <algorithm>
 
@@ -109,6 +110,18 @@ template <typename Step> void tick(const variant & v, Step step) {
 #if defined(__arm__)
 	char mark[64];
 	snprintf(mark, sizeof mark, "PROFILE START %s", v.name);
+#if defined(PHYS_PROFILE_TICK)
+	(void)mark; // profile that one tick alone
+	for (int i = 0; i < v.ticks; ++i) {
+		if (i == PHYS_PROFILE_TICK)
+			say("PROFILE START tick");
+		uint32_t t0 = gba::cycles();
+		step();
+		tick_cycles[i] = gba::cycles() - t0;
+		if (i == PHYS_PROFILE_TICK)
+			say("PROFILE STOP");
+	}
+#else
 	say(mark); // for mgba_bench --profile; outside the timed ticks
 	for (int i = 0; i < v.ticks; ++i) {
 		uint32_t t0 = gba::cycles();
@@ -116,6 +129,7 @@ template <typename Step> void tick(const variant & v, Step step) {
 		tick_cycles[i] = gba::cycles() - t0;
 	}
 	say("PROFILE STOP");
+#endif
 #else
 	for (int i = 0; i < v.ticks; ++i)
 		step();
@@ -141,6 +155,13 @@ uint64_t run(const variant & v) {
 	if (v.scene == lite_bounce)
 		return run_lite(v);
 	sim_t sim;
+#if defined(PHYS_TRY)
+	{ // experiments with one setting, for every variant
+		auto config = sim.get_config();
+		PHYS_TRY;
+		sim.set_config(config);
+	}
+#endif
 	if (v.cheap) {
 		// Euler rather than Heun (one evaluation a tick, not two), 4 contact solver sweeps
 		// rather than 16, the plane-inflation narrowphase rather than GJK, and no spin at all.
@@ -209,8 +230,13 @@ void report(const variant & v, uint64_t hash) {
 }
 
 void run_all() {
-	for (const variant & v : variants)
+	for (const variant & v : variants) {
+#if defined(PHYS_ONLY)
+		if (strcmp(v.name, PHYS_ONLY) != 0)
+			continue; // -DPHYS_ONLY='"translate_50ms"' runs one variant
+#endif
 		report(v, run(v));
+	}
 }
 
 } // namespace
@@ -253,8 +279,11 @@ extern "C" int main() {
 #if defined(HOP_FIXED16_DIV_RAW)
 	{
 		char line[80];
-		const int bad = gba_div16_self_test(20000);
-		snprintf(line, sizeof line, "DIV16 self-test: %d of %d differ from hop's", bad, 20000 + 18 * 18);
+#if !defined(DIV16_TESTS)
+#define DIV16_TESTS 20000
+#endif
+		const int bad = gba_div16_self_test(DIV16_TESTS);
+		snprintf(line, sizeof line, "DIV16 self-test: %d of %d differ from hop's", bad, DIV16_TESTS + 18 * 18);
 		say(line);
 	}
 #endif

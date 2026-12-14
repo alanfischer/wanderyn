@@ -94,6 +94,7 @@ PHYS_ISA ?= arm
 PHYS_OPT ?= -O3
 PHYS_FAST_DIV ?= 1
 PHYS_DEFS := -DHOP_THREAD_LOCAL=static
+PHYS_EXTRA ?=
 PHYS_OBJS := $(B)/crt0.o $(B)/physics_bench.o
 ifeq ($(PHYS_FAST_DIV),1)
 PHYS_GBA_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16
@@ -109,7 +110,7 @@ hop-check:
 		{ echo "set HOP to a checkout of github.com/alanfischer/hop (with examples/scenes.h)"; exit 1; }
 
 $(B)/physics_bench.o: src/physics_bench.cpp src/gba.h src/fixed16_gba.h | hop-check $(B)
-	$(CXX) $(ARCH) -m$(PHYS_ISA) $(PHYS_OPT) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+	$(CXX) $(ARCH) -m$(PHYS_ISA) $(PHYS_OPT) -g $(PHYS_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
 		-ffunction-sections -fdata-sections -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_GBA_DEFS) \
 		$(PHYS_INC) -Isrc -c $< -o $@
 
@@ -131,7 +132,7 @@ $(B)/physics.gba: $(B)/physics.elf tools/gbaheader.py
 	@$(CROSS)size $<
 
 $(B)/physics_host: src/physics_bench.cpp | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_INC) $< -o $@
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_EXTRA) $(PHYS_INC) $< -o $@
 
 physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/physics.gba $(B)/physics_shots 60000 | tee $(B)/physics_gba.txt
