@@ -12,9 +12,10 @@ the average trace takes about 5K cycles or less on the ARM7.
 
 ## Verdict
 
-- **It passes, just.** The average trace takes **5,044 cycles** (0.30 ms), and a walking
-  player's trace takes 4,305. That is from ROM, with nothing in IWRAM but the divide. The
-  private copy this spike started with took 4,730; sharing the file costs 7% (below).
+- **It passes.** The average trace takes **4,574 cycles** (0.27 ms), and a walking player's
+  trace takes 3,814. That is from ROM, with nothing in IWRAM but the divide. It is faster than
+  the private copy this spike started with (4,730), though sharing the file first cost 48%
+  (below).
 - **The results match the game's.** Over 4,000 traces, the fixed16 trace and the game's
   `double` one agree on every outcome (hit or not, started in solid or not) and on every plane
   hit. Endpoints differ by 0.0003 map units on average and 0.006 at the 99th percentile. The
@@ -31,11 +32,11 @@ timers in mGBA, on the cathedral's hulls.
 
 | Trace | Count | Mean | Median | p90 | Worst | Endpoint error, p99 | Worst |
 |---|---|---|---|---|---|---|---|
-| Hull 1 (standing player) | 2,401 | 4,305 | 3,571 | 6,086 | 11,003 | 0.0002 | 0.0005 |
-| Hull 3 (crouched) | 170 | 4,546 | 4,648 | 6,426 | 9,048 | 0.0002 | 0.0002 |
-| Hull 0, a point (projectiles) | 824 | 6,818 | 6,587 | 11,088 | 26,292 | 0.010 | 0.022 |
-| Hull 0, a small box | 605 | 5,702 | 6,005 | 7,885 | 15,921 | 0.0003 | 0.0005 |
-| **All** | 4,000 | **5,044** | 4,985 | 7,529 | 26,292 | 0.006 | 0.022 |
+| Hull 1 (standing player) | 2,401 | 3,814 | 3,123 | 5,448 | 9,983 | 0.0002 | 0.0005 |
+| Hull 3 (crouched) | 170 | 4,064 | 4,312 | 5,927 | 8,396 | 0.0002 | 0.0002 |
+| Hull 0, a point (projectiles) | 824 | 6,138 | 6,005 | 10,041 | 24,019 | 0.010 | 0.022 |
+| Hull 0, a small box | 605 | 5,602 | 5,757 | 7,930 | 15,281 | 0.0003 | 0.0005 |
+| **All** | 4,000 | **4,574** | 4,490 | 6,949 | 24,019 | 0.006 | 0.022 |
 
 The trace set imitates the game's mix, from points spread across the map:
 
@@ -54,7 +55,7 @@ The worst cases are long hitscans, which cross many planes. Each crossing costs 
 ### What it costs in a game
 
 An estimate, not yet measured: pmove makes something like 6 to 10 traces a tick for a walking
-body (the ground check, up to four slide moves, the step up and down). At 4,300 cycles each and
+body (the ground check, up to four slide moves, the step up and down). At 3,800 cycles each and
 20 ticks a second, that is 3 to 5% of the CPU for each walking body. The player and three
 creatures would take 12 to 20%. Counting pmove's traces is one of the next steps.
 
@@ -101,11 +102,11 @@ normals the worst endpoint error was 0.63 units, and hull 3's p99 was 0.44. With
 | The same walk from hop-godot's shared, templated file, as first written | 6,989 |
 | Trees read through aligned records: hop_bsp's are packed, so the ARM7 read them a byte at a time | 5,626 |
 | A sweep points at the mover's basis instead of copying it (it was a 92-byte `memset` per trace) | 5,397 |
-| The tree's format (nodes or clipnodes) decided once per walk, not at every node | **5,044** |
+| The tree's format (nodes or clipnodes) decided once per walk, not at every node | 5,044 |
+| Point or box decided once per walk too, and no divide where the crosspoint is the start | 4,894 |
+| The result zeroed a field at a time: as zero-initialisers GCC made them a `memset` call | **4,574** |
 
-Of the 7% still over the private copy, zeroing the result is about a third (a `memset` GCC
-emits for it); the rest is spread thinly over the fuller walk. Both scalars share these changes,
-and the `double` results did not move.
+Both scalars share these changes, and the `double` results did not move.
 
 Tried and not kept:
 

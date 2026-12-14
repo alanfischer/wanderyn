@@ -169,7 +169,7 @@ buffers. The ROM is 216 KB.
    into the same coverage lists.
 5. **The other spikes** both pass:
    - **0b, the hull trace in fixed16** ([TRACE.md](TRACE.md)): hop-godot's own trace, templated
-     on the scalar, takes 5,044 cycles a trace on average, with the same outcome and plane as
+     on the scalar, takes 4,574 cycles a trace on average, with the same outcome and plane as
      the game's `double` trace on every one of 4,000 traces.
    - **0c, hop on the ARM7** ([PHYSICS.md](PHYSICS.md)): the full simulator takes 12% of the
      CPU at 20 Hz on the mean, against a 20% budget. Its worst ticks still miss.

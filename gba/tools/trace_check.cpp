@@ -201,16 +201,8 @@ int main(int argc, char ** argv) {
 		return 1;
 	}
 	const hop_bsp::BlobView & v = ref.map.view;
-	for (int i = 0; i < 4; ++i) {
-		ref.h[i].planes = v.planes;
-		ref.h[i].leafs = v.leafs;
-		ref.h[i].leaf_count = v.leaf_count;
-		ref.h[i].root = v.models[0].headnode[i];
-		if (i == 0)
-			ref.h[i].nodes = v.nodes, ref.h[i].node_count = v.node_count;
-		else
-			ref.h[i].clipnodes = v.clipnodes, ref.h[i].node_count = v.clipnode_count;
-	}
+	for (int i = 0; i < 4; ++i)
+		ref.h[i] = hopbsp::hull_from_view(v, 0, i);
 	for (int i = 0; i < 3; ++i)
 		ref.mins[i] = v.models[0].mins[i], ref.maxs[i] = v.models[0].maxs[i];
 
