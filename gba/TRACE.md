@@ -4,8 +4,9 @@ Spike **0b** from the GBA port plan (`wizardwars/plans/gba_port.md`): run hop-go
 hull trace in hop's `fixed16` on the ARM7. Every collision with the map goes through it: pmove's
 walking, hop's bodies against the world, projectiles and hitscan. hop-godot's version was
 `double` throughout, which on the GBA would be software floating point in the hottest path in
-the game. It is now templated on the scalar in hop-godot itself (`src/hop_bsp_hull.h`, on its
-branch `fixed-hull-trace`), and the GBA runs that same file in `fixed16`.
+the game. It is now templated on the scalar in hop-godot itself (`src/hop_bsp_hull.h`, from
+hop-godot PR #95, which `extern/hop-godot` is pinned to), and the GBA runs that same file in
+`fixed16`.
 
 **Exit criterion:** fractions and normals agree with the `double` trace within tolerance, and
 the average trace takes about 5K cycles or less on the ARM7.
@@ -123,8 +124,8 @@ compiling.
 
 ## Next steps
 
-1. **Merge hop-godot's `fixed-hull-trace`** and move wanderyn's `extern/hop-godot` to it. Until
-   then `HOP_GODOT` has to name a checkout of that branch.
+1. **Merge hop-godot PR #95** (`fixed-hull-trace`). `extern/hop-godot` is pinned to the branch's
+   head; once it merges, move the pin to the merge commit on `main`.
 2. **Count pmove's traces** per tick for a walking body, to turn the estimate above into a
    number.
 3. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
@@ -138,9 +139,8 @@ cd gba
 make trace-bench HOP=/path/to/hop   # check on the PC, run in mGBA, then compare the hashes
 ```
 
-It needs `HOP_GODOT=` set to a hop-godot checkout that has `src/hop_bsp_hull.h`: its branch
-`fixed-hull-trace` for now. Once that is merged and wanderyn's `extern/hop-godot` is moved to it,
-the default works.
+It uses wanderyn's `extern/hop-godot` (`git submodule update --init extern/hop-godot`), or a
+hop-godot checkout named by `HOP_GODOT=` that has `src/hop_bsp_hull.h`.
 The steps:
 
 1. `build/trace_check` runs on the PC. It writes the trace set `build/cathedral_traces.bin`, and
