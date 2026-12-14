@@ -17,28 +17,27 @@ with cart wait states set as carts run them (3/1, prefetch on).
 
 | View | Pixels drawn | Median | 90% of positions at least | Worst | Positions at 15+ fps |
 |---|---|---|---|---|---|
-| Full screen | 120 × 160 (double-wide pixels) | 17.4 fps | 10.5 fps | 7.2 fps | 38 / 64 |
-| Status bar of 32 rows | 120 × 128 | 20.8 fps | 11.8 fps | 7.8 fps | 46 / 64 |
-| Half the rows, each shown twice | 120 × 80 | 30.9 fps | 15.6 fps | 11.1 fps | 61 / 64 |
+| Full screen | 120 × 160 (double-wide pixels) | 19.7 fps | 12.2 fps | 8.4 fps | 46 / 64 |
+| Status bar of 32 rows | 120 × 128 | 23.5 fps | 13.8 fps | 9.2 fps | 52 / 64 |
+| Half the rows, each shown twice | 120 × 80 | 34.3 fps | 18.1 fps | 12.9 fps | 63 / 64 |
 
-(Making the renderer take Wizard Wars' much bigger maps cost these 0.7%, and the full screen one
-position: see [WALK.md](WALK.md). Before, they were 17.5, 20.9 and 31.0 fps at the median.)
+(Cheaper per-face work, for Wizard Wars' bigger maps, took 13% off the mean frame here: see
+[WALK.md](WALK.md). Before, these were 17.4, 20.8 and 30.9 fps at the median.)
 
-**The half-rows view passes**: 61 of 64 positions are at 15 fps or more, and passing needs 58.
-The margin is thin: four of the passing positions are within 5% of the budget, and one misses it by
-0.02%. The full screen and the status bar do not pass: most views run at 15 fps or more, but the
-open nave with its pillars drops to 7–11 fps.
+**The half-rows view passes**: 63 of 64 positions are at 15 fps or more, and passing needs 58.
+The full screen and the status bar do not pass: most views run at 15 fps or more, but the open
+nave with its pillars drops to 8–12 fps.
 
 ### Where the time goes
 
-Over all 64 positions (profiled run):
+Over all 64 positions (`make buckets`):
 
 | Part | Full view | Half rows |
 |---|---|---|
-| Filling spans (texels, colormap, stores, and the divide every 16 pixels) | 62% | 51% |
-| Finding each row's undrawn runs (the coverage lists) | 17% | 15% |
-| Transforming, clipping and projecting faces | 8% | 13% |
-| The BSP walk, frustum and occlusion tests | 5% | 9% |
+| Filling spans (texels, colormap, stores, and the divide every 16 pixels) | 61% | 50% |
+| Finding each row's undrawn runs (the coverage lists) | 18% | 15% |
+| Transforming, clipping and projecting faces | 8% | 14% |
+| The BSP walk, frustum and occlusion tests | 5% | 8% |
 | Edge walking | 3% | 4% |
 | Texture gradient setup | 3% | 5% |
 
@@ -46,7 +45,7 @@ In the half-rows view the positions that miss 15 fps are geometry-bound: `make p
 samples of those renders in mGBA) puts only about 13% of their time in the pixel loops, and the
 rest spread over the face pipeline, the coverage lists and the walk, none of it above 12%.
 
-The pixel loop itself is near the floor: about 16 cycles a pixel, roughly 310K cycles for a
+The pixel loop itself is near the floor: 7 instructions, about 15 cycles a pixel, roughly 310K cycles for a
 full screen, which is a quarter of a 15 fps frame. The rest is per-span and per-face overhead.
 Busy views have 1,500–2,400 spans of 8–10 pixels (pillars cut every row), and each span pays
 for its own perspective divides.
@@ -64,6 +63,7 @@ Full view, from the first build to now:
 | Converter merges coplanar same-texture faces (857 → 610) | 15.6 | 9.1 |
 | Span counters off the hot path; affine threshold 2 pixels | 17.0 | 9.6 |
 | Converter drops collinear vertices (3,512 → 2,375 face vertices); frustum planes a node is wholly inside go untested below it; edges stored as 16-bit columns | 17.5 | 10.6 |
+| Per-face work for bigger maps (WALK.md): covered rectangles skip their edges; 32-bit transform; profiling checks compiled out; the perspective span in ARM | 19.7 | 12.2 |
 
 The affine faces and the face merging leave the picture unchanged to the eye (checked
 frame by frame against the exact renderer). Dropping the collinear vertices changes the polygons'
@@ -115,6 +115,7 @@ cd gba
 make          # build/wanderyn.gba and build/native
 make bench    # run the ROM headless in mGBA: per-camera timings, summaries, screenshots
 make shots    # render every camera on the PC into build/shots.png
+make buckets  # the benchmark again, with where each frame's cycles go (a slower build)
 make profile  # PC samples of the half-rows renders that miss 15 fps, by function and line
 ```
 
@@ -143,6 +144,7 @@ timing is a model.
 | `tools/gbaheader.py` | header title and checksum, for emulators |
 | `tools/contact_sheet.py` | tiles frames into one PNG |
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the blob's layout |
+| `src/span_arm.s` | the perspective span in ARM (the C in render.cpp draws the same, on the PC) |
 | `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight, text |
 | `src/crt0.s`, `gba.ld`, `mapdata.s` | start-up, memory map, the blob in ROM |
 | `native/main.cpp` | the renderer on a PC, writing frames |
@@ -160,9 +162,9 @@ blocks on one line). Macros stay upper case. The fixed-point values are plain `i
 format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` needs clang-format 20
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
-Memory: IWRAM holds 27 KB of hot code and data plus a stack (2 KB used of 4.5 KB). It is full:
-anything more there has to come out of the stack's headroom. (The walk ROM, which adds the trace
-and the player move, fits with 240 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
+Memory: IWRAM holds 26 KB of hot code and data plus a stack (2 KB used of 6 KB), with
+1,792 bytes of the code and data region to spare. (The walk ROM, which adds the trace and the
+player move, has 1,520 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
 228 KB:
 - textures, copied there if they fit in 96 KB, else read from ROM;
 - the cache of transformed vertices: 4,096 slots, each taken by vertex index modulo 4,096, so a

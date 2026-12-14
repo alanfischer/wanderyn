@@ -27,26 +27,26 @@ And **how many traces does a walking player really make** in a tick?
   - A tick is nearly **all trace**. Dividing a tick by its traces gives 4,592 cycles in the
     cathedral, against 0b's 4,574 for a trace alone. The rest is the water check, one point test
     a tick: before it, the figure was 4,321. In ww_chasm, whose hull tree is deeper, it is 6,311.
-- **In the cathedral the frame stays the renderer's.** Played in real time, the walk takes 24K to
-  38K cycles of each frame. The drawing takes 508K to 907K, on average for each view. With the walk
+- **In the cathedral the frame stays the renderer's.** Played in real time, the walk takes 22K to
+  35K cycles of each frame. The drawing takes 451K to 800K, on average for each view. With the walk
   running:
 
   | View | Pixels drawn | Mean fps | Median | 90% of frames at least | Frames at 15+ fps |
   |---|---|---|---|---|---|
-  | Full screen | 120 × 160 | 15.6 | 14.9 | 11.9 | 74% |
-  | Status bar of 32 rows | 120 × 128 | 17.9 | 19.9 | 14.9 | 92% |
-  | Half the rows, each shown twice | 120 × 80 | 24.9 | 29.9 | 19.9 | **100%** |
+  | Full screen | 120 × 160 | 16.9 | 19.9 | 14.9 | 91% |
+  | Status bar of 32 rows | 120 × 128 | 21.2 | 19.9 | 14.9 | 99% |
+  | Half the rows, each shown twice | 120 × 80 | 26.5 | 29.9 | 19.9 | **100%** |
 
   Every frame of the half-rows view is at 15 fps or more. No tick was dropped in any view: the
   ticks keep to 20 Hz whatever the frame rate.
-- **ww_chasm walks, but draws too slowly.** In the half-rows view, 72% of its frames are at 15 fps
-  or more, and 90% are at 10 fps or more. The walk is not the problem; the drawing is (below).
+- **ww_chasm walks, but draws too slowly.** In the half-rows view, 74% of its frames are at 15 fps
+  or more, and 90% are at 11.9 fps or more. The walk is not the problem; the drawing is (below).
 - **The GBA and the PC agree bit for bit** over 1,200 ticks, on both maps. `make walk-bench`
   checks this each time.
 
 What the cathedral leaves for the rest of a game, in the half-rows view at 15 fps:
 - A frame has 1,123,584 cycles: four vertical blanks.
-- The drawing takes 508K of them on average, and even the slowest frames on the route fit.
+- The drawing takes 451K of them on average, and even the slowest frames on the route fit.
 - Each further walking body would cost about 3.6% of the CPU, as the player does. So the player
   and three creatures, walking, would take about 14%.
 
@@ -175,17 +175,20 @@ of its 1,200 ticks, climbed out and in again, and the GBA and the PC agreed on e
 
 | View | Mean fps | Median | 90% of frames at least | Frames at 15+ fps | Ticks dropped |
 |---|---|---|---|---|---|
-| Full screen | 11.2 | 14.9 | 7.5 | 51% | 18 |
-| Status bar | 12.7 | 14.9 | 8.5 | 62% | 12 |
-| Half rows | 16.9 | 19.9 | 10.0 | 72% | 5 |
+| Full screen | 12.4 | 14.9 | 8.5 | 56% | 8 |
+| Status bar | 13.8 | 14.9 | 10.0 | 64% | 4 |
+| Half rows | 18.1 | 19.9 | 11.9 | 74% | 0 |
 
 The renderer's own benchmark is harder, over 64 waypoints spread across the whole map:
 
 | View | Median | 90% at least | Worst | At 15+ fps |
 |---|---|---|---|---|
-| Full screen | 9.0 fps | 5.4 | 4.8 | 8 / 64 |
-| Status bar | 10.8 fps | 6.1 | 5.0 | 19 / 64 |
-| Half rows | 13.1 fps | 7.3 | 6.2 | 28 / 64 |
+| Full screen | 10.2 fps | 6.4 | 5.6 | 17 / 64 |
+| Status bar | 12.0 fps | 7.1 | 5.9 | 23 / 64 |
+| Half rows | 14.7 fps | 8.5 | 7.2 | 30 / 64 |
+
+(These include the cheaper per-face work below. Before it, the medians were 9.0, 10.8 and
+13.1 fps, and 8, 19 and 28 positions were at 15 fps or more.)
 
 The time goes to geometry, not pixels:
 - At the median camera, ww_chasm walks 6 times the cathedral's leaves (276 against 43) and nodes
@@ -228,10 +231,46 @@ cameras and eight views of ww_2fort's bridge. Mean cycles a frame, against the r
   - Half the faces the walk reaches draw nothing.
 - **Next:** what remains to cut is per face, not per node.
 
+### Cheaper per-face work, measured
+
+Then the face pipeline, on the same three test maps. Mean cycles a frame, each change against
+the one before it, in the order they were made:
+
+| Change | Cathedral full | ww_chasm half | ww_2fort half | Pixels |
+|---|---|---|---|---|
+| A face whose screen rectangle is already drawn in every row skips its edges and coverage | −1.2% | −1.6% | −2.9% | same |
+| The vertex's five clip tests written out (as a loop, the compiler kept a switch) | −0.5% | −1.5% | −1.7% | same |
+| The vertex transform in 32 bits: the vertex in 1/16 units, less the camera's view position, once a frame | −0.2% | −0.3% | −0.9% | 0.007%, 0.46%, 0.06% changed |
+| The gap list's shifts inline: GCC had made them calls to newlib's `memmove`, Thumb code in ROM | −0.7% | −0.8% | −1.7% | same |
+| The texel row mask in a register, so ARM masks and shifts in one instruction | −0.9% | −0.4% | −0.1% | same |
+| The profiling checks compiled out (`make buckets` has them): each hot path tested a flag | −4.8% | −4.2% | −5.2% | same |
+| `tex_coord`'s shift is 32 to 41 in practice: the product's high word, shifted | −1.1% | −0.4% | −0.3% | same |
+| The perspective span in ARM (`src/span_arm.s`), with its C in ROM for the rare span it hands back | −3.6% | −1.1% | −0.7% | same |
+| The row loop in its own function, out of `draw_face`'s registers | −0.6% | 0.0% | 0.0% | same |
+| **All, with the per-node change above** | **−13.1%** | **−12.0%** | **−14.0%** | |
+
+"Same" means the PC's pixel hashes are unchanged. The PC doesn't run the ARM span, so every frame
+the GBA's benchmark renders was checked against the C version's instead: all identical. The 32-bit transform rounds
+vertices to 1/16 of a unit, which moves texel edges by a pixel here and there. `convert.py`
+refuses a map with a vertex beyond 4,096 units, where the sums would overflow.
+
+Tried and dropped, each measured:
+- A frustum test per face, before its vertices are transformed, from bounds in the blob: 0.7% to
+  1.2% slower. Most of the vertices it would save are shared with faces that draw.
+- Fetching each vertex once, not twice: slower, because faces wholly outside pay for positions
+  they never use.
+- The edge arrays in IWRAM: 0.6% to 0.9% faster, for 640 bytes of IWRAM. Not worth it while IWRAM
+  is the scarce thing.
+- The span's boundary pass split into three loops in C, and the last shift reused: slower or no
+  better than the compiler's single loop.
+
+The 2fort bridge, at 7.6 fps in the half-rows view (was 6.6), is still 2× short. The rest has to
+come from drawing less: a far plane, and simpler distant geometry.
+
 ## Fitting it in IWRAM
 
 The renderer had already filled IWRAM. The walk ROM adds the trace, the player move and the walk's
-own state, and it fits with 240 bytes to spare. Making room took:
+own state, and it fits with 1,520 bytes to spare (after the cheaper per-face work freed 1,280). Making room took:
 
 | Change | Freed (bytes) |
 |---|---|
@@ -246,7 +285,7 @@ The last needs a promise from the converter:
 - It no longer merges two faces into one that would be larger.
 - The cathedral's largest face has 8 vertices, and its blob is byte-identical.
 
-The walk ROM's stack uses 2,072 of 4,336 bytes in the cathedral and 2,328 in ww_chasm. EWRAM has
+The walk ROM's stack uses 2,072 of 5,616 bytes in the cathedral and 2,328 in ww_chasm. EWRAM has
 15 KB to spare. The walk ROM keeps up to 80 KB of textures there, the renderer ROM up to 96 KB.
 
 ## Next steps
@@ -254,7 +293,7 @@ The walk ROM's stack uses 2,072 of 4,336 bytes in the cathedral and 2,328 in ww_
 1. **On a real Micro.** The walk ROM runs the benchmark at boot, then hands the player over.
 2. **Outdoor maps draw too slowly.** A far plane with fog is the first thing to try (above).
 3. **The renderer's stack.** The BSP walk recurses, and deeper trees go deeper. ww_chasm now
-   peaks at 2,472 of 4,608 bytes; a loop with its own stack would bound it.
+   peaks at 2,496 of 5,888 bytes; a loop with its own stack would bound it.
 4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
 5. **More bodies:** creatures through the same player move, against the 20% budget.

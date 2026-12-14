@@ -157,8 +157,10 @@ static void bench_view(int v) {
 	p = hud::cat(p, fps_text(worst, num));
 	p = hud::cat(p, " mean_cycles ");
 	p = hud::cat(p, hud::utoa(static_cast<uint32_t>(sum / n), num));
-	p = hud::cat(p, " span_share_pct ");
-	p = hud::cat(p, hud::utoa(static_cast<uint32_t>(span_sum * 100 / sum), num));
+	if (renderer::profile_built) { // the span bucket is only filled with RENDER_PROFILE
+		p = hud::cat(p, " span_share_pct ");
+		p = hud::cat(p, hud::utoa(static_cast<uint32_t>(span_sum * 100 / sum), num));
+	}
 	p = hud::cat(p, " at_15fps ");
 	p = hud::cat(p, hud::utoa(at15, num));
 	p = hud::cat(p, pass_by_view[v] ? " PASS" : " FAIL");
