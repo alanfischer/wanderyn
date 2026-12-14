@@ -101,6 +101,12 @@ uint8_t frame;
 uint8_t leaf_frame[max_leaves] EWRAM_BSS;
 uint8_t node_frame[max_nodes] EWRAM_BSS;
 uint8_t face_frame[max_faces] EWRAM_BSS;
+// Bit n: node n is worth an occlusion test. A test costs a few hundred cycles and nearly always
+// fails, so only nodes with enough faces below them to repay it are tested.
+#ifndef OCC_MIN_FACES
+#define OCC_MIN_FACES 32
+#endif
+uint8_t occ_worth[max_nodes / 8] EWRAM_BSS;
 
 // A vertex transformed this frame. A map can have more vertices than the cache has room for
 // (ww_chasm has 15,853), so each slot holds whichever vertex last used it.
@@ -874,8 +880,9 @@ int box_culled(const int16_t * mins, const int16_t * maxs, int mask) {
 // Is everything inside the box hidden behind what is already drawn? The box is bounded in view
 // space (its centre transformed, its half-size through |basis|), then on screen; it is hidden if
 // no row in that rectangle has an undrawn run in its columns. Front to back, everything drawn
-// so far is nearer than anything in the box, so a hidden box can be skipped whole.
-bool box_occluded(const int16_t * mins, const int16_t * maxs) {
+// so far is nearer than anything in the box, so a hidden box can be skipped whole. Not inlined:
+// in walk it would nearly double the stack each level of the tree takes.
+NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 	int32_t c[3], e[3];
 	for (int i = 0; i < 3; i++) {
 		c[i] = ((static_cast<int32_t>(mins[i]) + maxs[i]) << 15) - cam[i]; // Q16, from the camera
@@ -944,7 +951,7 @@ void walk(int n, int planes_left) {
 	const map::node & nd = nodes[n];
 	if (planes_left && (planes_left = box_culled(nd.mins, nd.maxs, planes_left)) < 0)
 		return;
-	if (drew && box_occluded(nd.mins, nd.maxs)) {
+	if (drew && (occ_worth[n >> 3] & (1 << (n & 7))) && box_occluded(nd.mins, nd.maxs)) {
 		stats.nodes_occluded++;
 		return;
 	}
@@ -979,6 +986,18 @@ COLD void fill_gaps() {
 			for (int x = L.s[i]; x < L.e[i]; x++)
 				fb[y * width + x] = 0;
 	}
+}
+
+// The faces in node n's subtree, counting a face once for each leaf that marks it: what an
+// occlusion test there could save. Marks occ_worth.
+COLD int count_faces(int n) {
+	if (n < 0)
+		return leaves[~n].nummarks;
+	const map::node & nd = nodes[n];
+	int count = nd.numfaces + count_faces(nd.children[0]) + count_faces(nd.children[1]);
+	if (count >= OCC_MIN_FACES)
+		occ_worth[n >> 3] |= 1 << (n & 7);
+	return count;
 }
 
 template <class T> const T * section(const uint8_t * blob, int s) {
@@ -1017,6 +1036,8 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 		memcpy(tex_ram, texdata, hdr->sec[map::sec_texdata].count);
 		texdata = tex_ram;
 	}
+	memset(occ_worth, 0, sizeof(occ_worth));
+	count_faces(0);
 	memcpy(colormap, section<uint8_t>(blob, map::sec_colormap), sizeof(colormap));
 	memcpy(recip_tab, recip_rom, sizeof(recip_tab));
 	for (int i = 1; i < seg_len; i++)

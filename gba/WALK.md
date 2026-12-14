@@ -198,16 +198,40 @@ it back, for the next step:
 - merging the terrain's faces across nodes;
 - a lighter BSP walk for leaves far away.
 
-**Two warnings.**
-- **The renderer ROM's stack:** on ww_chasm it peaks at 4,376 of its 4,652 bytes. The BSP walk
-  recurses, and deeper trees go deeper. It needs to become a loop with its own stack, or shrink its
-  frame, before bigger maps.
-- **The light:** ww_chasm looks dark. The light curve was tuned for the cathedral's interior.
+**A warning about the light:** ww_chasm looks dark. The light curve was tuned for the
+cathedral's interior.
+
+### Cheaper per-node work, measured
+
+Three image-preserving changes to the BSP walk were tried on all three test maps, with the PC's
+pixel hashes unchanged throughout. The test maps are the cathedral, ww_chasm's 64 waypoint
+cameras and eight views of ww_2fort's bridge. Mean cycles a frame, against the renderer before:
+
+| Change | Cathedral full | ww_chasm half | ww_2fort half | Kept |
+|---|---|---|---|---|
+| Axial planes' side test as one comparison (most node planes are axial) | 0.0% | overflowed the stack | 0.0% | no |
+| No occlusion test at all | +0.5% | −3.9% | −0.4% | no |
+| Occlusion test only where the subtree has 32 or more faces, and not inlined | −0.2% | −2.4% | −1.5% | **yes** |
+| Frustum test in 32 bits, with a margin | 0.0% | −0.4% | +0.5% | no |
+
+- **The occlusion test:**
+  - It fails about 97% of the time and costs a few hundred cycles.
+  - On 2fort's views of the fort wall it saves 10–20%; on the open bridge it costs 3–8%.
+  - Gating it by subtree size keeps most of both.
+- **The stack:** inlined into the recursive walk, the occlusion test nearly doubled each level's
+  stack frame. Out of line, the renderer ROM's stack on ww_chasm drops from 4,376 bytes to 2,472.
+- **Where the time goes:** the walk itself (side tests, frustum and occlusion tests) is about 15%
+  of a bridge frame. The rest goes to the faces:
+  - transform, clip and edges: about 40%;
+  - coverage: 13%;
+  - spans: 20%.
+  - Half the faces the walk reaches draw nothing.
+- **Next:** what remains to cut is per face, not per node.
 
 ## Fitting it in IWRAM
 
 The renderer had already filled IWRAM. The walk ROM adds the trace, the player move and the walk's
-own state, and it fits with 284 bytes to spare. Making room took:
+own state, and it fits with 240 bytes to spare. Making room took:
 
 | Change | Freed (bytes) |
 |---|---|
@@ -222,14 +246,15 @@ The last needs a promise from the converter:
 - It no longer merges two faces into one that would be larger.
 - The cathedral's largest face has 8 vertices, and its blob is byte-identical.
 
-The walk ROM's stack uses 2,592 of 4,380 bytes in the cathedral and 3,144 in ww_chasm. EWRAM has
+The walk ROM's stack uses 2,072 of 4,336 bytes in the cathedral and 2,328 in ww_chasm. EWRAM has
 15 KB to spare. The walk ROM keeps up to 80 KB of textures there, the renderer ROM up to 96 KB.
 
 ## Next steps
 
 1. **On a real Micro.** The walk ROM runs the benchmark at boot, then hands the player over.
 2. **Outdoor maps draw too slowly.** A far plane with fog is the first thing to try (above).
-3. **The renderer's stack**, before bigger maps.
+3. **The renderer's stack.** The BSP walk recurses, and deeper trees go deeper. ww_chasm now
+   peaks at 2,472 of 4,608 bytes; a loop with its own stack would bound it.
 4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
 5. **More bodies:** creatures through the same player move, against the 20% budget.

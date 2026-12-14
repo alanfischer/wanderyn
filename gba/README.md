@@ -160,9 +160,9 @@ blocks on one line). Macros stay upper case. The fixed-point values are plain `i
 format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` needs clang-format 20
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
-Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.3 KB). It is full:
+Memory: IWRAM holds 27 KB of hot code and data plus a stack (2 KB used of 4.5 KB). It is full:
 anything more there has to come out of the stack's headroom. (The walk ROM, which adds the trace
-and the player move, fits with 284 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
+and the player move, fits with 240 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
 228 KB:
 - textures, copied there if they fit in 96 KB, else read from ROM;
 - the cache of transformed vertices: 4,096 slots, each taken by vertex index modulo 4,096, so a
