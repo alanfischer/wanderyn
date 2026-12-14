@@ -1,15 +1,20 @@
-// Spike 0b on the PC: builds the trace set the GBA times, and checks src/hull_trace.h against
-// hop-godot's own hull trace.
+// Spike 0b on the PC: builds the trace set the GBA times, and checks the hull blob's fixed16
+// trace against the game's, in double.
 //
 //   trace_check MAP.bsp HULLS.bin TRACES.bin
 //
-// 1. Loads the BSP into hop-godot's hopbsp (double, the game's code: the reference) and the
-//    hull blob into the port, in fixed16, and the BSP's own planes into the port in double.
-// 2. Writes TRACES.bin: game-like traces, their inputs on the Q16.16 grid so double and
-//    fixed16 see the same segment. Standing spots come from dropping random empty points to
-//    the floor with the reference trace.
-// 3. Runs every trace three ways. The port in double must match hop-godot exactly (the port
-//    is faithful); the port in fixed16 is measured against it (the precision fixed16 costs).
+// One trace, hop-godot's hopbsp, three ways:
+//
+// 1. The reference: the BSP as it is, in double, exactly as the game loads it.
+// 2. The blob's trees with the BSP's own planes, in double. The blob rewrites hull 0 as a
+//    clipnode tree (tools/convert_hulls.py), so this must match the reference exactly: it
+//    checks the conversion.
+// 3. The blob, in fixed16: what the GBA runs. Measured against the reference, which is the
+//    precision fixed16 costs.
+//
+// It also writes TRACES.bin: game-like traces, their inputs on the Q16.16 grid so double and
+// fixed16 see the same segment. Standing spots come from dropping random empty points to the
+// floor with the reference trace.
 #include <hop_bsp_traceable.h>
 
 #include <algorithm>
@@ -164,14 +169,15 @@ hopbsp::hull_trace run_ref(const reference & ref, const hulls::trace_input & t) 
 	             : hopbsp::hull_sweep(ref.h[t.hull], a, b, t.blocking);
 }
 
-hulls::hull_trace<double> run_port(const hulls::hull<double> hs[4], const hulls::trace_input & t) {
+hopbsp::hull_trace run_tree(const hopbsp::hull hs[4], const hulls::trace_input & t) {
 	double a[3], b[3], half[3];
 	bool boxed = false;
 	for (int i = 0; i < 3; ++i) {
 		a[i] = d(t.start[i]), b[i] = d(t.end[i]), half[i] = d(t.half[i]);
 		boxed |= t.half[i] != 0;
 	}
-	return boxed ? hulls::hull_sweep_box(hs[t.hull], a, b, t.blocking, half) : hulls::hull_sweep(hs[t.hull], a, b, t.blocking);
+	return boxed ? hopbsp::hull_sweep_box(hs[t.hull], a, b, t.blocking, half, 0.0)
+	             : hopbsp::hull_sweep(hs[t.hull], a, b, t.blocking);
 }
 
 const char * kind_of(const hulls::trace_input & t) {
@@ -208,24 +214,17 @@ int main(int argc, char ** argv) {
 	for (int i = 0; i < 3; ++i)
 		ref.mins[i] = v.models[0].mins[i], ref.maxs[i] = v.models[0].maxs[i];
 
-	// The port: fixed16 from the blob; double from the same trees and the BSP's own planes.
+	// The blob: in fixed16, and its trees in double over the BSP's own planes.
 	const std::vector<uint8_t> blob = read_file(argv[2]);
-	hulls::hull<F> hf[4];
+	hulls::hull hf[4];
 	if (!hulls::load_hulls(blob.data(), hf)) {
 		fprintf(stderr, "%s: not a hull blob\n", argv[2]);
 		return 1;
 	}
-	std::vector<hulls::plane<double>> planes_d(v.plane_count);
-	for (int i = 0; i < v.plane_count; ++i) {
-		for (int k = 0; k < 3; ++k)
-			planes_d[i].normal[k] = v.planes[i].normal[k];
-		planes_d[i].dist = v.planes[i].dist;
-		planes_d[i].type = v.planes[i].type;
-	}
-	hulls::hull<double> hd[4];
+	hopbsp::hull hd[4];
 	for (int i = 0; i < 4; ++i) {
-		hd[i].planes = planes_d.data();
-		hd[i].nodes = hf[i].nodes;
+		hd[i].planes = v.planes;
+		hd[i].clipnodes = reinterpret_cast<const hop_bsp::BSPClipNode *>(hf[i].clipnodes);
 		hd[i].node_count = hf[i].node_count;
 		hd[i].root = hf[i].root;
 	}
@@ -241,21 +240,21 @@ int main(int argc, char ** argv) {
 		fclose(f);
 	}
 
-	// 1. The port in double against hop-godot: every field, exactly.
+	// 1. The blob's trees in double against the BSP's: every field, exactly.
 	int unfaithful = 0;
 	for (const auto & t : set) {
 		const hopbsp::hull_trace r = run_ref(ref, t);
-		const hulls::hull_trace<double> p = run_port(hd, t);
+		const hopbsp::hull_trace p = run_tree(hd, t);
 		bool same = r.fraction == p.fraction && r.allsolid == p.allsolid && r.hit == p.hit && r.exited == p.exited &&
 		            r.exit_fraction == p.exit_fraction;
 		for (int i = 0; i < 3; ++i)
 			same = same && r.endpos[i] == p.endpos[i] && r.normal[i] == p.normal[i] && r.exit_normal[i] == p.exit_normal[i];
 		if (!same && unfaithful++ < 5)
-			fprintf(stderr, "port differs from hop-godot on trace %d\n", static_cast<int>(&t - set.data()));
+			fprintf(stderr, "the blob's trees differ from the BSP's on trace %d\n", static_cast<int>(&t - set.data()));
 	}
-	printf("port in double vs hop-godot: %d of %d traces differ\n", unfaithful, count);
+	printf("blob trees in double vs the BSP: %d of %d traces differ\n", unfaithful, count);
 
-	// 2. The port in fixed16 against hop-godot.
+	// 2. The blob in fixed16 against the BSP in double.
 	struct stats {
 		int n = 0, hits = 0, flag_mismatch = 0, plane_mismatch = 0;
 		std::vector<double> err; // endpoint distance, where both agree on the outcome
@@ -268,7 +267,7 @@ int main(int argc, char ** argv) {
 	for (int k = 0; k < count; ++k) {
 		const auto & t = set[k];
 		const hopbsp::hull_trace r = run_ref(ref, t);
-		const hulls::hull_trace<F> f = hulls::run(hf, t);
+		const hulls::result f = hulls::run(hf, t);
 		hash = hulls::hash_result(hash, f);
 		int ki = 0;
 		while (strcmp(kinds[ki], kind_of(t)) != 0)
@@ -297,7 +296,7 @@ int main(int argc, char ** argv) {
 				worst = std::sqrt(e2), worst_i = k;
 		}
 	}
-	printf("port in fixed16 vs hop-godot (endpoint error in map units, where the outcome agrees):\n");
+	printf("blob in fixed16 vs the BSP in double (endpoint error in map units, where the outcome agrees):\n");
 	printf("  %-13s %6s %6s %9s %8s %9s %9s %9s\n", "kind", "traces", "hits", "outcome≠", "plane≠", "mean", "p99", "worst");
 	auto row = [](const char * name, stats & s) {
 		std::sort(s.err.begin(), s.err.end());
@@ -313,7 +312,7 @@ int main(int argc, char ** argv) {
 	row("all", all);
 	if (worst_i >= 0) {
 		const hopbsp::hull_trace r = run_ref(ref, set[worst_i]);
-		const hulls::hull_trace<F> f = hulls::run(hf, set[worst_i]);
+		const hulls::result f = hulls::run(hf, set[worst_i]);
 		printf("  worst endpoint: trace %d (%s), fraction %.6f against %.6f\n", worst_i, kind_of(set[worst_i]),
 		       f.fraction.raw / 65536.0, r.fraction);
 	}

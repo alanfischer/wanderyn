@@ -7,8 +7,8 @@
 #                   spike 0c: hop's bounce scene on the GBA, timed in mGBA and checked bit for
 #                   bit against the same code on the PC
 #   make trace-bench HOP=<hop checkout> [HOP_GODOT=<hop-godot checkout>]
-#                   spike 0b: the BSP hull trace in fixed16, checked against hop-godot's in
-#                   double on the PC, then timed in mGBA and checked bit for bit
+#                   spike 0b: hop-godot's BSP hull trace in fixed16, checked against the same
+#                   trace in double on the PC, then timed in mGBA and checked bit for bit
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
 # a host C++ compiler, and libmgba (headers and library) for `make bench`.
@@ -149,25 +149,30 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 	@if diff <(grep '^HOP ' $(B)/physics_gba.txt) $(B)/physics_host.txt > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-# Spike 0b: hop-godot's BSP hull trace, templated on the scalar (src/hull_trace.h), in fixed16
-# on the GBA. HOP_GODOT is a hop-godot checkout, for its hull trace in double: trace_check
-# writes the trace set and measures the port against it. TRACE_ISA and TRACE_OPT as for hop.
+# Spike 0b: hop-godot's BSP hull trace (src/hop_bsp_hull.h there, templated on the scalar) in
+# fixed16 on the GBA. HOP_GODOT is a hop-godot checkout with that header; trace_check writes
+# the trace set and measures the fixed16 trace against the double one. TRACE_ISA and TRACE_OPT
+# as for hop.
 HOP_GODOT ?= ../extern/hop-godot
 TRACE_ISA ?= arm
 TRACE_OPT ?= -O3
 TRACE_EXTRA ?=
-TRACE_INC = -I$(HOP)/include -Isrc
+TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -Isrc
+TRACE_HDRS = src/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
+
+$(HOP_GODOT)/src/hop_bsp_hull.h:
+	@echo "set HOP_GODOT to a hop-godot checkout with src/hop_bsp_hull.h (the hull trace templated on the scalar)"; exit 1
 
 $(B)/cathedral_hulls.bin: tools/convert_hulls.py $(MAP_BSP) | $(B)
 	$(PYTHON) tools/convert_hulls.py $(MAP_BSP) -o $@
 
-$(B)/trace_check: tools/trace_check.cpp src/hull_trace.h src/hull_blob.h | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(TRACE_INC) -I$(HOP_GODOT)/src $< -o $@
+$(B)/trace_check: tools/trace_check.cpp $(TRACE_HDRS) | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(TRACE_INC) $< -o $@
 
 $(B)/cathedral_traces.bin $(B)/trace_check.txt &: $(B)/trace_check $(B)/cathedral_hulls.bin $(MAP_BSP)
 	$(B)/trace_check $(MAP_BSP) $(B)/cathedral_hulls.bin $(B)/cathedral_traces.bin | tee $(B)/trace_check.txt
 
-$(B)/trace_bench.o: src/trace_bench.cpp src/hull_trace.h src/hull_blob.h src/gba.h src/fixed16_gba.h | hop-check $(B)
+$(B)/trace_bench.o: src/trace_bench.cpp $(TRACE_HDRS) src/gba.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -m$(TRACE_ISA) $(TRACE_OPT) -g $(TRACE_EXTRA) -std=c++17 -fno-exceptions -fno-rtti \
 		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall \
 		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -c $< -o $@
@@ -186,7 +191,7 @@ $(B)/trace.gba: $(B)/trace.elf tools/gbaheader.py
 	$(PYTHON) tools/gbaheader.py $@ WANDERYNTRACE
 	@$(CROSS)size $<
 
-$(B)/trace_host: src/trace_bench.cpp src/hull_trace.h src/hull_blob.h | hop-check $(B)
+$(B)/trace_host: src/trace_bench.cpp $(TRACE_HDRS) | hop-check $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall $(TRACE_EXTRA) $(TRACE_INC) $< -o $@
 
 trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt

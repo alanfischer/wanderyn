@@ -2,23 +2,26 @@
 
 Spike **0b** from the GBA port plan (`wizardwars/plans/gba_port.md`): run hop-godot's GoldSrc
 hull trace in hop's `fixed16` on the ARM7. Every collision with the map goes through it: pmove's
-walking, hop's bodies against the world, projectiles and hitscan. hop-godot's version
-(`hop_bsp_traceable.h`) is `double` throughout, which on the GBA would be software floating
-point in the hottest path in the game.
+walking, hop's bodies against the world, projectiles and hitscan. hop-godot's version was
+`double` throughout, which on the GBA would be software floating point in the hottest path in
+the game. It is now templated on the scalar in hop-godot itself (`src/hop_bsp_hull.h`, on its
+branch `fixed-hull-trace`), and the GBA runs that same file in `fixed16`.
 
 **Exit criterion:** fractions and normals agree with the `double` trace within tolerance, and
 the average trace takes about 5K cycles or less on the ARM7.
 
 ## Verdict
 
-- **It passes.** The average trace takes **4,730 cycles** (0.28 ms), and a walking player's
-  trace takes 4,007. That is from ROM, with nothing in IWRAM but the divide.
-- **The results match hop-godot's.** Over 4,000 traces, the fixed16 port and hop-godot's
-  `double` trace agree on every outcome (hit or not, started in solid or not) and on every
-  plane hit. Endpoints differ by 0.0003 map units on average and 0.006 at the 99th percentile.
-  The worst is 0.022 units, on a 2,000-unit hitscan. A map unit is an inch.
-- **The port is faithful.** The same template built with `double` gives hop-godot's results bit
-  for bit on all 4,000 traces. So the differences above are fixed16's, not the port's.
+- **It passes, just.** The average trace takes **5,044 cycles** (0.30 ms), and a walking
+  player's trace takes 4,305. That is from ROM, with nothing in IWRAM but the divide. The
+  private copy this spike started with took 4,730; sharing the file costs 7% (below).
+- **The results match the game's.** Over 4,000 traces, the fixed16 trace and the game's
+  `double` one agree on every outcome (hit or not, started in solid or not) and on every plane
+  hit. Endpoints differ by 0.0003 map units on average and 0.006 at the 99th percentile. The
+  worst is 0.022 units, on a 2,000-unit hitscan. A map unit is an inch.
+- **It is the game's code.** The `double` instantiation of hop-godot's templated file gives the
+  original file's results bit for bit: every entry point, on 200,000 random inputs, with GCC
+  and Clang, with and without FMA. So the differences above are fixed16's alone.
 - **The GBA and the PC agree bit for bit.** `make trace-bench` checks this each time.
 
 ## Results
@@ -28,11 +31,11 @@ timers in mGBA, on the cathedral's hulls.
 
 | Trace | Count | Mean | Median | p90 | Worst | Endpoint error, p99 | Worst |
 |---|---|---|---|---|---|---|---|
-| Hull 1 (standing player) | 2,401 | 4,007 | 3,266 | 5,770 | 10,580 | 0.0002 | 0.0005 |
-| Hull 3 (crouched) | 170 | 4,250 | 4,378 | 6,136 | 8,719 | 0.0002 | 0.0002 |
-| Hull 0, a point (projectiles) | 824 | 6,473 | 6,262 | 10,650 | 25,794 | 0.010 | 0.022 |
-| Hull 0, a small box | 605 | 5,362 | 5,683 | 7,550 | 15,077 | 0.0003 | 0.0005 |
-| **All** | 4,000 | **4,730** | 4,693 | 7,090 | 25,794 | 0.006 | 0.022 |
+| Hull 1 (standing player) | 2,401 | 4,305 | 3,571 | 6,086 | 11,003 | 0.0002 | 0.0005 |
+| Hull 3 (crouched) | 170 | 4,546 | 4,648 | 6,426 | 9,048 | 0.0002 | 0.0002 |
+| Hull 0, a point (projectiles) | 824 | 6,818 | 6,587 | 11,088 | 26,292 | 0.010 | 0.022 |
+| Hull 0, a small box | 605 | 5,702 | 6,005 | 7,885 | 15,921 | 0.0003 | 0.0005 |
+| **All** | 4,000 | **5,044** | 4,985 | 7,529 | 26,292 | 0.006 | 0.022 |
 
 The trace set imitates the game's mix, from points spread across the map:
 
@@ -51,31 +54,34 @@ The worst cases are long hitscans, which cross many planes. Each crossing costs 
 ### What it costs in a game
 
 An estimate, not yet measured: pmove makes something like 6 to 10 traces a tick for a walking
-body (the ground check, up to four slide moves, the step up and down). At 4,000 cycles each and
+body (the ground check, up to four slide moves, the step up and down). At 4,300 cycles each and
 20 ticks a second, that is 3 to 5% of the CPU for each walking body. The player and three
 creatures would take 12 to 20%. Counting pmove's traces is one of the next steps.
 
 ## How it works
 
-`src/hull_trace.h` is the core of hop-godot's `hop_bsp_traceable.h`, templated on the scalar.
-Its parts are:
+hop-godot's `src/hop_bsp_hull.h` is the walk out of its `hop_bsp_traceable.h`, templated on the
+scalar `S`. The traceable includes it and runs it in `double`. It holds:
 
 - the contents walk;
 - Quake's `SV_RecursiveHullCheck`, with hop-godot's additions: the mover's box expanding the
-  planes, the crosspoint back-off and the exit record;
-- the point and box sweeps.
+  planes (turned boxes and capsules included), the crosspoint back-off and the exit record;
+- the point and box sweeps, the stuck band and the off-surface sweep;
+- the push-out search and its nearest-leaf fallback.
 
-It is ported line for line, with `double` replaced by `S`. Left out are:
+Only the `hop::traceable` class stays `double`-only. Where the scalars differ, `hull_math<S>`
+says how: plane records, constants, and the two products a normal enters. The `double` side is
+the original code, with operands grouped as they were. hop-godot's `test_bsp_hull_fixed` runs
+every entry point in `fixed16` against `double`.
 
-- turned movers, since the GBA keeps rotation off;
-- the push-out, the stuck band and the nearest-leaf fallback;
-- the `hop::traceable` class around it all.
+`tools/convert_hulls.py` writes the map's four collision trees in the layout the `fixed16` side
+reads, 47 KB for the cathedral:
 
-`tools/convert_hulls.py` writes the map's four collision trees, 47 KB for the cathedral:
-
-- **Planes:** distances in Q16.16.
-- **Nodes:** hull 0's nodes are stored like clipnodes, with a leaf's contents in place of its
-  index, so one walk serves all four trees.
+- **Planes:** `hopbsp::fixed_plane`, distances in Q16.16.
+- **Nodes:** `hopbsp::aligned_clipnode`. Hull 0's nodes are stored like clipnodes, with a leaf's
+  contents in place of its index, so all four trees are one format. `trace_check` checks the
+  rewrite: the blob's trees with the BSP's own planes, in `double`, give the BSP's results bit
+  for bit.
 
 **Normals are Q2.30, not Q16.16.** A plane's distance `n·p` is summed at 64 bits either way,
 with `smull` on the ARM, so the finer normal costs nothing. With Q16.16 normals each component
@@ -91,7 +97,15 @@ normals the worst endpoint error was 0.63 units, and hull 3's p99 was 0.44. With
 |---|---|
 | ARM code, `-O2`, the trace's inputs copied into fixed16 arrays | 5,648 |
 | The inputs read in place (GCC had turned the copies into `memcpy`) | 5,151 |
-| `-O3` | **4,730** |
+| `-O3` | 4,730 |
+| The same walk from hop-godot's shared, templated file, as first written | 6,989 |
+| Trees read through aligned records: hop_bsp's are packed, so the ARM7 read them a byte at a time | 5,626 |
+| A sweep points at the mover's basis instead of copying it (it was a 92-byte `memset` per trace) | 5,397 |
+| The tree's format (nodes or clipnodes) decided once per walk, not at every node | **5,044** |
+
+Of the 7% still over the private copy, zeroing the result is about a third (a `memset` GCC
+emits for it); the rest is spread thinly over the fuller walk. Both scalars share these changes,
+and the `double` results did not move.
 
 Tried and not kept:
 
@@ -100,7 +114,7 @@ Tried and not kept:
 | Thumb, `-O2` | 7,026 | +49% |
 | Thumb, `-O3` | 11,600 | +145% |
 | `-Os` | 7,043 | +49% |
-| The walk in IWRAM (2.3 KB) | 4,075 | −14% |
+| The walk in IWRAM (2.3 KB), on the private copy | 4,075 | −14% |
 
 As for hop, IWRAM helps but is the renderer's to spend. GCC ignores a section attribute on a
 template's instantiation, so the IWRAM build moved the walk's section with `objcopy` after
@@ -108,10 +122,8 @@ compiling.
 
 ## Next steps
 
-1. **Template the file in hop-godot itself**, so the game and the GBA share one trace, as the plan
-   says. This port is the core of it, and it checks out against the original. The remainder is
-   the push-out and stuck band, which are the same kind of change, and the `hop::traceable`
-   class.
+1. **Merge hop-godot's `fixed-hull-trace`** and move wanderyn's `extern/hop-godot` to it. Until
+   then `HOP_GODOT` has to name a checkout of that branch.
 2. **Count pmove's traces** per tick for a walking body, to turn the estimate above into a
    number.
 3. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
@@ -125,7 +137,9 @@ cd gba
 make trace-bench HOP=/path/to/hop   # check on the PC, run in mGBA, then compare the hashes
 ```
 
-It needs wanderyn's `extern/hop-godot` checked out, or `HOP_GODOT=` set to a hop-godot checkout.
+It needs `HOP_GODOT=` set to a hop-godot checkout that has `src/hop_bsp_hull.h`: its branch
+`fixed-hull-trace` for now. Once that is merged and wanderyn's `extern/hop-godot` is moved to it,
+the default works.
 The steps:
 
 1. `build/trace_check` runs on the PC. It writes the trace set `build/cathedral_traces.bin`, and
@@ -138,9 +152,9 @@ the physics bench.
 
 | Path | What |
 |---|---|
-| `src/hull_trace.h` | the hull trace, templated on the scalar |
+| hop-godot's `src/hop_bsp_hull.h` | the hull trace, templated on the scalar |
 | `src/hull_blob.h` | reads the hull blob and the trace set |
 | `src/trace_bench.cpp` | the bench, for the GBA and the PC |
 | `src/tracedata.s` | the hulls and the trace set in ROM |
 | `tools/convert_hulls.py` | BSP to the hull blob |
-| `tools/trace_check.cpp` | writes the trace set and checks the port against hop-godot |
+| `tools/trace_check.cpp` | writes the trace set, checks the blob's trees and measures fixed16 against double |

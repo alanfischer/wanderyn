@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Write a GoldSrc map's four collision hulls as the blob src/hull_trace.h walks (spike 0b).
+"""Write a GoldSrc map's four collision hulls as the blob hop-godot's hop_bsp_hull.h walks in fixed16 (spike 0b).
 
     convert_hulls.py assets/maps/cathedral.bsp -o gba/build/cathedral_hulls.bin
 
 Every number is little-endian and rounded to nearest. Distances are hop's fixed16 (Q16.16);
-normals are Q2.30, for the precision of the plane distance n.p (see src/hull_trace.h).
+normals are Q2.30, for the precision of the plane distance n.p (see hop_bsp_hull.h).
 
     header   'HUL1', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
     planes   plane_count x { int32 normal[3] (Q2.30), int32 dist (Q16.16), int32 type }
