@@ -1,11 +1,6 @@
-// fixed16's exact square root, floor(sqrt(raw · 2^16)), for hop's HOP_FIXED16_SQRT_RAW hook.
-//
-// hop's own fixed16 sqrt is three Newton steps, which can land a little over the exact root.
-// The GBA's is gba_sqrt16 (fixed16_gba.s), which is exact; this is the same function in
-// portable C, for the PC build of the bench (so the two still agree bit for bit) and for the
-// GBA's self-test of gba_sqrt16:
-//
-//   -include fixed16_sqrt.h -DHOP_FIXED16_SQRT_RAW=fixed16_sqrt_floor
+// fixed16's exact square root, floor(sqrt(raw · 2^16)): what hop's fixed16 sqrt gives, and
+// what its HOP_FIXED16_SQRT_RAW hook must give. The GBA's self-test checks gba_sqrt16
+// (fixed16_gba.s) against it; hop's own can't be the reference there, as the hook replaces it.
 #pragma once
 #include <stdint.h>
 

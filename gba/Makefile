@@ -95,7 +95,6 @@ PHYS_OPT ?= -O3
 PHYS_FAST_DIV ?= 1
 PHYS_FAST_SQRT ?= 1
 PHYS_DEFS := -DHOP_THREAD_LOCAL=static
-PHYS_HOST_DEFS :=
 PHYS_EXTRA ?=
 PHYS_OBJS := $(B)/crt0.o $(B)/physics_bench.o
 ifeq ($(PHYS_FAST_DIV),1)
@@ -105,11 +104,10 @@ ifeq ($(PHYS_ISA),thumb)
 PHYS_GBA_DEFS += -DHOP_FIXED16_MUL_RAW=gba_mul16 -DHOP_FIXED16_FUSED=gba_fused16
 endif
 endif
-# PHYS_FAST_SQRT=1 gives fixed16's sqrt to the exact ARM root (gba_sqrt16), and the PC build the
-# same root in C, so the two still agree. It needs PHYS_FAST_DIV=1, for the objects.
+# PHYS_FAST_SQRT=1 gives fixed16's sqrt to the ARM root (gba_sqrt16), which is hop's exact
+# root bit for bit. It needs PHYS_FAST_DIV=1, for the objects.
 ifeq ($(PHYS_FAST_DIV)$(PHYS_FAST_SQRT),11)
 PHYS_GBA_DEFS += -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
-PHYS_HOST_DEFS += -include src/fixed16_sqrt.h -DHOP_FIXED16_SQRT_RAW=fixed16_sqrt_floor
 endif
 PHYS_INC = -I$(HOP)/include -I$(HOP)/examples
 
@@ -139,8 +137,8 @@ $(B)/physics.gba: $(B)/physics.elf tools/gbaheader.py
 	$(PYTHON) tools/gbaheader.py $@ WANDERYNPHYS
 	@$(CROSS)size $<
 
-$(B)/physics_host: src/physics_bench.cpp src/fixed16_sqrt.h | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_HOST_DEFS) $(PHYS_EXTRA) $(PHYS_INC) $< -o $@
+$(B)/physics_host: src/physics_bench.cpp | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_EXTRA) $(PHYS_INC) $< -o $@
 
 physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/physics.gba $(B)/physics_shots 60000 | tee $(B)/physics_gba.txt

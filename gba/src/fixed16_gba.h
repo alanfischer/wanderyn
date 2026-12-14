@@ -4,9 +4,8 @@
 //   -include fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 //   -DHOP_FIXED16_MUL_RAW=gba_mul16 -DHOP_FIXED16_FUSED=gba_fused16   (Thumb code only)
 //
-// Each but the root gives the same bits as hop's own code; gba_div16_self_test checks the
-// divide. The root is the exact one, fixed16_sqrt_floor, where hop's own can be a little over;
-// gba_sqrt16_self_test checks it. ARM code
+// Each gives the same bits as hop's own code; gba_div16_self_test checks the divide, and
+// gba_sqrt16_self_test the root. ARM code
 // has smull and needs only the divide; Thumb code has no 32x32->64 multiply at all, so these
 // give it smull through a call into IWRAM.
 #pragma once
