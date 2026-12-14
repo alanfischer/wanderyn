@@ -91,16 +91,21 @@ struct fog {
 // The ground (tools/ground.py): a heightfield drawn by columns into what the BSP leaves undrawn.
 // size x size cells, row after row, by map y ascending: colour (a palette index, lit) in the low
 // byte, height in the high. Cell (c, r) covers map x from corner[0] + c cell to one cell more,
-// and y likewise. The edge of the grid is water, wider than any ray to the far plane.
+// and y likewise. The edge of the grid is water, wider than any ray to the far plane. Over water
+// a cell's height is the water's surface (base: the lowest height); after the cells, size x size
+// bytes of the floor, which has the seabed there, for walking and swimming (floor()).
 struct ground {
 	int32_t corner[2]; // Q16 map units
 	int32_t cell; // Q16 map units a cell
 	int32_t inv_cell; // cells a map unit, Q24
 	int32_t base, step; // Q16 map units: the height of height 0, and of each step up
+	int32_t floor_base, floor_step; // the same, for the floor
 	uint16_t size;
 	uint8_t shift; // size = 1 << shift
 	uint8_t sky; // the sky's palette index
 	uint16_t cells[1]; // size * size of them
+
+	const uint8_t * floor() const { return reinterpret_cast<const uint8_t *>(cells + size * size); }
 };
 
 static_assert(sizeof(plane) == 16, "");

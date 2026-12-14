@@ -284,14 +284,15 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
 # on the PC; walk-bench checks the two agree bit for bit.
 #
-# WALK_MAP picks the map: the cathedral by default, or a Wizard Wars map by name (ww_chasm),
+# WALK_MAP picks the map: the cathedral by default, the island (its ground too: src/ground_trace.h),
+# or a Wizard Wars map by name (ww_chasm),
 # read from the checkout WW names. Its textures come from WW's two WADs, its sky colour from WW's
 # skybox, and its benchmark cameras from its baked bot waypoints if it has them.
 # WALK_FOG is "START END" in map units: fog from START to all fog at END, the far plane. ww_2fort
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = src/pmove.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
+WALK_HDRS = src/pmove.h src/ground_trace.h src/map.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
 
@@ -299,6 +300,13 @@ ifeq ($(WALK_MAP),cathedral)
 WALK := walk
 WALK_BLOB := $(B)/cathedral.bin
 WALK_HULLS := $(B)/cathedral_hulls.bin
+else ifeq ($(WALK_MAP),island)
+WALK := walk_island
+WALK_BLOB := $(B)/island.bin
+WALK_HULLS := $(B)/island_hulls.bin
+
+$(WALK_HULLS): tools/convert_hulls.py $(ISLAND_BSP) | $(B)
+	$(PYTHON) tools/convert_hulls.py $(ISLAND_BSP) -o $@
 else
 WALK := walk_$(WALK_MAP)
 WALK_BLOB := $(B)/$(WALK_MAP).bin

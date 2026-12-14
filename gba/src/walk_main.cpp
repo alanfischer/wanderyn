@@ -43,14 +43,33 @@ namespace {
 
 using F = pmove::F;
 
+// The map blob's ground, on the island; none elsewhere. Set once the blob is in hand.
+const map::ground * ground_ = nullptr;
+
+const map::ground * ground_of(const uint8_t * blob) {
+	const map::header * h = reinterpret_cast<const map::header *>(blob);
+	return h->sec[map::sec_ground].count ? reinterpret_cast<const map::ground *>(blob + h->sec[map::sec_ground].offset)
+	                                     : nullptr;
+}
+
 constexpr int bench_ticks = 1200; // a minute of play
 constexpr int replay_ticks = 600; // half a minute, per view
 
-// The player start: the renderer blob's camera 0, which the converter puts there at eye height.
+// Where the walk starts: the renderer blob's camera 0, the player start, at eye height. On the
+// island, camera 1: the start is on a steep shore at the south tip, which leads the walk into the
+// sea, while the converter puts the other cameras on its land, away from the shore.
 struct start_pose {
 	int32_t eye[3]; // Q16
 	int yaw;
 };
+
+start_pose start_of(const uint8_t * blob) {
+	map::header h;
+	map::camera c;
+	memcpy(&h, blob, sizeof h);
+	memcpy(&c, blob + h.sec[map::sec_cameras].offset + (h.sec[map::sec_ground].count ? sizeof c : 0), sizeof c);
+	return start_pose { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw };
+}
 
 // Facing and turning, 1024 to a turn as the renderer has it: forward is (cos, sin, 0).
 F cos_of(int yaw) { return F::from_raw(sin_q14[(yaw & 1023) + 256] * 4); }
@@ -83,6 +102,13 @@ struct wanderer {
 	int side = 0;
 	F last[2] = {};
 	int moving_for = 0;
+	bool keep_dry = false; // on the island: the sea is all round it, so the shore turns it back
+
+	// The sea 64 units ahead, where the ground dips below the water's level.
+	bool sea_ahead(const pmove::player & p) const {
+		const F x = p.origin[0] + cos_of(yaw) * 64, y = p.origin[1] + sin_of(yaw) * 64;
+		return ground_trace::height(*ground_, x.raw, y.raw) < ground_->base;
+	}
 
 	uint32_t next() {
 		seed = seed * 1664525u + 1013904223u;
@@ -93,11 +119,15 @@ struct wanderer {
 		const F dx = p.origin[0] - last[0], dy = p.origin[1] - last[1];
 		last[0] = p.origin[0];
 		last[1] = p.origin[1];
-		// Stopped by something, once up to speed, walking or swimming: turn away from it, a
-		// quarter turn or more.
-		const bool stalled = (p.on_ground || p.in_water) && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
+		// Stopped by something, once up to speed, walking or swimming (or, on the island, wedged
+		// in a gully too steep to stand in): turn away from it, a quarter turn or more.
+		const bool stalled =
+		    (p.on_ground || p.in_water || keep_dry) && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
 		if (stalled && yaw == target) {
 			target = (yaw + 256 + static_cast<int>(next() % 512)) & 1023;
+			moving_for = 0;
+		} else if (keep_dry && yaw == target && (p.in_water || sea_ahead(p))) { // back the way it came
+			target = (yaw + 384 + static_cast<int>(next() % 256)) & 1023;
 			moving_for = 0;
 		}
 		if (--hold <= 0) { // a new mood: drift the heading, walk or run, maybe strafe
@@ -129,6 +159,7 @@ walk_state start_at(const start_pose & s) {
 		w.player.origin[i] = F::from_raw(s.eye[i]);
 	w.player.origin[2] = w.player.origin[2] - F::from_int(pmove::eye_above_origin);
 	w.bot.yaw = w.bot.target = s.yaw & 1023;
+	w.bot.keep_dry = ground_ != nullptr;
 	w.bot.last[0] = w.player.origin[0];
 	w.bot.last[1] = w.player.origin[1];
 	return w;
@@ -208,7 +239,7 @@ struct line_out {
 // Phase 1: the ticks back to back. Returns the hash of the player after each.
 uint64_t run_ticks(const start_pose & s, bool report) {
 	walk_state w = start_at(s);
-	pmove::world world { &hulls_[1], &hulls_[0] };
+	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
 	uint64_t h = 0xcbf29ce484222325ull;
 	uint32_t walking = 0, swimming = 0;
 	for (int t = 0; t < bench_ticks; ++t) {
@@ -322,8 +353,8 @@ void replay(const start_pose & s, int v) {
 	set_view(v);
 	walk_state w = start_at(s);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1], &hulls_[0] };
-	uint64_t tick_total = 0, render_total = 0;
+	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
+	uint64_t tick_total = 0, render_total = 0, ground_total = 0;
 	int ticks = 0, frames = 0, dropped = 0, shots = 0;
 	uint32_t acc = 0, last = cycles();
 	flip(); // start on a vertical blank, like every frame after
@@ -353,6 +384,7 @@ void replay(const start_pose & s, int v) {
 		const uint32_t t2 = cycles();
 		tick_total += t1 - t0;
 		render_total += t2 - t1;
+		ground_total += renderer::stats.ground_cycles;
 		if (v == 2 && ticks >= (shots + 1) * replay_ticks / 4 && shots < 4) {
 			++shots;
 			char * p = hud::cat(line, "SHOW ");
@@ -390,14 +422,13 @@ void replay(const start_pose & s, int v) {
 	p = hud::cat(p, hud::utoa(static_cast<uint32_t>(tick_total / frames), num));
 	p = hud::cat(p, " render_cycles_per_frame ");
 	p = hud::cat(p, hud::utoa(static_cast<uint32_t>(render_total / frames), num));
+	if (ground_) {
+		p = hud::cat(p, " ground_cycles_per_frame ");
+		p = hud::cat(p, hud::utoa(static_cast<uint32_t>(ground_total / frames), num));
+	}
 	p = hud::cat(p, " ticks_dropped ");
 	hud::cat(p, hud::utoa(dropped, num));
 	say(line);
-}
-
-start_pose start_pose_of_map() {
-	const renderer::camera c = renderer::get_camera(0);
-	return start_pose { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw };
 }
 
 void bench(const start_pose & s) {
@@ -426,6 +457,7 @@ int main() {
 	gba::set_cart_timing();
 	gba::start_log();
 	gba::start_cycle_counter();
+	renderer::clock = [] { return gba::cycles(); };
 
 	if (!renderer::init(map_blob, tex_ram, sizeof(tex_ram)) || !hulls::load_hulls(hull_blob, hulls_)) {
 		say("map or hull blob rejected");
@@ -437,14 +469,15 @@ int main() {
 		PALETTE[i] = pal[i];
 	REG_DISPCNT = 4 | 0x400;
 
-	const start_pose start = start_pose_of_map();
+	ground_ = ground_of(map_blob);
+	const start_pose start = start_of(map_blob);
 	bench(start);
 
 	// Play.
 	set_view(view);
 	walk_state w = start_at(start);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1], &hulls_[0] };
+	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
 	int yaw8 = w.bot.yaw << 8, pitch8 = 0;
 	uint32_t acc = 0, last = cycles(), frame_mark = last, frame_cycles = tick_period, tick_cycles = 0;
 	int traces = 0;
@@ -498,10 +531,8 @@ int main() {
 			}
 			prev = w.player;
 			const int before = world.traces;
-			pmove::tick(w.player,
-			            make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)),
-			            world,
-			            config_);
+			pmove::tick(
+			    w.player, make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world, config_);
 			traces = world.traces - before;
 			acc -= tick_period;
 			++ran;
@@ -552,13 +583,8 @@ int main(int argc, char ** argv) {
 		fprintf(stderr, "bad blob\n");
 		return 1;
 	}
-	// Camera 0 of the map blob: the player start, at eye height.
-	map::header h;
-	map::camera c;
-	memcpy(&h, map.data(), sizeof h);
-	memcpy(&c, map.data() + h.sec[map::sec_cameras].offset, sizeof c);
-	start_pose s { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw };
-	run_ticks(s, true);
+	ground_ = ground_of(map.data());
+	run_ticks(start_of(map.data()), true);
 	return 0;
 }
 

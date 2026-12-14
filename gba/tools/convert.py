@@ -439,7 +439,7 @@ def sample_cameras(bsp, nodes, planes, leafs, ents, rng, waypoints=None):
 
 def ground_spots(ground, rng, count=2000):
     """Floor positions on the ground's land, as waypoints are: (x, y, z) in map units."""
-    lit, heights, water, x0, y0, spacing = ground
+    lit, heights, water, x0, y0, spacing, _ = ground
     land = np.argwhere(~water)
     spots = []
     while len(spots) < count:
@@ -709,11 +709,11 @@ def main():
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
     if ground:
-        lit, heights, _, x0, y0, spacing = ground
+        lit, heights, _, x0, y0, spacing, seabed = ground
         if args.fog and args.fog[1] * math.sqrt(2) > ground_mod.MARGIN * spacing:
             sys.exit("--fog END is past the ground's margin of water: a ray could leave its grid")
         gidx = to_palette(palette, lit, True)
-        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index)
+        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index, seabed)
     else:
         sections["ground"] = b""
 

@@ -12,6 +12,8 @@
 
 #include <hop_bsp_hull.h>
 
+#include "ground_trace.h"
+
 namespace pmove {
 
 using F = hop::fixed16;
@@ -67,23 +69,35 @@ struct command {
 };
 
 // The hull the player is traced through, the point hull (hull 0) for what is where and for
-// probes, and a count of the traces.
+// probes, and a count of the traces. On the island, also its ground (ground_trace.h): a trace
+// stops at whichever it meets first, and below the ground's water level is water.
 struct world {
 	const hopbsp::hull<F> * hull = nullptr;
 	const hopbsp::hull<F> * points = nullptr;
 	int traces = 0;
+	const map::ground * ground = nullptr;
 
 	hopbsp::hull_trace<F> trace(const F a[3], const F b[3]) {
 		++traces;
-		return hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID);
+		return with_ground(hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID), a, b, feet_below_origin << 16);
 	}
 	hopbsp::hull_trace<F> probe(const F a[3], const F b[3]) {
 		++traces;
-		return hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID);
+		return with_ground(hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID), a, b, 0);
 	}
 	bool liquid_at(const F p[3]) const {
+		if (ground && p[2] < ground_trace::water_level(*ground))
+			return true;
 		const int c = hopbsp::hull_point_contents(*points, points->root, p);
 		return c <= hop_bsp::CONTENTS_WATER && c >= hop_bsp::CONTENTS_LAVA;
+	}
+
+private:
+	hopbsp::hull_trace<F> with_ground(const hopbsp::hull_trace<F> & tr, const F a[3], const F b[3], int32_t below) {
+		if (!ground || tr.allsolid)
+			return tr;
+		hopbsp::hull_trace<F> g = ground_trace::sweep(*ground, a, b, below);
+		return g.hit && g.fraction < tr.fraction ? g : tr;
 	}
 };
 

@@ -152,12 +152,14 @@ timing is a model.
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the blob's layout |
 | `src/span_arm.s` | the perspective span in ARM (the C in render.cpp draws the same, on the PC) |
 | `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight, text |
-| `src/crt0.s`, `gba.ld`, `mapdata.s` | start-up, memory map, the blob in ROM |
+| `src/crt0.s`, `gba.ld`, `mapdata.S` | start-up, memory map, the blob in ROM |
 | `native/main.cpp` | the renderer on a PC, writing frames |
 | `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log, frames and PC samples |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check |
 | `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
 | `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
+| `tools/ground.py`, `src/ground.cpp`, `ground.h`, `ground_arm.s` | the island's ground: from the terrain mesh to the blob, and the column renderer (ARM loops in `ground_arm.s`): see [ISLAND.md](ISLAND.md) |
+| `src/ground_trace.h` | a sweep against the ground's heightfield, for pmove |
 | `src/pmove.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 
@@ -169,8 +171,9 @@ format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` nee
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
 Memory: IWRAM holds 27 KB of hot code and data plus a stack (2.5 KB used of 4 KB at the least),
-with 992 bytes of the code and data region to spare. (The walk ROM, which adds the trace and the
-player move, has 716 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
+with 280 bytes of the code and data region to spare. The island's ground renderer
+([ISLAND.md](ISLAND.md)) takes about 700 bytes of it, in every ROM. The walk ROM, which adds the
+trace and the player move, has 20 bytes to spare: see [WALK.md](WALK.md). EWRAM holds
 228 KB:
 - textures, copied there if they fit in 96 KB, else read from ROM;
 - the cache of transformed vertices: 4,096 slots, each taken by vertex index modulo 4,096, so a
@@ -196,9 +199,15 @@ The ROM is 256 KB.
    against coverage, before transforming it. The box tests cost as much as the work they save.
 3. **Decide the view.** The half-rows view passes today. A 32-row status bar, as most GBA
    shooters have, pays for about a fifth of the frame.
-4. **The island** needs a second renderer: its ground is a 128 × 128 heightmap, not BSP
-   geometry. That would be a column-based height-field renderer, with the BSP buildings drawn
-   into the same coverage lists.
+4. **The island** ([ISLAND.md](ISLAND.md)) draws its buildings with this renderer and its
+   ground with a second, column renderer that fills what the buildings leave. The half-rows view
+   passes: median 26.1 fps, 60 of 64 positions at 15 fps or more. The player walks on the
+   ground too. What it still needs:
+   - Speed in the fort, where the buildings alone cost 720K cycles a frame.
+   - Hills that hide buildings.
+   - The soldiers, items and trees as sprites.
+   - A look at the steep shores, which are walls to pmove.
+   - IWRAM room to grow.
 5. **The other spikes** both pass:
    - **0b, the hull trace in fixed16** ([TRACE.md](TRACE.md)): hop-godot's own trace, templated
      on the scalar, takes 4,574 cycles a trace on average, with the same outcome and plane as

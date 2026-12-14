@@ -64,7 +64,8 @@ Frames are timed flip to flip, so they include the wait for the vertical blank. 
 longer than three ticks drops the rest; the log counts them.
 
 The script is a wanderer:
-- It starts at the map's player start.
+- It starts at the map's player start. On the island it starts on land instead, and turns back
+  at the shore: see [ISLAND.md](ISLAND.md).
 - It walks and sprints, turns when something stops it (walking or swimming), and now and then
   strafes or jumps.
 - It reads only the player's own state, so the same ticks come out however the frames fall.
@@ -343,8 +344,9 @@ PC still agree bit for bit.
 ## Fitting it in IWRAM
 
 The renderer had already filled IWRAM. The walk ROM adds the trace, the player move and the walk's
-own state, and it fits with 716 bytes to spare. That was 1,520 before the fog took 800, and the
-cheaper per-face work freed 1,280 before that. Making room took:
+own state, and it fits with 20 bytes to spare. That was 716 before the island's ground renderer
+took about 700 ([ISLAND.md](ISLAND.md)), 1,520 before the fog took 800, and the cheaper per-face
+work freed 1,280 before that. Making room took:
 
 | Change | Freed (bytes) |
 |---|---|

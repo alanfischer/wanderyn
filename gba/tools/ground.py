@@ -66,8 +66,9 @@ def sun_direction(ents):
 
 
 def build(glb, ents, height_scale, lift, water_level):
-    """(rgb SIZE x SIZE x 3 lit colours, heights SIZE x SIZE in map units, water mask,
-    x0, y0, spacing): sample (r, c) is at map (x0 + c * spacing, y0 + r * spacing)."""
+    """(rgb SIZE x SIZE x 3 lit colours, heights SIZE x SIZE in map units (the water's surface
+    over water), water mask, x0, y0, spacing, seabed (the heights under the water too)):
+    sample (r, c) is at map (x0 + c * spacing, y0 + r * spacing)."""
     pos, colour = read_glb(glb)
     xs = np.unique(pos[:, 0].round(4))
     zs = np.unique(pos[:, 2].round(4))
@@ -87,6 +88,7 @@ def build(glb, ents, height_scale, lift, water_level):
     heights = hr[:, i0] * (1 - f)[None, :] + hr[:, i0 + 1] * f[None, :]
     water_units = water_level * UNITS_PER_METRE
     water = heights < water_units
+    seabed = heights.copy()
     heights = np.maximum(heights, water_units)
 
     extent = (xs[-1] - xs[0]) * UNITS_PER_METRE
@@ -103,12 +105,13 @@ def build(glb, ents, height_scale, lift, water_level):
     lambert = np.clip(normal @ sun, 0, 1)
     lit = rgb * (0.55 + 0.6 * lambert)[..., None]
     lit[water] = WATER_RGB
-    return np.clip(lit, 0, 255).astype(np.uint8), heights, water, x0, y0, spacing
+    return np.clip(lit, 0, 255).astype(np.uint8), heights, water, x0, y0, spacing, seabed
 
 
-def pack(index, heights, x0, y0, spacing, sky_index):
+def pack(index, heights, x0, y0, spacing, sky_index, seabed):
     """The blob's ground section: map::ground, then GRID x GRID cells of colour | height << 8,
-    row after row, by map y ascending."""
+    row after row, by map y ascending, then GRID x GRID bytes of the floor: the heights with the
+    seabed under the water, for walking and swimming (the cells hold the water's surface there)."""
     lo = float(heights.min())
     step = max(1, math.ceil((float(heights.max()) - lo) / 255))
     hb = np.clip(np.round((heights - lo) / step), 0, 255).astype(np.uint16)
@@ -120,9 +123,15 @@ def pack(index, heights, x0, y0, spacing, sky_index):
     cx = x0 - (MARGIN + 0.5) * spacing
     cy = y0 - (MARGIN + 0.5) * spacing
     q16 = lambda v: int(round(v * 65536))
-    head = struct.pack("<2iiiiiHBB", q16(cx), q16(cy), q16(spacing), round((1 << 24) / spacing),
-                       q16(lo), q16(step), GRID, GRID.bit_length() - 1, sky_index)
-    return head + cells.astype("<u2").tobytes()
+    floor_lo = float(seabed.min())
+    floor_step = max(1, math.ceil((float(seabed.max()) - floor_lo) / 255))
+    fb = np.clip(np.round((seabed - floor_lo) / floor_step), 0, 255).astype(np.uint8)
+    floor = np.zeros((GRID, GRID), np.uint8)  # the margin: the deepest water
+    floor[MARGIN:MARGIN + SIZE, MARGIN:MARGIN + SIZE] = fb
+    head = struct.pack("<2iiiiiiiHBB", q16(cx), q16(cy), q16(spacing), round((1 << 24) / spacing),
+                       q16(lo), q16(step), q16(floor_lo), q16(floor_step), GRID, GRID.bit_length() - 1,
+                       sky_index)
+    return head + cells.astype("<u2").tobytes() + floor.tobytes()
 
 
 def height_at(heights, x0, y0, spacing, x, y):

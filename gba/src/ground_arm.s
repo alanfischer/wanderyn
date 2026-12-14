@@ -76,9 +76,15 @@ ground_line_arm:
     pop     {r4-r11, lr}
     bx      lr
 .Ldraw0:
-    DRAW    .Lnext0
 .Ldraw1:
-    DRAW    .Lnext1
+    DRAW    .Lback
+
+@ Back to the pass, after the first column of its two or the second: ybuf is word aligned, so the
+@ pointer is odd after the first.
+.Lback:
+    tst     r9, #1
+    bne     .Lnext0
+    b       .Lnext1
     .size   ground_line_arm, . - ground_line_arm
 
 @ line_pairs: a sample for each pair of columns, drawn a word at a time from the lower of the
