@@ -5,8 +5,8 @@ hull trace in hop's `fixed16` on the ARM7. Every collision with the map goes thr
 walking, hop's bodies against the world, projectiles and hitscan. hop-godot's version was
 `double` throughout, which on the GBA would be software floating point in the hottest path in
 the game. It is now templated on the scalar in hop-godot itself (`src/hop_bsp_hull.h`, from
-hop-godot PR #95, which `extern/hop-godot` is pinned to), and the GBA runs that same file in
-`fixed16`.
+hop-godot PR #95, merged; `extern/hop-godot` is pinned to its merge commit), and the GBA runs
+that same file in `fixed16`.
 
 **Exit criterion:** fractions and normals agree with the `double` trace within tolerance, and
 the average trace takes about 5K cycles or less on the ARM7.
@@ -124,13 +124,11 @@ compiling.
 
 ## Next steps
 
-1. **Merge hop-godot PR #95** (`fixed-hull-trace`). `extern/hop-godot` is pinned to the branch's
-   head; once it merges, move the pin to the merge commit on `main`.
-2. **Count pmove's traces** per tick for a walking body, to turn the estimate above into a
+1. **Count pmove's traces** per tick for a walking body, to turn the estimate above into a
    number.
-3. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
+2. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
    of spike 0c collide with the map, and a test that pmove's movement through it matches.
-4. **The island:** its terrain is a heightmap, not BSP, so it needs a second traceable.
+3. **The island:** its terrain is a heightmap, not BSP, so it needs a second traceable.
 
 ## Build and run
 
