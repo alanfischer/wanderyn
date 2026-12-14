@@ -122,6 +122,7 @@ view_vert vcache[vcache_size] EWRAM_BSS;
 int32_t cam[3]; // Q16
 int32_t cR[3], cD[3], cF[3]; // Q14 right, down, forward
 int32_t frustum[4][3]; // world-space inward normals of the side planes
+int32_t cam_view[3]; // the camera in view space, Q16
 int32_t aR[3], aD[3], aF[3]; // |basis|, to bound a box's extent in view space
 
 // Coverage: per scanline, the sorted runs not yet drawn. n == line_full once the row is done.
@@ -642,15 +643,18 @@ inline void project(int32_t x, int32_t y, int32_t z, int32_t * sx, int32_t * sy)
 
 void transform(int vi, view_vert & out) {
 	const int32_t * p = verts + vi * 3;
-	int32_t d[3] = { p[0] - cam[0], p[1] - cam[1], p[2] - cam[2] };
-	out.x = dot_q14(d, cR, 14);
-	out.y = dot_q14(d, cD, 14);
-	out.z = dot_q14(d, cF, 14);
-	view_pos c = { out.x, out.y, out.z };
-	uint8_t o = 0;
-	for (int k = 0; k < 5; k++)
-		if (plane_dist(c, k) < 0)
-			o |= 1 << k;
+	// In 32 bits: the vertex in 1/16 units (Q4) against the Q14 basis, less the camera's view
+	// position, worked out once a frame. A vertex within 4,096 units on each axis (GoldSrc's
+	// limit; convert.py checks) keeps each sum under 2^31, however far the camera is.
+	int32_t q[3] = { p[0] >> 12, p[1] >> 12, p[2] >> 12 };
+	out.x = ((q[0] * cR[0] + q[1] * cR[1] + q[2] * cR[2]) >> 2) - cam_view[0];
+	out.y = ((q[0] * cD[0] + q[1] * cD[1] + q[2] * cD[2]) >> 2) - cam_view[1];
+	out.z = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
+	// Outside which clip planes (bit k: plane_dist(k) < 0), written out: as a loop over
+	// plane_dist the compiler keeps the switch.
+	int64_t z = out.z, zy = static_cast<int64_t>(cy) * out.z, yy = static_cast<int64_t>(fy) * out.y;
+	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 |
+	            (zy < yy) << 4;
 	out.out = o;
 	if (!o)
 		project(out.x, out.y, out.z, &out.sx, &out.sy);
@@ -689,6 +693,23 @@ void edge(const screen_pos & p0, const screen_pos & p1) {
 		dst[y] = static_cast<int16_t>(xi >> 16);
 		xi += s;
 	}
+}
+
+// The first row in [y0, y1) with an undrawn run reaching into columns [x0, x1), or y1 if none.
+int first_open_row(int y0, int y1, int x0, int x1) {
+	for (int y = y0; y < y1; y++) {
+		const scanline & L = lines[y];
+		if (L.n == line_full)
+			continue;
+		for (int i = 0; i < L.n; i++) {
+			if (L.e[i] <= x0)
+				continue;
+			if (L.s[i] >= x1)
+				break;
+			return y;
+		}
+	}
+	return y1;
 }
 
 // Scratch for draw_face, off the stack: IWRAM's stack is small, and the BSP walk recurses.
@@ -767,10 +788,8 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	TICK(prof_face);
 	if (ys >= ye)
 		return;
-	// Skip the edge walk if every row it touches is already full.
-	int y = ys;
-	while (y < ye && lines[y].n == line_full)
-		y++;
+	// Skip the edge walk if every row it touches is already drawn under its bounds.
+	int y = first_open_row(ys, ye, (xmin >> 16) - 1, (xmax >> 16) + 2);
 	if (y == ye) {
 		TICK(prof_cover);
 		return;
@@ -917,19 +936,7 @@ NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 		y0 = 0;
 	if (y1 > vh)
 		y1 = vh;
-	for (int y = y0; y < y1; y++) {
-		const scanline & L = lines[y];
-		if (L.n == line_full)
-			continue;
-		for (int i = 0; i < L.n; i++) {
-			if (L.e[i] <= x0)
-				continue;
-			if (L.s[i] >= x1)
-				break;
-			return false;
-		}
-	}
-	return true;
+	return first_open_row(y0, y1, x0, x1) == y1;
 }
 
 void walk(int n, int planes_left) {
@@ -1096,6 +1103,9 @@ COLD void render(const camera & c, uint16_t * target) {
 		aD[i] = cD[i] < 0 ? -cD[i] : cD[i];
 		aF[i] = cF[i] < 0 ? -cF[i] : cF[i];
 	}
+	cam_view[0] = dot_q14(cam, cR, 14);
+	cam_view[1] = dot_q14(cam, cD, 14);
+	cam_view[2] = dot_q14(cam, cF, 14);
 	for (int y = 0; y < vh; y++) {
 		lines[y].n = 1;
 		lines[y].s[0] = 0;

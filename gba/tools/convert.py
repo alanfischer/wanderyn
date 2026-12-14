@@ -589,6 +589,8 @@ def main():
                     *f[9], f[10])
         for f in face_rows)
     sections["faceverts"] = struct.pack(f"<{len(facevert_rows)}H", *facevert_rows)
+    if max(abs(c) for v in verts for c in v) > 4096:
+        sys.exit("a vertex is beyond 4,096 units: the renderer's transform takes no more")
     sections["verts"] = b"".join(struct.pack("<3i", *(q16(c) for c in v)) for v in verts)
     texheads, texbytes = b"", b""
     for idx in tex_idx:
