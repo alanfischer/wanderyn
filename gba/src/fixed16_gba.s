@@ -169,3 +169,44 @@ gba_smull:
     mov     r0, r2
     bx      lr
     .size   gba_smull, . - gba_smull
+
+@ int32_t gba_sqrt16(int32_t raw): floor(sqrt(raw * 2^16)), 0 for raw <= 0, for hop's
+@ HOP_FIXED16_SQRT_RAW: fixed16_sqrt_floor (fixed16_sqrt.h), bit for bit, in about 90 cycles.
+@ hop's own takes two divides. The root is digit by digit, in two phases:
+@   1. The top 16 bits are the root of raw itself, by Wilco Dijkstra's three instructions a
+@      bit: r1 holds the root so far interleaved with the trial bit, so that r1 rotated by
+@      2n is the trial subtrahend at step n, and r0 is left as the remainder raw - root^2.
+@   2. The 8 bits from the zero pairs of the * 2^16: the remainder shifts up two bits, and
+@      the trial is 4 root + 1. The remainder alternates between r0 and r2, under 2^27.
+    .global gba_sqrt16
+    .type   gba_sqrt16, %function
+gba_sqrt16:
+    cmp     r0, #0
+    movle   r0, #0
+    bxle    lr
+    mov     r1, #0x40000000
+    mov     r2, #0xC0000000
+    cmp     r0, r1                  @ step 0 (a rotation by 0 isn't encodable)
+    subhs   r0, r0, r1
+    adc     r1, r2, r1, lsl #1
+    .irp    n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+    cmp     r0, r1, ror #(2 * \n)
+    subhs   r0, r0, r1, ror #(2 * \n)
+    adc     r1, r2, r1, lsl #1
+    .endr
+    bic     r1, r1, #0xFF000000     @ the 16 root bits
+    bic     r1, r1, #0x00FF0000
+    mov     r12, #1
+    .rept   4
+    add     r3, r12, r1, lsl #2     @ trial 4 root + 1
+    rsbs    r2, r3, r0, lsl #2      @ 4 rem - trial; carry set if it fits
+    movcc   r2, r0, lsl #2
+    adc     r1, r1, r1              @ root = 2 root + that bit
+    add     r3, r12, r1, lsl #2
+    rsbs    r0, r3, r2, lsl #2
+    movcc   r0, r2, lsl #2
+    adc     r1, r1, r1
+    .endr
+    mov     r0, r1
+    bx      lr
+    .size   gba_sqrt16, . - gba_sqrt16

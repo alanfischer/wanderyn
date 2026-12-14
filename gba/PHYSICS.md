@@ -9,20 +9,21 @@ cycles of the 838,861 in a 50 ms tick at 16.78 MHz.
 
 ## Verdict
 
-- **The full simulator now meets 20 Hz on the mean.** A mean tick takes 109k cycles, which is
-  13% of the CPU, and p90 is 161k (19%). It started at 264k (32%). The changes are in hop
-  itself, on hop's `gba-lean` branch; see [What got it here](#what-got-it-here).
-- **The worst ticks still miss.** The worst at 20 Hz is 619k cycles (37 ms). Most of that tick
-  is one GJK query that never converges; see [The worst tick](#the-worst-tick).
+- **The full simulator now meets 20 Hz on the mean.** A mean tick takes 101k cycles, which is
+  12% of the CPU, and p90 is 148k (18%). It started at 264k (32%). Most of the changes are in
+  hop itself, on hop's `gba-lean` branch; see [What got it here](#what-got-it-here).
+- **The worst ticks still miss.** The worst at 20 Hz is 500k cycles (30 ms). The worst one
+  studied is one GJK query that never converges; see [The worst tick](#the-worst-tick).
 - **`hop::lite` passes easily.** It is hop's translation-only simulator and needs no heap. It runs
   the same room in 31k cycles a tick (4%) at 20 Hz. However, lite only knows static boxes, so
   colliding with the world needs spike 0b's BSP hull trace.
-- **Memory is the other cost.** The full simulator uses 73 KB of heap and a 9 KB stack. The
+- **Memory is the other cost.** The full simulator uses 77 KB of heap and a 9 KB stack. The
   renderer already uses 211 KB of EWRAM and a 4.4 KB IWRAM stack.
 
 Every run below gives bit-for-bit the same final state on the GBA (in mGBA) and on a PC.
-`make physics-bench` checks this each time. The hop changes leave every run's final state
-the same as hop's `main` gives.
+`make physics-bench` checks this each time. The bench's square root is the exact one (see
+[The square root](#the-square-root)), so its runs no longer end as with hop's own; with
+`PHYS_FAST_SQRT=0` they do, the hop changes included.
 
 ## Results
 
@@ -31,16 +32,16 @@ routine in IWRAM. Cycles are per tick, measured by the GBA's timers in mGBA.
 
 | Run | Scene | Tick | Mean | Median | p90 | Worst | CPU |
 |---|---|---|---|---|---|---|---|
-| translate_50ms | bounce, no rotation | 50 ms | 109k | 90k | 161k | 619k | **13%** |
-| translate_66ms | bounce, no rotation | 66 ms | 161k | 146k | 233k | 468k | 14% |
-| translate_100ms | bounce, no rotation | 100 ms | 153k | 144k | 246k | 521k | 9% |
-| translate_16ms | bounce, no rotation | 16 ms | 91k | 77k | 134k | 320k | 34% |
-| rotate_50ms | bounce, with rotation | 50 ms | 392k | 355k | 548k | 2,267k | 47% |
-| grenades_50ms | 8 small spheres | 50 ms | 69k | 10k | 215k | 370k | 8% |
-| translate_50ms_cheap | bounce, cheap settings | 50 ms | 95k | 87k | 142k | 217k | 11% |
-| grenades_50ms_cheap | 8 small spheres, cheap | 50 ms | 55k | 53k | 128k | 188k | 7% |
-| lite_bounce_50ms | bounce in `hop::lite` | 50 ms | 31k | 29k | 43k | 66k | **4%** |
-| lite_bounce_100ms | bounce in `hop::lite` | 100 ms | 42k | 39k | 64k | 105k | 2% |
+| translate_50ms | bounce, no rotation | 50 ms | 101k | 76k | 148k | 500k | **12%** |
+| translate_66ms | bounce, no rotation | 66 ms | 118k | 101k | 188k | 406k | 11% |
+| translate_100ms | bounce, no rotation | 100 ms | 144k | 132k | 231k | 466k | 9% |
+| translate_16ms | bounce, no rotation | 16 ms | 88k | 76k | 133k | 263k | 32% |
+| rotate_50ms | bounce, with rotation | 50 ms | 364k | 300k | 556k | 1,908k | 43% |
+| grenades_50ms | 8 small spheres | 50 ms | 61k | 10k | 174k | 316k | 7% |
+| translate_50ms_cheap | bounce, cheap settings | 50 ms | 87k | 80k | 128k | 208k | 10% |
+| grenades_50ms_cheap | 8 small spheres, cheap | 50 ms | 55k | 53k | 126k | 183k | 7% |
+| lite_bounce_50ms | bounce in `hop::lite` | 50 ms | 28k | 26k | 39k | 70k | **3%** |
+| lite_bounce_100ms | bounce in `hop::lite` | 100 ms | 40k | 37k | 59k | 76k | 2% |
 
 What the scenes are:
 
@@ -56,13 +57,13 @@ What the scenes are:
 - **lite** is `examples/c64/bounce_scene.h`, the same room built for `hop::lite`, run here with
   fixed16.
 
-For comparison, at 16 ms ticks the GBA's median is 77k cycles (4.6 ms). On the Amiga
+For comparison, at 16 ms ticks the GBA's median is 76k cycles (4.5 ms). On the Amiga
 port, the 68020 at 14 MHz takes 0.24M cycles for the same tick.
 
 ## What got it here
 
 The mean cycles per tick of translate_50ms after each step. The first four are the port; the
-rest are changes to hop (`gba-lean`) and to the divide.
+rest are changes to hop (`gba-lean`) and to the divide and the root.
 
 | Step | Mean | CPU |
 |---|---|---|
@@ -76,7 +77,8 @@ rest are changes to hop (`gba-lean`) and to the divide.
 | Fast paths for no spin, no drag and no damping; Heun's constants kept | 227k | 27% |
 | The broadphase reach bounds the length rather than taking a `sqrt` | 214k | 26% |
 | Static bodies are no longer woken by impacts | 134k | 16% |
-| Static bodies go to sleep at once | **109k** | **13%** |
+| Static bodies go to sleep at once | 109k | 13% |
+| An exact ARM square root through `HOP_FIXED16_SQRT_RAW` | **101k** | **12%** |
 
 In the Thumb build, `__muldi3` took 25% of the time and `__udivmoddi4` took 24%. Thumb-1 has no
 long multiply, and the ARM7 has no divide instruction.
@@ -128,9 +130,27 @@ Config settings, measured with `PHYS_TRY` (the scene is chaotic, so small change
 - 4 solver iterations rather than 16 is mixed, since the early exit already ends most ticks
   sooner.
 
+### The square root
+
+hop's fixed16 `sqrt` is three Newton steps, two of them divides: 467 cycles a call here. They
+also stop short of the exact root, landing above `floor(sqrt(raw · 2¹⁶))` for 62% of inputs,
+by up to 2e-4 of the root. `gba_sqrt16`, in `src/fixed16_gba.s`, is the exact root digit by
+digit: the top 16 bits by Wilco Dijkstra's three instructions a bit, then 4 a bit for the last
+8. It takes 129 cycles a call, through hop's new `HOP_FIXED16_SQRT_RAW` hook (fixed8 and fixed12
+have the same hook).
+
+A tick of translate_50ms takes 20 roots, so that saves about 6.6k cycles, 6%; rotate_50ms takes
+79 (27k, 7%). The measured drops in the table are a little larger, as the scene is chaotic and
+a different root sends the bodies on different paths.
+
+The PC build uses the same root in C (`src/fixed16_sqrt.h`), so the two still agree bit for
+bit. That C version was checked against the exact root on every positive raw, and the ROM
+checks `gba_sqrt16` against it at boot on 20,157 raws (1,000,157 with no differences, once).
+`PHYS_FAST_SQRT=0` keeps hop's own root.
+
 ### The worst tick
 
-The worst tick of translate_50ms (tick 65, 619k cycles) is one GJK distance query, during
+With hop's own root, the worst tick of translate_50ms (tick 65, 619k cycles) is one GJK distance query, during
 conservative advancement against the octahedron, that runs all 32 iterations without
 converging. Each iteration costs about 11k cycles in fixed16. This looks like a convergence
 problem in hop's GJK with fixed16 precision, and it should be fixed there. Until then the plane
@@ -138,8 +158,9 @@ inflation narrowphase avoids it: translate_50ms_cheap's worst tick is 217k.
 
 ## Memory
 
-- **Heap: 73 KB** at peak, for the bounce scene, from `make_shared` bodies, shapes and hop's
-  vectors. It was 85 KB before the statics slept. The renderer already uses 211 KB of EWRAM's
+- **Heap: 77 KB** at peak, for the bounce scene, from `make_shared` bodies, shapes and hop's
+  vectors. It was 85 KB before the statics slept. The peak follows the bodies' paths: it is
+  73 KB with hop's own root. The renderer already uses 211 KB of EWRAM's
   256 KB, so the two don't fit together as
   they are.
 - **Stack: 8.9 KB.** The renderer's IWRAM stack is 4.4 KB, and running hop on an EWRAM stack
@@ -167,7 +188,7 @@ takes the checkout as `HOP=`.
    Rotation still costs 3.6× more. Lite plus spike 0b's BSP hull trace is cheaper still and needs
    no heap, but it doesn't rotate and hop-godot would need to drive it.
 3. **Memory.** A pool allocator sized for the game's bodies, in place of the heap, and a look at
-   whether 73 KB fits beside the renderer's EWRAM.
+   whether 77 KB fits beside the renderer's EWRAM.
 4. **Run it on a Micro**, with the cathedral ROM. mGBA's timing is a model.
 
 ## Build and run
@@ -186,6 +207,7 @@ bit for bit". Options:
 | `PHYS_ISA` | `arm` | `thumb` builds Thumb, with ARM multiply and fused-multiply hooks |
 | `PHYS_OPT` | `-O3` | the optimisation level |
 | `PHYS_FAST_DIV` | `1` | `0` keeps hop's own divide |
+| `PHYS_FAST_SQRT` | `1` | `0` keeps hop's own root; `1` needs `PHYS_FAST_DIV=1` |
 | `PHYS_EXTRA` | | more compiler flags for both builds, such as `-DPHYS_ONLY='"translate_50ms"'` (one run), `-DPHYS_TRY='config.solver_iterations=4'` (a config change for every run), `-DPHYS_PROFILE_TICK=65` (profile one tick) or `-DDIV16_TESTS=1000000` |
 
 To profile, run `build/mgba_bench --profile build/physics.gba OUTDIR 60000`. That samples the PC every
@@ -197,7 +219,8 @@ line, which shows where inside hop's large inlined functions the time goes.
 | Path | What |
 |---|---|
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
-| `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide and multiply hooks for hop's fixed16, and their test |
+| `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
+| `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the PC build and the root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |
 | `tools/profile.py` | totals PC samples by function |
 | `tools/profile_lines.py` | totals PC samples by inlined function and source line |

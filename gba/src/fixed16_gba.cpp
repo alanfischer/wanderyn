@@ -1,4 +1,5 @@
 #include "fixed16_gba.h"
+#include "fixed16_sqrt.h"
 
 namespace {
 
@@ -57,6 +58,27 @@ int gba_div16_self_test(int n) {
 		if (next(s) & 0x80000000u)
 			b = -b;
 		bad += gba_div16(a, b) != reference(a, b);
+	}
+	return bad;
+}
+
+int gba_sqrt16_self_test(int n) {
+	int bad = 0;
+	for (int k = 0; k < 31; ++k) // every power of two and its neighbours, and the ends
+		for (int32_t d = -2; d <= 2; ++d) {
+			const int32_t raw = static_cast<int32_t>((1u << k) + static_cast<uint32_t>(d));
+			bad += gba_sqrt16(raw) != fixed16_sqrt_floor(raw);
+		}
+	bad += gba_sqrt16(INT32_MAX) != fixed16_sqrt_floor(INT32_MAX);
+	bad += gba_sqrt16(INT32_MIN) != 0;
+	uint32_t s = 1;
+	for (int i = 0; i < n; ++i) {
+		int32_t raw = any(s);
+		if (i & 1) { // and squares and their neighbours, where the root's last bit turns
+			const uint64_t r = next(s) >> (9 + (next(s) >> 28)); // a root under 2^23
+			raw = static_cast<int32_t>(static_cast<uint32_t>((r * r) >> 16) + (next(s) >> 30) - 1u);
+		}
+		bad += gba_sqrt16(raw) != fixed16_sqrt_floor(raw);
 	}
 	return bad;
 }

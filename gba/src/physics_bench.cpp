@@ -287,6 +287,15 @@ extern "C" int main() {
 		say(line);
 	}
 #endif
+#if defined(__arm__) && defined(HOP_FIXED16_SQRT_RAW)
+	{
+		char line[80];
+		const int bad = gba_sqrt16_self_test(DIV16_TESTS);
+		snprintf(line, sizeof line, "SQRT16 self-test: %d of %d differ from the exact root", bad,
+		         DIV16_TESTS + 31 * 5 + 2);
+		say(line);
+	}
+#endif
 #if defined(PHYS_EWRAM_STACK)
 	// hop's stack in EWRAM, as it would be beside the renderer, which leaves IWRAM ~4 KB.
 	static uint32_t stack[4096] EWRAM_BSS;
