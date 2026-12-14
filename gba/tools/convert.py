@@ -28,6 +28,10 @@ What goes in, and how it changes on the way:
              map's skybox (worldspawn's skyname, from --sky), or a grey-blue without one. Their
              texture becomes that colour, and they are flagged so the GBA always draws them with
              its cheap affine spans, which are exact on a flat texture.
+  ground     with --ground: the island's terrain (tools/ground.py), drawn by its own column
+             renderer into what the BSP leaves undrawn. Its colours join the palette; index 0
+             is then kept for "undrawn" (nothing else maps to it), the sky's faces are dropped
+             (the ground's pass paints the sky), and the cameras stand on its land.
   cameras    a fixed set of sample viewpoints for the benchmark: the player start, then
              eye-height spots: random ones on floors in empty leaves, or with --waypoints,
              the game's baked bot waypoints (places a player can reach: an open map's random
@@ -47,6 +51,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+import ground as ground_mod
+
 LUMPS = ["entities", "planes", "textures", "vertexes", "visibility", "nodes", "texinfo",
          "faces", "lighting", "clipnodes", "leafs", "marksurfaces", "edges", "surfedges",
          "models"]
@@ -65,7 +71,7 @@ NUM_CAMERAS = 64
 ANGLES = 1024         # a full turn, in the GBA's angle units
 
 MAGIC = 0x31424157    # 'WAB1'
-VERSION = 2
+VERSION = 3
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
 FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
@@ -205,12 +211,17 @@ def nearest(palette, rgb):
     return out
 
 
-def to_palette(palette, rgb):
+def to_palette(palette, rgb, reserve0=False):
     h, w, _ = rgb.shape
     pimg = Image.new("P", (1, 1))
     pimg.putpalette(palette.reshape(-1).tolist())
     q = Image.fromarray(rgb, "RGB").quantize(palette=pimg, dither=Image.Dither.FLOYDSTEINBERG)
-    return np.asarray(q, np.uint8).reshape(h, w)
+    idx = np.asarray(q, np.uint8).reshape(h, w).copy()
+    if reserve0:  # PIL's dither can still land on index 0: the nearest of the rest instead
+        zero = idx == 0
+        if zero.any():
+            idx[zero] = 1 + nearest(palette[1:], rgb[zero])
+    return idx
 
 
 def colormap(palette):
@@ -426,6 +437,20 @@ def sample_cameras(bsp, nodes, planes, leafs, ents, rng, waypoints=None):
     return cams
 
 
+def ground_spots(ground, rng, count=2000):
+    """Floor positions on the ground's land, as waypoints are: (x, y, z) in map units."""
+    lit, heights, water, x0, y0, spacing = ground
+    land = np.argwhere(~water)
+    spots = []
+    while len(spots) < count:
+        r, c = land[rng.randrange(len(land))]
+        if water[max(0, r - 2):r + 3, max(0, c - 2):c + 3].any():
+            continue  # not on the shore: the eye would be over the water
+        x, y = x0 + c * spacing, y0 + r * spacing
+        spots.append((x, y, ground_mod.height_at(heights, x0, y0, spacing, x, y)))
+    return spots
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("bsp")
@@ -436,6 +461,12 @@ def main():
     ap.add_argument("--waypoints", help="the game's baked waypoints, to place the cameras")
     ap.add_argument("--fog", nargs=2, type=float, metavar=("START", "END"),
                     help="fog from START map units ahead to all fog at END, the far plane")
+    ap.add_argument("--sky-rgb", nargs=3, type=int, metavar=("R", "G", "B"),
+                    help="the sky's colour, where the map has no skybox to average")
+    ap.add_argument("--ground", metavar="GLB", help="the terrain mesh, as tools/ground.py reads it")
+    ap.add_argument("--ground-scale", type=float, default=3.8, help="the scene's stretch of its heights")
+    ap.add_argument("--ground-lift", type=float, default=2.8, help="the scene's lift of it, metres")
+    ap.add_argument("--water", type=float, default=-5.0, help="the water's level, metres")
     args = ap.parse_args()
 
     bsp = Bsp(args.bsp)
@@ -477,9 +508,13 @@ def main():
         tex_names.append(name)
         tex_src.append(src)
     small = [downsample(rgb, w, h) for (w, h, rgb) in tex_src]
-    has_sky = any(n.lower() == "sky" for n in tex_names)
-    sky_rgb = sky_colour(args.sky, ents) if has_sky else None
+    has_sky = any(n.lower() == "sky" for n in tex_names) or bool(args.ground)
+    sky_rgb = (tuple(args.sky_rgb) if args.sky_rgb else sky_colour(args.sky, ents)) if has_sky else None
     extra = [np.full((8, 8, 3), sky_rgb, np.uint8)] if has_sky else []
+    ground = None
+    if args.ground:
+        ground = ground_mod.build(args.ground, ents, args.ground_scale, args.ground_lift, args.water)
+        extra.append(ground[0])
     # Fog is the sky's colour, so that the sky's faces and what lies past the far plane match.
     fog_rgb = None
     if args.fog:
@@ -488,6 +523,10 @@ def main():
             sys.exit("--fog wants 0 < START < END <= 4096")
         extra.append(np.full((8, 8, 3), fog_rgb, np.uint8))
     palette = build_palette([rgb for (_, _, rgb) in small] + extra, fog_rgb)
+    if ground:
+        # Index 0 means "undrawn" to the ground's pass: nothing may map to it. It stays black in
+        # the palette (the status bar is index 0), and black's nearest other colour stands in.
+        palette[0] = (255, 0, 255)
     sky_index = int(nearest(palette, np.array([sky_rgb], np.uint8))[0]) if has_sky else 0
     cmap = colormap(palette)
     fog = None
@@ -501,7 +540,7 @@ def main():
         if name.lower() == "sky":
             tex_idx.append(np.full((MAX_TEX, MAX_TEX), sky_index, np.uint8))
             continue
-        idx = to_palette(palette, rgb)
+        idx = to_palette(palette, rgb, bool(ground))
         tex_idx.append(np.tile(idx, (MAX_TEX // th, MAX_TEX // tw)))
 
     # --- faces ------------------------------------------------------------------------------
@@ -532,13 +571,15 @@ def main():
     # union stays convex. GoldSrc cuts faces at most 256 texels across for its lightmaps; whole
     # walls are fewer faces to transform and set up, and fewer span breaks.
     new_faces = []            # (plane, side, texinfo, vertex list, light, area)
-    face_map = [0] * len(faces)
+    face_map = [-1] * len(faces)  # -1: dropped
     node_faces = []
     merged_away = 0
     for ni, nd in enumerate(nodes):
         first = len(new_faces)
         groups = {}
         for fi in range(nd[9], nd[9] + nd[10]):
+            if ground and tex_names[texinfo[faces[fi][4]][8]].lower() == "sky":
+                continue  # the ground's pass paints the sky
             groups.setdefault((faces[fi][4], faces[fi][1]), []).append(fi)
         for (ti, side), fis in groups.items():
             items = [[list(polys[fi]), [fi]] for fi in fis]
@@ -596,7 +637,7 @@ def main():
     for l in leafs:
         seen = []
         for m in marks[l[8]:l[8] + l[9]]:
-            if face_map[m] not in seen:
+            if face_map[m] >= 0 and face_map[m] not in seen:
                 seen.append(face_map[m])
         leaf_marks.append((len(new_marks), len(seen)))
         new_marks += seen
@@ -624,6 +665,8 @@ def main():
 
     rng = random.Random(1)
     waypoints = read_waypoints(args.waypoints) if args.waypoints else None
+    if ground and not waypoints:
+        waypoints = ground_spots(ground, rng)
     cams = sample_cameras(bsp, nodes, planes, leafs, ents, rng, waypoints)
 
     # --- pack ---------------------------------------------------------------------------------
@@ -657,18 +700,29 @@ def main():
     sections["textures"] = texheads
     sections["texdata"] = texbytes
     sections["vis"] = bytes(vis_rows)
-    sections["palette"] = bgr555(palette).tobytes()
+    out_palette = palette.copy()
+    out_palette[0] = (0, 0, 0)  # with ground, kept for "undrawn" but black on screen
+    sections["palette"] = bgr555(out_palette).tobytes()
     sections["colormap"] = cmap.tobytes()
     sections["cameras"] = b"".join(
         struct.pack("<3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
+    if ground:
+        lit, heights, _, x0, y0, spacing = ground
+        if args.fog and args.fog[1] * math.sqrt(2) > ground_mod.MARGIN * spacing:
+            sys.exit("--fog END is past the ground's margin of water: a ray could leave its grid")
+        gidx = to_palette(palette, lit, True)
+        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index)
+    else:
+        sections["ground"] = b""
 
     counts = {"planes": len(planes), "nodes": len(nodes), "leaves": len(leafs),
               "marks": len(marks), "faces": len(face_rows), "faceverts": len(facevert_rows),
               "verts": len(verts), "textures": len(small), "texdata": len(texbytes),
               "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams),
-              "fog": 1 if fog else 0, "fogmaps": FOG_LEVELS if fog else 0}
+              "fog": 1 if fog else 0, "fogmaps": FOG_LEVELS if fog else 0,
+              "ground": 1 if ground else 0}
     order = list(counts)
     header_size = 8 + 8 * len(order)
     body, offsets = b"", {}

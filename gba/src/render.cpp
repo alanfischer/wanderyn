@@ -25,6 +25,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "ground.h"
 #include "map.h"
 #include "tables.h"
 
@@ -92,6 +93,7 @@ int num_nodes, num_leaves, num_faces, num_verts, num_cams;
 // View.
 int vh = max_rows; // rows drawn
 int fy = 120, cy = 80, ky = 2; // vertical focal length, centre row, 240 / fy
+int cb = 80; // rows below the centre row: vh - cy (not vh / 2 when the horizon is sheared)
 
 uint8_t colormap[map::light_levels * 256] IWRAM_DATA;
 
@@ -287,7 +289,7 @@ NOINLINE int fog_level_z(int32_t z) {
 }
 
 // r'.y at row 0.
-inline int ray_y0() { return ky * (1 - vh) / 2; }
+inline int ray_y0() { return ky / 2 - ky * cy; } // ky (1/2 - cy); ky is even
 
 // The face's plane in view space, for F.qa, qb, qc (see "Texturing" above), with n' = -n in
 // view space in np, Q21. Returns d' = n.cam - d, Q16, which is > 0 for a face we can see.
@@ -779,7 +781,7 @@ inline int64_t plane_dist(const view_pos & v, int k) {
 	case 3:
 		return static_cast<int64_t>(cy) * v.z + static_cast<int64_t>(fy) * v.y;
 	case 4:
-		return static_cast<int64_t>(cy) * v.z - static_cast<int64_t>(fy) * v.y;
+		return static_cast<int64_t>(cb) * v.z - static_cast<int64_t>(fy) * v.y;
 	default:
 		return static_cast<int64_t>(far_z) - v.z;
 	}
@@ -837,8 +839,9 @@ void transform(int vi, view_vert & out) {
 	out.z = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
 	// Outside which clip planes (bit k: plane_dist(k) < 0), written out: as a loop over
 	// plane_dist the compiler keeps the switch.
-	int64_t z = out.z, zy = static_cast<int64_t>(cy) * out.z, yy = static_cast<int64_t>(fy) * out.y;
-	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 | (zy < yy) << 4 |
+	int64_t z = out.z, zy = static_cast<int64_t>(cy) * out.z, zb = static_cast<int64_t>(cb) * out.z,
+	        yy = static_cast<int64_t>(fy) * out.y;
+	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 | (zb < yy) << 4 |
 	            (out.z > far_z) << 5;
 	out.out = o;
 	if (!o)
@@ -1169,14 +1172,15 @@ void walk(int n, int planes_left) {
 	walk(nd.children[side ^ 1], planes_left);
 }
 
-// Paint what nothing covered: with fog, what is past the far plane, in the fog's colour; else
-// black. Two pixels a word where it can.
+// Paint what nothing covered in rows y0 to y1, in colour index: with fog, what is past the far
+// plane, in the fog's colour; else black; with ground, first 0 ("undrawn", for the ground's
+// pass), then the sky above the ground. Two pixels a word where it can.
 typedef uint32_t __attribute__((may_alias)) word_alias;
-COLD void fill_gaps() {
-	const uint16_t c = static_cast<uint16_t>(fog_index | fog_index << 8);
+COLD void fill_gaps(int y0, int y1, int index) {
+	const uint16_t c = static_cast<uint16_t>(index | index << 8);
 	static uint32_t cc; // in memory, for the DMA to read
 	cc = c | static_cast<uint32_t>(c) << 16;
-	for (int y = 0; y < vh; y++) {
+	for (int y = y0; y < y1; y++) {
 		scanline & L = lines[y];
 		if (L.n == line_full)
 			continue;
@@ -1272,6 +1276,8 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 		fog_index = fg.index;
 		memcpy(fog_bin_level, fg.level, fg.bins + 1);
 	}
+	if (!ground::init(hdr, blob))
+		return false;
 	memcpy(recip_tab, recip_rom, sizeof(recip_tab));
 	for (int i = 1; i < seg_len; i++)
 		inv_len[i] = (65536 + i / 2) / i;
@@ -1284,7 +1290,9 @@ COLD void set_view(int rows, int focal) {
 	vh = rows;
 	fy = focal;
 	cy = rows / 2;
+	cb = rows - cy;
 	ky = 240 / focal;
+	ground::set_view(rows, focal);
 }
 
 int view_rows() { return vh; }
@@ -1311,6 +1319,14 @@ COLD void render(const camera & c, uint16_t * target) {
 	for (int i = 0; i < 3; i++)
 		cam[i] = c.pos[i];
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);
+	cy = vh / 2;
+	if (ground::present()) { // the pitch as a shear: the horizon moves, the view stays level
+		int shear = cp > 0 ? fy * sp / cp : vh;
+		cy += shear < -vh ? -vh : shear > vh ? vh : shear;
+		sp = 0;
+		cp = 1 << 14;
+	}
+	cb = vh - cy;
 	cF[0] = (cyaw * cp) >> 14;
 	cF[1] = (sy * cp) >> 14;
 	cF[2] = sp;
@@ -1324,7 +1340,7 @@ COLD void render(const camera & c, uint16_t * target) {
 		frustum[0][i] = cF[i] + cR[i]; // left:   z + x >= 0
 		frustum[1][i] = cF[i] - cR[i]; // right:  z - x >= 0
 		frustum[2][i] = cy * cF[i] + fy * cD[i]; // top:    cy z + fy y >= 0
-		frustum[3][i] = cy * cF[i] - fy * cD[i]; // bottom: cy z - fy y >= 0
+		frustum[3][i] = cb * cF[i] - fy * cD[i]; // bottom: cb z - fy y >= 0
 		frustum[4][i] = -cF[i]; // far: far - z >= 0
 		aR[i] = cR[i] < 0 ? -cR[i] : cR[i];
 		aD[i] = cD[i] < 0 ? -cD[i] : cD[i];
@@ -1345,8 +1361,15 @@ COLD void render(const camera & c, uint16_t * target) {
 	TICK(prof_mark);
 	walk(0, far_z == INT32_MAX ? 15 : 31);
 	TICK(prof_walk);
-	fill_gaps();
+	fill_gaps(0, vh, ground::present() ? 0 : fog_index);
 	TICK(prof_fill);
+	if (lines_left && ground::present()) { // else the BSP has drawn every pixel
+		uint32_t t0 = clock();
+		int top = ground::draw(fb, cam, c.yaw, cy);
+		fill_gaps(0, top, ground::sky_index());
+		stats.ground_cycles = clock() - t0;
+	}
+	TICK(prof_ground);
 }
 
 } // namespace renderer

@@ -12,7 +12,8 @@ constexpr int max_rows = 160; // the most rows a view can have
 
 struct camera {
 	int32_t pos[3]; // Q16 map units
-	int yaw, pitch; // 1024 to a turn; pitch up is positive
+	int yaw, pitch; // 1024 to a turn; pitch up is positive. On a map with ground, pitch moves
+	                // the horizon (a shear) rather than turning the view: see ground.cpp.
 };
 
 // Profile buckets: where a frame's cycles go, when profile is on.
@@ -25,6 +26,7 @@ enum profile_bucket {
 	prof_setup, // texture gradients, once per face that draws
 	prof_span, // filling pixels
 	prof_fill, // blacking out anything nothing covered
+	prof_ground, // the ground and sky, on a map with ground
 	prof_count
 };
 
@@ -35,6 +37,7 @@ struct frame_stats {
 	uint32_t leaves_visible, nodes_walked, nodes_occluded;
 	uint32_t faces_tried, faces_drawn, faces_affine;
 	uint32_t spans, segments, pixels;
+	uint32_t ground_cycles; // the ground and sky's pass, timed with clock() in every build
 	uint32_t cycles[prof_count];
 };
 

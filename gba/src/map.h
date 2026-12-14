@@ -20,11 +20,12 @@ enum section_id {
 	sec_cameras,
 	sec_fog, // count 1 with fog, else 0
 	sec_fogmaps, // count: fog levels
+	sec_ground, // count 1 with ground (the island's terrain), else 0
 	sec_count
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 2;
+constexpr uint32_t blob_version = 3;
 constexpr int light_levels = 32;
 
 struct section {
@@ -85,6 +86,21 @@ struct fog {
 	int32_t g, c, k; // k = g / 7680, for a face's fog value (render.cpp: setup_face)
 	uint8_t index, levels, bins, bin_bits; // index: the fog's palette colour
 	uint8_t level[1]; // bins + 1 of them
+};
+
+// The ground (tools/ground.py): a heightfield drawn by columns into what the BSP leaves undrawn.
+// size x size cells, row after row, by map y ascending: colour (a palette index, lit) in the low
+// byte, height in the high. Cell (c, r) covers map x from corner[0] + c cell to one cell more,
+// and y likewise. The edge of the grid is water, wider than any ray to the far plane.
+struct ground {
+	int32_t corner[2]; // Q16 map units
+	int32_t cell; // Q16 map units a cell
+	int32_t inv_cell; // cells a map unit, Q24
+	int32_t base, step; // Q16 map units: the height of height 0, and of each step up
+	uint16_t size;
+	uint8_t shift; // size = 1 << shift
+	uint8_t sky; // the sky's palette index
+	uint16_t cells[1]; // size * size of them
 };
 
 static_assert(sizeof(plane) == 16, "");

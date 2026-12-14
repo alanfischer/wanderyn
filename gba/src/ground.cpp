@@ -1,0 +1,292 @@
+// The ground, by columns (see ground.h).
+//
+// The ground is a grid of cells, each a height and a lit colour. It is marched front to back
+// over lines of constant depth z, the same lines for every column: a line at depth z crosses
+// the 120 columns' rays at evenly spaced points, so each sample is two adds from the last. A
+// sample's height projects to a row; each column keeps the highest row it has drawn (ybuf),
+// and a sample higher than that draws the column up to its row in its colour. The ground
+// hides itself that way, front to back, with no depth test.
+//
+// The BSP has drawn first, and its buildings win: the ground only fills pixels still 0, the
+// index the converter keeps for "undrawn". (The buildings stand on the ground, so hardly a
+// wall goes below it.) What is still 0 above the ground at the end is sky.
+//
+// The view's vertical turn is a shear (the horizon moves up and down the screen) rather than a
+// rotation, as in the BSP renderer when the map has ground: only then do upright things stay
+// upright on screen, which a column renderer needs.
+//
+// Steps in depth grow with depth, z / step_div apart, at least min_dz; past the fog's end
+// (the far plane) nothing draws. Each step's fog level picks its colormap row.
+
+#include "ground.h"
+
+#include <string.h>
+
+#include "render.h"
+#include "tables.h"
+
+#if defined(__arm__)
+#define EWRAM_BSS __attribute__((section(".ewram_bss")))
+#define IWRAM_DATA __attribute__((section(".iwram_data")))
+#define IWRAM_CODE __attribute__((section(".iwram"), noinline))
+#define COLD __attribute__((section(".rom_text"), noinline))
+#else
+#define EWRAM_BSS
+#define IWRAM_DATA
+#define IWRAM_CODE __attribute__((noinline))
+#define COLD
+#endif
+
+namespace renderer::ground {
+
+draw_stats stats EWRAM_BSS;
+
+namespace {
+
+constexpr int max_steps = 160;
+constexpr int first_z = 16; // map units: the nearest line
+constexpr int min_dz = 4;
+#ifndef GROUND_STEP_DIV
+#define GROUND_STEP_DIV 16
+#endif
+constexpr int step_div = GROUND_STEP_DIV;
+constexpr int ys_bits = 12; // a step's rows per map unit of height, fy / z, in Q12
+constexpr int grid_shift = 9; // the grid is 512 cells a side (tools/ground.py)
+#ifndef GROUND_PAIRS_Z
+#define GROUND_PAIRS_Z 256
+#endif
+constexpr int pairs_z = GROUND_PAIRS_Z; // map units: from here on, one sample per pair of columns
+
+// State, in EWRAM: IWRAM is kept for what the per-sample loop touches.
+const map::ground * g EWRAM_BSS;
+const uint16_t * cells EWRAM_BSS;
+const uint8_t * base_row EWRAM_BSS; // colormap row at full light: a lit colour as it is
+const uint8_t * fogmaps EWRAM_BSS;
+int fog_levels EWRAM_BSS;
+// The fog's numbers (map::fog), to give each step its level.
+int32_t fog_g EWRAM_BSS, fog_c EWRAM_BSS, fog_end EWRAM_BSS;
+int fog_bins EWRAM_BSS, fog_bin_bits EWRAM_BSS;
+uint8_t fog_level_at_bin[65] EWRAM_BSS;
+
+int vh EWRAM_BSS, fy EWRAM_BSS;
+int num_steps EWRAM_BSS;
+int32_t step_z[max_steps] EWRAM_BSS; // map units
+int32_t step_ys[max_steps] EWRAM_BSS; // fy / z, Q12
+const uint8_t * step_cmap[max_steps] EWRAM_BSS;
+
+alignas(4) uint8_t ybuf[renderer::width] IWRAM_DATA; // per column, the top row of ground drawn so far
+
+COLD int fog_level_at(int32_t z) {
+	if (!fog_end)
+		return 0;
+	int32_t v = fog_g / z - fog_c;
+	int b = v >> fog_bin_bits;
+	return fog_level_at_bin[b < 0 ? 0 : b > fog_bins ? fog_bins : b];
+}
+
+#if defined(__arm__)
+// On the GBA the two lines are ARM (ground_arm.s): the same pixels as the C below.
+#define GROUND_ARM 1
+#endif
+#define LINE_CODE IWRAM_CODE
+
+// What ground_arm.s's loops take; laid out as it reads them.
+struct line_args {
+	uint16_t * fb;
+	int32_t u, v, du, dv, a, b;
+	const uint8_t * cmap;
+	const uint16_t * grid;
+	uint8_t * ybuf;
+};
+extern "C" void ground_line_arm(const line_args * L);
+extern "C" void ground_pairs_arm(const line_args * L);
+
+#ifndef GROUND_ARM
+// One line of constant depth across the columns. u, v: the first column's sample, in cells,
+// Q16; du, dv a column's step. a - h * b is the row of height byte h, Q12.
+LINE_CODE void line(
+    uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
+	const uint16_t * grid = cells;
+	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
+		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
+		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+		int top = ybuf[x];
+		if (y >= top)
+			continue;
+		if (y < 0)
+			y = 0;
+		uint32_t c = cmap[cell & 0xFF];
+		c |= c << 8;
+		uint16_t * p = fb + top * renderer::width + x;
+		for (int n = top - y; n > 0; n--) {
+			p -= renderer::width;
+			if (*p == 0)
+				*p = static_cast<uint16_t>(c);
+		}
+		ybuf[x] = static_cast<uint8_t>(y);
+	}
+}
+
+// A line far off, where a column is a small part of a cell: one sample for each pair of
+// columns, at the pair's middle (u, v there; du, dv a pair's step), drawn a word (two columns) at a
+// time. The pair draws from the lower of its two tops: the other column is drawn there already,
+// and the test for 0 keeps it.
+typedef uint32_t __attribute__((may_alias)) word_alias;
+LINE_CODE void line_pairs(
+    uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
+	const uint16_t * grid = cells;
+	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
+		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
+		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+		int t0 = ybuf[x], t1 = ybuf[x + 1];
+		int top = t0 > t1 ? t0 : t1;
+		if (y >= top)
+			continue;
+		if (y < 0)
+			y = 0;
+		uint32_t c = cmap[cell & 0xFF];
+		c |= c << 8;
+		c |= c << 16;
+		word_alias * p = reinterpret_cast<word_alias *>(fb + top * renderer::width + x);
+		for (int n = top - y; n > 0; n--) {
+			p -= renderer::width / 2;
+			uint32_t w = *p;
+			if (w == 0)
+				*p = c;
+			else if ((w & 0xFFFF) == 0)
+				*p = w | (c & 0xFFFF);
+			else if ((w >> 16) == 0)
+				*p = w | (c & 0xFFFF0000);
+		}
+		if (y < t0)
+			ybuf[x] = static_cast<uint8_t>(y);
+		if (y < t1)
+			ybuf[x + 1] = static_cast<uint8_t>(y);
+	}
+}
+
+#endif
+
+// The sky: whatever is still undrawn above each column's ground, from row top down. (Above
+// top no column has ground, and render.cpp fills the sky there from its undrawn runs.)
+IWRAM_CODE void sky(uint16_t * fb, uint32_t c, int top) {
+	for (int x = 0; x < renderer::width; x++) {
+		uint16_t * p = fb + top * renderer::width + x;
+		for (int y = ybuf[x] - top; y > 0; y--, p += renderer::width)
+			if (*p == 0)
+				*p = static_cast<uint16_t>(c);
+	}
+}
+
+inline int32_t mul_shift(int32_t a, int32_t b, int s) {
+	return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> s);
+}
+
+} // namespace
+
+COLD bool init(const map::header * hdr, const uint8_t * blob) {
+	g = nullptr;
+	if (!hdr->sec[map::sec_ground].count)
+		return true;
+	g = reinterpret_cast<const map::ground *>(blob + hdr->sec[map::sec_ground].offset);
+	if (g->size != 1 << grid_shift || g->shift != grid_shift)
+		return false;
+	cells = g->cells;
+	base_row = blob + hdr->sec[map::sec_colormap].offset + (map::light_levels - 1) * 256;
+	fog_end = 0;
+	fog_levels = 0;
+	if (hdr->sec[map::sec_fog].count) {
+		const map::fog & f = *reinterpret_cast<const map::fog *>(blob + hdr->sec[map::sec_fog].offset);
+		fogmaps = blob + hdr->sec[map::sec_fogmaps].offset;
+		fog_levels = f.levels;
+		fog_g = f.g;
+		fog_c = f.c;
+		fog_end = f.end >> 16;
+		fog_bins = f.bins > 64 ? 64 : f.bins;
+		fog_bin_bits = f.bin_bits;
+		memcpy(fog_level_at_bin, f.level, fog_bins + 1);
+	}
+	set_view(renderer::max_rows, 120);
+	return true;
+}
+
+bool present() { return g != nullptr; }
+
+COLD void set_view(int rows, int focal) {
+	vh = rows;
+	fy = focal;
+	if (!g)
+		return;
+	// Without fog, as far as the margin of water lets a ray go.
+	int32_t margin = (g->cell >> 16) * ((g->size - 256) / 2);
+	int32_t far = fog_end ? fog_end : margin * 2 / 3;
+	int n = 0;
+	for (int32_t z = first_z; z < far && n < max_steps; n++) {
+		int level = fog_level_at(z);
+		if (fog_levels && level >= fog_levels)
+			break; // all fog: the sky's colour is the fog's
+		step_z[n] = z;
+		step_ys[n] = (fy << ys_bits) / z;
+		step_cmap[n] = level ? fogmaps + ((level - 1) * map::light_levels + map::light_levels - 1) * 256 : base_row;
+		int dz = z / step_div;
+		z += dz < min_dz ? min_dz : dz;
+	}
+	num_steps = n;
+}
+
+uint8_t sky_index() { return g ? g->sky : 0; }
+
+COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
+	stats = draw_stats {};
+	if (!g)
+		return 0;
+	memset(ybuf, vh, sizeof ybuf);
+	int32_t fx = sin_q14[(yaw & 1023) + 256], fyw = sin_q14[yaw & 1023]; // forward, Q14
+	int32_t rx = fyw, ry = -fx; // right, as render.cpp's camera
+	// The camera in cells, Q16, kept over the island (inside the margin of water), where every
+	// ray to the far plane stays on the grid.
+	const int32_t lo = (g->size / 4) << 16, hi = (g->size * 3 / 4) << 16;
+	int32_t cu = static_cast<int32_t>((static_cast<int64_t>(cam[0] - g->corner[0]) * g->inv_cell) >> 24);
+	int32_t cv = static_cast<int32_t>((static_cast<int64_t>(cam[1] - g->corner[1]) * g->inv_cell) >> 24);
+	cu = cu < lo ? lo : cu > hi ? hi : cu;
+	cv = cv < lo ? lo : cv > hi ? hi : cv;
+	// A Q14 direction times z (map units) is Q14 map units; times inv_cell (Q24) and >> 22: Q16
+	// cells. ic60 is a column's share: 1/60 of the view's half width.
+	const int32_t ic = g->inv_cell, ic60 = g->inv_cell / 60;
+	int32_t eye = (cam[2] - g->base) >> 16; // map units above height 0
+	int32_t hstep = g->step >> 16;
+	for (int i = 0; i < num_steps; i++) {
+		int32_t z = step_z[i], ys = step_ys[i];
+		// Column x looks along forward + right (x + 1/2 - 60) / 60.
+		int32_t du = mul_shift(z * rx, ic60, 22), dv = mul_shift(z * ry, ic60, 22);
+		int32_t u = cu + mul_shift(z * (fx - rx), ic, 22) + du / 2;
+		int32_t v = cv + mul_shift(z * (fyw - ry), ic, 22) + dv / 2;
+		int32_t a = (cy << ys_bits) + eye * ys;
+#ifdef GROUND_ARM
+		line_args L = { fb, u, v, du, dv, a, hstep * ys, step_cmap[i], cells, ybuf };
+		if (z < pairs_z)
+			ground_line_arm(&L);
+		else {
+			L.u += du / 2;
+			L.v += dv / 2;
+			L.du *= 2;
+			L.dv *= 2;
+			ground_pairs_arm(&L);
+		}
+#else
+		if (z < pairs_z)
+			line(fb, u, v, du, dv, a, hstep * ys, step_cmap[i]);
+		else
+			line_pairs(fb, u + du / 2, v + dv / 2, 2 * du, 2 * dv, a, hstep * ys, step_cmap[i]);
+#endif
+	}
+	stats.steps = num_steps;
+	int top = vh;
+	for (int x = 0; x < renderer::width; x++)
+		if (ybuf[x] < top)
+			top = ybuf[x];
+	sky(fb, g->sky | g->sky << 8, top);
+	return top;
+}
+
+} // namespace renderer::ground

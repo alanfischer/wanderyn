@@ -79,7 +79,7 @@ static void bench_view(int v) {
 		}
 	}
 #endif
-	log("cam cycles span_cycles leaves nodes occluded tried drawn affine spans segments pixels "
+	log("cam cycles span_cycles leaves nodes occluded tried drawn affine spans segments pixels ground "
 	    "| mark walk face edge cover setup span fill");
 	for (int i = 0; i < n; i++) {
 		renderer::camera c = renderer::get_camera(i);
@@ -106,7 +106,8 @@ static void bench_view(int v) {
 		                      s.faces_affine,
 		                      s.spans,
 		                      s.segments,
-		                      s.pixels };
+		                      s.pixels,
+		                      s.ground_cycles };
 		for (unsigned k = 0; k < sizeof fields / sizeof fields[0]; k++) {
 			if (k)
 				p = hud::cat(p, " ");

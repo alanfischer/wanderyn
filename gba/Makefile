@@ -41,7 +41,8 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections \
             -Wl,-Map,build/wanderyn.map -Wl,--no-warn-rwx-segments
 
 B := build
-OBJS := $(B)/crt0.o $(B)/main_gba.o $(B)/render.o $(B)/span_arm.o $(B)/hud.o $(B)/mapdata.o
+RENDER_OBJS := $(B)/render.o $(B)/ground.o $(B)/ground_arm.o $(B)/span_arm.o
+OBJS := $(B)/crt0.o $(B)/main_gba.o $(RENDER_OBJS) $(B)/hud.o $(B)/mapdata.o
 
 all: $(B)/wanderyn.gba $(B)/native
 
@@ -55,7 +56,11 @@ $(B)/cathedral.bin: tools/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) tools/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
 
 # The renderer is ARM code (it runs from IWRAM's 32-bit bus); everything else is Thumb in ROM.
-$(B)/render.o: src/render.cpp src/render.h src/map.h $(B)/tables.h
+$(B)/render.o: src/render.cpp src/render.h src/ground.h src/map.h $(B)/tables.h
+	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
+
+# The ground: ARM too, its hot loops in IWRAM (.iwram), the rest in ROM.
+$(B)/ground.o: src/ground.cpp src/ground.h src/render.h src/map.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
 
 $(B)/%.o: src/%.cpp src/*.h $(B)/tables.h
@@ -64,11 +69,14 @@ $(B)/%.o: src/%.cpp src/*.h $(B)/tables.h
 $(B)/crt0.o: src/crt0.s | $(B)
 	$(CC) $(ARCH) -c $< -o $@
 
+$(B)/ground_arm.o: src/ground_arm.s | $(B)
+	$(CC) $(ARCH) -c $< -o $@
+
 $(B)/span_arm.o: src/span_arm.s | $(B)
 	$(CC) $(ARCH) -c $< -o $@
 
-$(B)/mapdata.o: src/mapdata.s $(B)/cathedral.bin
-	$(CC) $(ARCH) -c $< -o $@
+$(B)/mapdata.o: src/mapdata.S $(B)/cathedral.bin
+	$(CC) $(ARCH) -DMAP_BLOB='"$(B)/cathedral.bin"' -c $< -o $@
 
 $(B)/wanderyn.elf: $(OBJS) src/gba.ld
 	$(CXX) $(LDFLAGS) $(OBJS) -lgcc -lc -lgcc -o $@
@@ -81,12 +89,12 @@ ifneq ($(GBAFIX),)
 endif
 	@$(CROSS)size $<
 
-$(B)/native: src/render.cpp src/hud.cpp native/main.cpp src/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Isrc -Ibuild src/render.cpp src/hud.cpp native/main.cpp -o $@
+$(B)/native: src/render.cpp src/ground.cpp src/hud.cpp native/main.cpp src/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Isrc -Ibuild src/render.cpp src/ground.cpp src/hud.cpp native/main.cpp -o $@
 
 # Frames along a path of cameras, for tools/path_gif.py.
-$(B)/path_render: native/path_render.cpp src/render.cpp src/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Isrc -Ibuild native/path_render.cpp src/render.cpp -o $@
+$(B)/path_render: native/path_render.cpp src/render.cpp src/ground.cpp src/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Isrc -Ibuild native/path_render.cpp src/render.cpp src/ground.cpp -o $@
 
 $(B)/mgba_bench: harness/mgba_bench.c
 	$(HOSTCC) -O2 -Wall $< -o $@ -lmgba
@@ -114,6 +122,42 @@ profile:
 	$(B)/mgba_bench --profile $(B)/wanderyn.gba $(B)/profile
 	$(PYTHON) tools/profile_lines.py $(B)/wanderyn.elf $(B)/profile/profile_render.txt 60
 	rm -f $(B)/*.o
+
+# The island: its BSP (the buildings) and its ground (tools/ground.py, src/ground.cpp), in the
+# renderer ROM's benchmark. ISLAND_FOG is "START END" in map units, the far plane at END.
+ISLAND_BSP ?= ../assets/maps/island.bsp
+ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
+ISLAND_FOG ?= 1000 2000
+ISLAND_SKY ?= 150 180 205
+
+$(B)/island.bin: tools/convert.py tools/ground.py $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+	$(PYTHON) tools/convert.py $(ISLAND_BSP) $(MAP_WAD) --ground $(ISLAND_GROUND) --sky-rgb $(ISLAND_SKY) \
+		--fog $(ISLAND_FOG) -o $@
+
+$(B)/islanddata.o: src/mapdata.S $(B)/island.bin
+	$(CC) $(ARCH) -DMAP_BLOB='"$(B)/island.bin"' -c $< -o $@
+
+ISLAND_OBJS := $(B)/crt0.o $(B)/main_gba.o $(RENDER_OBJS) $(B)/hud.o $(B)/islanddata.o
+
+$(B)/island.elf: $(ISLAND_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS:wanderyn.map=island.map) $(ISLAND_OBJS) -lgcc -lc -lgcc -o $@
+
+$(B)/island.gba: $(B)/island.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNISLE
+ifneq ($(GBAFIX),)
+	$(GBAFIX) -tWANDERYNISLE -cWISL $@
+endif
+	@$(CROSS)size $<
+
+island: $(B)/island.gba
+
+island-bench: $(B)/island.gba $(B)/mgba_bench
+	$(B)/mgba_bench $(B)/island.gba $(B)/island_shots
+
+island-shots: $(B)/native $(B)/island.bin
+	mkdir -p $(B)/island_native
+	$(B)/native $(B)/island.bin $(B)/island_native > $(B)/island_native/stats.txt
 
 shots: $(B)/native $(B)/cathedral.bin
 	mkdir -p $(B)/shots
@@ -234,7 +278,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 	@if diff <(grep '^TRACE_HASH' $(B)/trace_gba.txt) <(grep '^TRACE_HASH' $(B)/trace_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-.PHONY: all bench buckets profile shots clean hop-check physics-bench trace-bench walk walk-bench
+.PHONY: all bench buckets profile shots island island-bench island-shots clean hop-check physics-bench trace-bench walk walk-bench
 
 # Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h),
 # timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
@@ -280,7 +324,7 @@ $(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h src/render.h src/fixe
 $(B)/$(WALK)data.o: src/walkdata.S $(WALK_BLOB) $(WALK_HULLS)
 	$(CC) $(ARCH) -DMAP_BLOB='"$(WALK_BLOB)"' -DHULL_BLOB='"$(WALK_HULLS)"' -c $< -o $@
 
-WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/span_arm.o $(B)/hud.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o \
+WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(RENDER_OBJS) $(B)/hud.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o \
              $(B)/fixed16_gba_s.o
 
 $(B)/$(WALK).elf: $(WALK_OBJS) src/gba.ld
