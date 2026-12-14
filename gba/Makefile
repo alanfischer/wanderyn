@@ -41,7 +41,7 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections \
             -Wl,-Map,build/wanderyn.map -Wl,--no-warn-rwx-segments
 
 B := build
-OBJS := $(B)/crt0.o $(B)/main_gba.o $(B)/render.o $(B)/hud.o $(B)/mapdata.o
+OBJS := $(B)/crt0.o $(B)/main_gba.o $(B)/render.o $(B)/span_arm.o $(B)/hud.o $(B)/mapdata.o
 
 all: $(B)/wanderyn.gba $(B)/native
 
@@ -62,6 +62,9 @@ $(B)/%.o: src/%.cpp src/*.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
 
 $(B)/crt0.o: src/crt0.s | $(B)
+	$(CC) $(ARCH) -c $< -o $@
+
+$(B)/span_arm.o: src/span_arm.s | $(B)
 	$(CC) $(ARCH) -c $< -o $@
 
 $(B)/mapdata.o: src/mapdata.s $(B)/cathedral.bin
@@ -268,7 +271,7 @@ $(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h src/render.h src/fixe
 $(B)/$(WALK)data.o: src/walkdata.S $(WALK_BLOB) $(WALK_HULLS)
 	$(CC) $(ARCH) -DMAP_BLOB='"$(WALK_BLOB)"' -DHULL_BLOB='"$(WALK_HULLS)"' -c $< -o $@
 
-WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/hud.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o \
+WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/span_arm.o $(B)/hud.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o \
              $(B)/fixed16_gba_s.o
 
 $(B)/$(WALK).elf: $(WALK_OBJS) src/gba.ld

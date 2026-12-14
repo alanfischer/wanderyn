@@ -22,6 +22,7 @@
 
 #include "render.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "map.h"
@@ -304,7 +305,11 @@ NOINLINE void setup_face(active_face & F) {
 }
 
 inline int32_t tex_coord(int32_t p, int32_t r, int sh, int extra) {
-	return static_cast<int32_t>(shift_right(static_cast<int64_t>(p) * r, sh - extra));
+	int64_t v = static_cast<int64_t>(p) * r;
+	int s = sh - extra;
+	if (s >= 32) // in practice always (32 to 41): the high word alone
+		return static_cast<int32_t>(v >> 32) >> (s - 32);
+	return static_cast<int32_t>(shift_right(v, s));
 }
 
 // Texture coordinates packed in one register: u in the high half and v in the low, each as
@@ -377,9 +382,22 @@ inline uint32_t pack_step(int32_t du16, int32_t dv16) {
 		} \
 	} while (0)
 
-// Two passes, so that each loop fits in the ARM's registers: first the exact texture
-// coordinates at every segment boundary (one reciprocal each), then the pixels.
-NOINLINE void draw_span(active_face & F, int y, int x0, int x1) {
+#if defined(__arm__) && SEG_SHIFT == 4
+// The same span in ARM (span_arm.s): returns 0 once drawn, or 1, having drawn nothing, for a
+// span it leaves to the C below (none on the test maps), which then lives in ROM.
+#define SPAN_ARM 1
+static_assert(offsetof(active_face, qa) == 36 && offsetof(active_face, ua) == 48 &&
+                  offsetof(active_face, va) == 60 && offsetof(active_face, ushift) == 72 &&
+                  offsetof(active_face, vshift) == 76 && offsetof(active_face, tex) == 80 &&
+                  offsetof(active_face, cmap) == 84,
+              "span_arm.s reads active_face at fixed offsets");
+extern "C" int span_arm(active_face * F, int y, int x0, int x1);
+#define SPAN_C COLD
+#else
+#define SPAN_C NOINLINE
+#endif
+
+SPAN_C void draw_span_c(active_face & F, int y, int x0, int x1) {
 	const int n = x1 - x0;
 	const int nseg = (n + seg_len - 1) >> SEG_SHIFT;
 	int32_t us[width / seg_len + 2], vs[width / seg_len + 2];
@@ -432,6 +450,15 @@ NOINLINE void draw_span(active_face & F, int y, int x0, int x1) {
 		PIXELS(len);
 	}
 }
+
+#ifdef SPAN_ARM
+inline void draw_span(active_face & F, int y, int x0, int x1) {
+	if (span_arm(&F, y, x0, x1) != 0)
+		draw_span_c(F, y, x0, x1);
+}
+#else
+#define draw_span draw_span_c
+#endif
 
 // --- affine faces ------------------------------------------------------------------------
 //
@@ -587,6 +614,23 @@ inline void cover(active_face & F, int y, int a, int b) {
 		lines_left--;
 	}
 	L.n = static_cast<uint8_t>(n);
+}
+
+// Cover rows [y, ye) of the face between its edges. Not inlined: in draw_face, the row loop
+// competes for registers with everything draw_face keeps.
+NOINLINE void cover_rows(active_face & F, int y, int ye) {
+	for (; y < ye; y++) {
+		if (lines[y].n == line_full)
+			continue;
+		int a = edge_a[y], b = edge_b[y];
+		int xs = a < b ? a : b, xe = a < b ? b : a;
+		if (xs < 0)
+			xs = 0;
+		if (xe > width)
+			xe = width;
+		if (xs < xe)
+			cover(F, y, xs, xe);
+	}
 }
 
 // --- clipping and projection -------------------------------------------------------------------
@@ -819,18 +863,7 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	// A sky face is one flat colour (map::face_sky), so affine is exact however deep it is.
 	F.affine = (f.flags & map::face_sky) ||
 	           static_cast<int64_t>(zmax - zmin) * (extent >> 8) <= static_cast<int64_t>(zmin) * (4 * affine_err << 8);
-	for (; y < ye; y++) {
-		if (lines[y].n == line_full)
-			continue;
-		int a = edge_a[y], b = edge_b[y];
-		int xs = a < b ? a : b, xe = a < b ? b : a;
-		if (xs < 0)
-			xs = 0;
-		if (xe > width)
-			xe = width;
-		if (xs < xe)
-			cover(F, y, xs, xe);
-	}
+	cover_rows(F, y, ye);
 	TICK(prof_cover);
 }
 
@@ -1129,3 +1162,9 @@ COLD void render(const camera & c, uint16_t * target) {
 }
 
 } // namespace renderer
+
+#ifdef SPAN_ARM
+// What span_arm.s needs of the renderer's own: recip_tab, inv_len, &fb. In IWRAM (.data).
+extern "C" const void * span_globals[3];
+const void * span_globals[3] = { renderer::recip_tab, renderer::inv_len, &renderer::fb };
+#endif
