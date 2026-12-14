@@ -6,6 +6,9 @@
 #   make physics-bench HOP=<hop checkout>
 #                   spike 0c: hop's bounce scene on the GBA, timed in mGBA and checked bit for
 #                   bit against the same code on the PC
+#   make trace-bench HOP=<hop checkout> [HOP_GODOT=<hop-godot checkout>]
+#                   spike 0b: the BSP hull trace in fixed16, checked against hop-godot's in
+#                   double on the PC, then timed in mGBA and checked bit for bit
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
 # a host C++ compiler, and libmgba (headers and library) for `make bench`.
@@ -146,4 +149,50 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 	@if diff <(grep '^HOP ' $(B)/physics_gba.txt) $(B)/physics_host.txt > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-.PHONY: all bench shots clean hop-check physics-bench
+# Spike 0b: hop-godot's BSP hull trace, templated on the scalar (src/hull_trace.h), in fixed16
+# on the GBA. HOP_GODOT is a hop-godot checkout, for its hull trace in double: trace_check
+# writes the trace set and measures the port against it. TRACE_ISA and TRACE_OPT as for hop.
+HOP_GODOT ?= ../extern/hop-godot
+TRACE_ISA ?= arm
+TRACE_OPT ?= -O3
+TRACE_EXTRA ?=
+TRACE_INC = -I$(HOP)/include -Isrc
+
+$(B)/cathedral_hulls.bin: tools/convert_hulls.py $(MAP_BSP) | $(B)
+	$(PYTHON) tools/convert_hulls.py $(MAP_BSP) -o $@
+
+$(B)/trace_check: tools/trace_check.cpp src/hull_trace.h src/hull_blob.h | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(TRACE_INC) -I$(HOP_GODOT)/src $< -o $@
+
+$(B)/cathedral_traces.bin $(B)/trace_check.txt &: $(B)/trace_check $(B)/cathedral_hulls.bin $(MAP_BSP)
+	$(B)/trace_check $(MAP_BSP) $(B)/cathedral_hulls.bin $(B)/cathedral_traces.bin | tee $(B)/trace_check.txt
+
+$(B)/trace_bench.o: src/trace_bench.cpp src/hull_trace.h src/hull_blob.h src/gba.h src/fixed16_gba.h | hop-check $(B)
+	$(CXX) $(ARCH) -m$(TRACE_ISA) $(TRACE_OPT) -g $(TRACE_EXTRA) -std=c++17 -fno-exceptions -fno-rtti \
+		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall \
+		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -c $< -o $@
+.PHONY: $(B)/trace_bench.o
+
+$(B)/tracedata.o: src/tracedata.s $(B)/cathedral_hulls.bin $(B)/cathedral_traces.bin
+	$(CC) $(ARCH) -c $< -o $@
+
+TRACE_OBJS := $(B)/crt0.o $(B)/trace_bench.o $(B)/tracedata.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o
+
+$(B)/trace.elf: $(TRACE_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS) -specs=nosys.specs $(TRACE_OBJS) -lstdc++ -lc -lgcc -o $@ -Wl,-Map,$(B)/trace.map
+
+$(B)/trace.gba: $(B)/trace.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNTRACE
+	@$(CROSS)size $<
+
+$(B)/trace_host: src/trace_bench.cpp src/hull_trace.h src/hull_blob.h | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall $(TRACE_EXTRA) $(TRACE_INC) $< -o $@
+
+trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
+	$(B)/mgba_bench $(B)/trace.gba $(B)/trace_shots 60000 | tee $(B)/trace_gba.txt
+	$(B)/trace_host $(B)/cathedral_hulls.bin $(B)/cathedral_traces.bin > $(B)/trace_host.txt
+	@if diff <(grep '^TRACE_HASH' $(B)/trace_gba.txt) <(grep '^TRACE_HASH' $(B)/trace_host.txt) > /dev/null; \
+		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
+
+.PHONY: all bench shots clean hop-check physics-bench trace-bench
