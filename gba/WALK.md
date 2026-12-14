@@ -267,10 +267,75 @@ Tried and dropped, each measured:
 The 2fort bridge, at 7.6 fps in the half-rows view (was 6.6), is still 2× short. The rest has to
 come from drawing less: a far plane, and simpler distant geometry.
 
+### ww_2fort: a far plane with fog
+
+The bridge sees most of the map. A far plane stops drawing it; fog hides where the far plane cuts.
+
+- **Converter.** `convert.py --fog START END` (map units) adds two sections to the blob, which is
+  now version 2:
+  - the fog's numbers;
+  - 16 colormaps, each the 32 light rows seen through more fog (128 KB, in ROM). The last is all
+    fog.
+
+  The fog is the sky's colour, so sky faces and what lies past the far plane match. The palette
+  is also fitted to texels part way into the fog, so the fogged rows have colours to land on.
+  Walk builds of ww_2fort use `WALK_FOG ?= 400 800`; `WALK_FOG=` turns it off.
+- **Far plane.** At END:
+  - it is a sixth clip plane for faces and a fifth plane in the frustum test for nodes and leaves;
+  - nothing past it draws;
+  - what nothing covers is filled in the fog's colour, by DMA on the GBA, a run at a time.
+- **Fog.** It is measured in 1/z, which is linear across a face on screen:
+  - A face takes the fog level at its nearest and farthest vertices. Where the two match (most
+    faces), it draws as before with that level's colormap, affine or perspective.
+  - Where they differ, each 16-pixel segment of a span takes the fog at its far end, so a segment
+    that reaches the far plane is all fog.
+  - Most spans have the same fog at both ends and draw in one go. The rest are split where the
+    fog changes, at the segment boundaries they would have had anyway, so the texels are the
+    same.
+- **Cost.** The ARM span (`span_arm.s`) is unchanged. In IWRAM there is only:
+  - the far-plane tests;
+  - the check of a span's two ends;
+  - one out-of-line reciprocal, now shared by the clip, the occlusion test, the affine fit and
+    the fog.
+
+  The fog's setup and span splitting run from ROM. The fog costs 800 bytes of IWRAM: the
+  renderer ROM has 992 to spare and the 2fort walk ROM 716. Without fog the pixels are unchanged
+  on all three test maps. Each frame is 0.03–0.4% slower on the cathedral, 0.5–0.8% on
+  ww_chasm and 0.8% on 2fort, mostly from the far-plane test in the vertex transform.
+
+The eight bridge views. Mean cycles a frame, and median fps:
+
+| Fog (start–end) | Full | Bar | Half rows | Half, against no fog |
+|---|---|---|---|---|
+| None | 2,605,887 (5.3) | 2,312,235 (5.8) | 1,826,083 (7.5) | |
+| 600–1200 | 2,533,436 (6.2) | 2,226,324 (7.0) | 1,746,082 (9.3) | −4.4% |
+| 500–1000 | 2,442,765 (6.5) | 2,127,034 (7.4) | 1,689,001 (9.5) | −7.5% |
+| **400–800** | 1,974,609 (8.2) | 1,695,023 (9.2) | 1,358,250 (12.0) | **−25.6%** |
+| 350–700 | 1,858,377 (8.9) | 1,589,230 (10.8) | 1,276,319 (13.1) | −30.1% |
+| 300–600 | 1,770,420 (8.5) | 1,500,198 (11.1) | 1,230,802 (13.4) | −32.6% |
+
+What this shows:
+- Most of the gain comes below 1,000 units. That is where the bridge's two forts and the canyon
+  walls drop out.
+- At 800 units the enemy fort is fog from the middle of the bridge. At 600 so is most of the canyon.
+- No distance reaches 15 fps. With the far plane at 600, a bridge view still costs about 1.2M
+  cycles in the half-rows view. The spans are only a third of that. The rest is the renderer's
+  own work on a big open map:
+  - marking 350 PVS leaves: 110k;
+  - walking 200 nodes: 270k;
+  - 230 faces tried for 56 drawn: 360k. 85 of those faces lie wholly past the far plane, in
+    leaves that reach across it.
+  - coverage: 240k.
+
+The walk bench's 2fort route keeps to the blue fort, where little is 400 units away. Its numbers
+are the same with fog as without (73% of frames at 15+ fps full, 96% half rows), and the GBA and
+PC still agree bit for bit.
+
 ## Fitting it in IWRAM
 
 The renderer had already filled IWRAM. The walk ROM adds the trace, the player move and the walk's
-own state, and it fits with 1,520 bytes to spare (after the cheaper per-face work freed 1,280). Making room took:
+own state, and it fits with 716 bytes to spare. That was 1,520 before the fog took 800, and the
+cheaper per-face work freed 1,280 before that. Making room took:
 
 | Change | Freed (bytes) |
 |---|---|
@@ -280,24 +345,31 @@ own state, and it fits with 1,520 bytes to spare (after the cheaper per-face wor
 | The renderer's clip buffers for 16 vertices, not 32 | 320 |
 
 The last needs a promise from the converter:
-- Each of the five clip planes adds at most one vertex.
+- Each clip plane adds at most one vertex. There were five; the far plane makes six, and the
+  buffers now hold 17.
 - So `tools/convert.py` now refuses any face of more than 11 vertices (`MAX_FACE_VERTS`).
 - It no longer merges two faces into one that would be larger.
 - The cathedral's largest face has 8 vertices, and its blob is byte-identical.
 
-The walk ROM's stack uses 2,072 of 5,616 bytes in the cathedral and 2,328 in ww_chasm. EWRAM has
+The walk ROM's stack has 4,812 bytes since the fog: it uses 2,072 in the cathedral, 2,328 in
+ww_chasm and 2,292 in ww_2fort. EWRAM has
 15 KB to spare. The walk ROM keeps up to 80 KB of textures there, the renderer ROM up to 96 KB.
 
 ## Next steps
 
 1. **On a real Micro.** The walk ROM runs the benchmark at boot, then hands the player over.
-2. **Outdoor maps draw too slowly.** A far plane with fog is the first thing to try (above).
+2. **Outdoor maps draw too slowly.** The far plane with fog (above) takes the 2fort bridge from
+   7.5 to 12 fps in the half-rows view. The rest is per-node and per-face work:
+   - the PVS marking, which tests every leaf's bit;
+   - faces beyond the far plane, transformed only to be rejected;
+   - simpler distant geometry.
 3. **The renderer's stack.** The BSP walk recurses, and deeper trees go deeper. ww_chasm now
-   peaks at 2,496 of 5,888 bytes; a loop with its own stack would bound it.
+   peaks at 2,524 of the renderer ROM's 4,208 bytes; a loop with its own stack would bound it.
 4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
 5. **More bodies:** creatures through the same player move, against the 20% budget.
-6. **ww_2fort**, as the plan's exit asks: `make walk-bench WALK_MAP=ww_2fort`.
+6. **ww_2fort**, as the plan's exit asks: `make walk-bench WALK_MAP=ww_2fort` (with fog from 400
+   to 800 units; `WALK_FOG=` for none). Its route should take in the bridge.
 
 ## Build and run
 

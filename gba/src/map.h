@@ -18,11 +18,13 @@ enum section_id {
 	sec_palette,
 	sec_colormap,
 	sec_cameras,
+	sec_fog, // count 1 with fog, else 0
+	sec_fogmaps, // count: fog levels
 	sec_count
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 1;
+constexpr uint32_t blob_version = 2;
 constexpr int light_levels = 32;
 
 struct section {
@@ -72,6 +74,17 @@ struct texture {
 struct camera {
 	int32_t pos[3]; // Q16 map units
 	int16_t yaw, pitch; // 1024 to a turn
+};
+
+// Fog: none at start, all at end (the far plane). The renderer measures it in 1/z, which is
+// linear on screen: a fog value g / z - c, in map units, is bin * 2^bin_bits, bin 0 at end
+// and bin `bins` at start; level[bin] is the fog level there, 0 (none) to levels (all fog).
+// Fog level f >= 1 uses fogmaps block f - 1: light_levels rows of 256, as the colormap.
+struct fog {
+	int32_t start, end; // Q16 map units, ahead of the camera
+	int32_t g, c, k; // k = g / 7680, for a face's fog value (render.cpp: setup_face)
+	uint8_t index, levels, bins, bin_bits; // index: the fog's palette colour
+	uint8_t level[1]; // bins + 1 of them
 };
 
 static_assert(sizeof(plane) == 16, "");

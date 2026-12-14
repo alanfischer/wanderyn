@@ -68,9 +68,9 @@ constexpr int max_nodes = 10240;
 constexpr int max_leaves = 8192;
 constexpr int vcache_size = 4096; // transformed vertices, by index modulo this: a power of two
 constexpr int max_gaps = 12; // undrawn runs a scanline can hold
-// Vertices of a face after clipping: each of the five clip planes adds at most one to a convex
-// face, so the converter keeps faces to max_poly - 5 (MAX_FACE_VERTS in tools/convert.py).
-constexpr int max_poly = 16;
+// Vertices of a face after clipping: each of the six clip planes adds at most one to a convex
+// face, so the converter keeps faces to max_poly - 6 (MAX_FACE_VERTS in tools/convert.py).
+constexpr int max_poly = 17;
 constexpr int32_t near_z = 4 << 16; // near plane, map units
 constexpr int seg_len = 1 << SEG_SHIFT; // pixels between exact texture coordinates
 
@@ -94,6 +94,17 @@ int vh = max_rows; // rows drawn
 int fy = 120, cy = 80, ky = 2; // vertical focal length, centre row, 240 / fy
 
 uint8_t colormap[map::light_levels * 256] IWRAM_DATA;
+
+// Fog (map::fog), if the map has it: a far plane at its end, where it is all fog, and from its
+// start, colormaps seen through more and more fog (in ROM). Without fog, far_z and fog_start_z
+// are past everything.
+constexpr int max_fog_bins = 64;
+const uint8_t * fogmaps;
+int32_t far_z = INT32_MAX, fog_start_z = INT32_MAX; // Q16 view z
+int32_t fog_g, fog_c, fog_k;
+int fog_bins, fog_bin_bits;
+uint8_t fog_index; // what is past the far plane, and anything else nothing covers
+uint8_t fog_bin_level[max_fog_bins + 1];
 int32_t recip_tab[257] IWRAM_DATA;
 int32_t inv_len[seg_len] IWRAM_DATA; // 65536 / n
 
@@ -122,7 +133,8 @@ view_vert vcache[vcache_size] EWRAM_BSS;
 
 int32_t cam[3]; // Q16
 int32_t cR[3], cD[3], cF[3]; // Q14 right, down, forward
-int32_t frustum[4][3]; // world-space inward normals of the side planes
+int32_t frustum[5][3]; // world-space inward normals of the side planes, then the far plane
+int64_t far_d; // the far plane's distance from the camera, in frustum's units
 int32_t cam_view[3]; // the camera in view space, Q16
 int32_t aR[3], aD[3], aF[3]; // |basis|, to bound a box's extent in view space
 
@@ -173,6 +185,10 @@ inline int32_t recip(uint32_t x, int * sh) {
 	return a - static_cast<int32_t>((static_cast<uint64_t>(static_cast<uint32_t>(a - b)) * f) >> 14);
 }
 
+// recip out of line, for where it is not hot (a clip, an occlusion test, a face's setup): one
+// copy of it there leaves IWRAM room.
+NOINLINE int32_t recip_call(uint32_t x, int * sh) { return recip(x, sh); }
+
 inline int64_t shift_right(int64_t v, int s) { return s >= 0 ? v >> s : v << -s; }
 
 inline int bitlen64(uint64_t v) {
@@ -222,10 +238,15 @@ inline int32_t dot_q14(const int32_t * a, const int32_t * b, int shift) {
 // ---------------------------------------------------------------------------------------------
 // Faces
 
+// How a face draws: perspective spans, or affine (texture coordinates linear in screen space);
+// either with one colormap, or with mode_fog, one a segment, as the fog varies along a span.
+constexpr uint8_t mode_persp = 0, mode_affine = 1, mode_fog = 2;
+
 struct active_face {
 	const map::face * f;
 	bool ready;
-	bool affine; // texture coordinates linear in screen space
+	uint8_t mode;
+	uint8_t level; // the fog level of the whole face, unless mode_fog
 	// Affine: u(x, y) = au x + bu y + cu, Q16 texels; duv is au and av packed.
 	int32_t au, bu, cu, av, bv, cv;
 	uint32_t duv;
@@ -235,13 +256,42 @@ struct active_face {
 	int ushift, vshift; // extra shift turning Pu * recip(Q) into Q16 texels
 	const uint8_t * tex;
 	const uint8_t * cmap;
+	int32_t fa, fb, fc; // mode_fog: the fog value at (x, y), fa x + fb y + fc
 	int bx0, by0, bx1, by1; // screen bounds
 	int n; // polygon vertices, in sv and pv
 };
 
 active_face cur;
 
-NOINLINE void setup_face(active_face & F) {
+// Colormap rows for fog level `level` (0: none) at light `light`.
+inline const uint8_t * cmap_for(int level, int light) {
+	return level ? fogmaps + ((level - 1) * map::light_levels + light) * 256 : colormap + light * 256;
+}
+
+// The fog level for a fog value, g / z - c in steps of 2^fog_bin_bits. A face's depths and a
+// span's segments both come here, so they agree.
+inline int fog_level(int32_t v) {
+	int b = v >> fog_bin_bits;
+	return fog_bin_level[b < 0 ? 0 : b > fog_bins ? fog_bins : b];
+}
+
+// The high word of a b: a b / 2^32.
+inline int32_t mul_hi(int32_t a, int32_t b) { return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> 32); }
+
+// The fog level at view depth z (Q16, at least near_z, so sh >= 48): g 2^16 / z - c, with
+// 1 / z = r / 2^sh.
+NOINLINE int fog_level_z(int32_t z) {
+	int sh;
+	int32_t r = recip_call(static_cast<uint32_t>(z), &sh);
+	return fog_level((mul_hi(fog_g, r) >> (sh - 48)) - fog_c);
+}
+
+// r'.y at row 0.
+inline int ray_y0() { return ky * (1 - vh) / 2; }
+
+// The face's plane in view space, for F.qa, qb, qc (see "Texturing" above), with n' = -n in
+// view space in np, Q21. Returns d' = n.cam - d, Q16, which is > 0 for a face we can see.
+inline int32_t face_plane(active_face & F, int32_t * np) {
 	const map::face & f = *F.f;
 	const map::plane & p = planes[f.plane];
 	// World plane, oriented the way the face points.
@@ -253,17 +303,50 @@ NOINLINE void setup_face(active_face & F) {
 		nw[2] = -nw[2];
 		dw = -dw;
 	}
-	// d' = n.cam - d > 0 for a face we can see; n' = -n in view space, Q21.
 	int32_t dp = dot_q14(nw, cam, 30) - dw;
-	if (dp < 1)
-		dp = 1;
-	int32_t np[3] = { -dot_q14(nw, cR, 23), -dot_q14(nw, cD, 23), -dot_q14(nw, cF, 23) };
-	const int ry0 = ky * (1 - vh) / 2; // r'.y at row 0
+	np[0] = -dot_q14(nw, cR, 23);
+	np[1] = -dot_q14(nw, cD, 23);
+	np[2] = -dot_q14(nw, cF, 23);
 	F.qa = 4 * np[0];
 	F.qb = ky * np[1];
-	F.qc = -238 * np[0] + ry0 * np[1] + 240 * np[2];
+	F.qc = -238 * np[0] + ray_y0() * np[1] + 240 * np[2];
+	return dp < 1 ? 1 : dp;
+}
+
+// mode_fog: the fog value g / z - c on screen, fa x + fb y + fc. As 1 / z = Q / (7680 dp)
+// (Q as qa, qb, qc), it is Q k / dp - c, with k = g / 7680 (under 2^17); and as 1 / dp is
+// r / 2^sh, k / dp is m / 2^(sh - 17) with m = k r >> 17, under 2^31. With sh - 17 under 32 (dp
+// under 4 units: the camera all but in the face's plane, so seeing it edge on), the face takes
+// its far end's fog throughout instead.
+COLD void setup_fog(active_face & F, int32_t dp) {
+	int sh;
+	int32_t r = recip_call(static_cast<uint32_t>(dp), &sh);
+	int32_t m = static_cast<int32_t>((static_cast<uint64_t>(fog_k) * static_cast<uint32_t>(r)) >> 17);
+	int s = sh - 17 - 32;
+	if (s < 0) {
+		F.mode &= ~mode_fog;
+		return;
+	}
+	F.fa = mul_hi(F.qa, m) >> s;
+	F.fb = mul_hi(F.qb, m) >> s;
+	F.fc = (mul_hi(F.qc, m) >> s) - fog_c;
+}
+
+// The same for an affine face, which has no use for its plane otherwise.
+COLD void setup_fog_affine(active_face & F) {
+	int32_t np[3];
+	setup_fog(F, face_plane(F, np));
+}
+
+NOINLINE void setup_face(active_face & F) {
+	const map::face & f = *F.f;
+	int32_t np[3];
+	int32_t dp = face_plane(F, np);
+	const int ry0 = ray_y0();
 	F.tex = texdata + textures[f.tex].offset;
-	F.cmap = colormap + f.light * 256;
+	F.cmap = cmap_for(F.level, f.light);
+	if (F.mode & mode_fog)
+		setup_fog(F, dp);
 
 	for (int axis = 0; axis < 2; axis++) {
 		const int32_t * s = axis ? f.t : f.s;
@@ -386,10 +469,9 @@ inline uint32_t pack_step(int32_t du16, int32_t dv16) {
 // The same span in ARM (span_arm.s): returns 0 once drawn, or 1, having drawn nothing, for a
 // span it leaves to the C below (none on the test maps), which then lives in ROM.
 #define SPAN_ARM 1
-static_assert(offsetof(active_face, qa) == 36 && offsetof(active_face, ua) == 48 &&
-                  offsetof(active_face, va) == 60 && offsetof(active_face, ushift) == 72 &&
-                  offsetof(active_face, vshift) == 76 && offsetof(active_face, tex) == 80 &&
-                  offsetof(active_face, cmap) == 84,
+static_assert(offsetof(active_face, qa) == 36 && offsetof(active_face, ua) == 48 && offsetof(active_face, va) == 60 &&
+                  offsetof(active_face, ushift) == 72 && offsetof(active_face, vshift) == 76 &&
+                  offsetof(active_face, tex) == 80 && offsetof(active_face, cmap) == 84,
               "span_arm.s reads active_face at fixed offsets");
 extern "C" int span_arm(active_face * F, int y, int x0, int x1);
 #define SPAN_C COLD
@@ -460,6 +542,52 @@ inline void draw_span(active_face & F, int y, int x0, int x1) {
 #define draw_span draw_span_c
 #endif
 
+// A mode_fog span: each segment takes the fog at its far end (so that a segment reaching the
+// far plane is all fog), and each run of segments with the same fog is drawn as one span.
+// Segment boundaries stay where they would be in one span, so the texels are the same.
+NOINLINE void draw_span_affine(const active_face & F, int y, int x0, int x1);
+
+// The fog of the segment of [x0, x1) from x: the fog value at its far end (it is 1 / z, less
+// farther away).
+inline int seg_fog(const active_face & F, int y, int x, int x1) {
+	int xf = F.fa < 0 ? (x + seg_len < x1 ? x + seg_len : x1) : x;
+	return fog_level(lin(F.fa, xf, F.fb, y, F.fc));
+}
+
+inline void draw_span_cmap(active_face & F, int y, int x0, int x1, int level) {
+	F.cmap = cmap_for(level, F.f->light);
+	if (F.mode & mode_affine)
+		draw_span_affine(F, y, x0, x1);
+	else
+		draw_span(F, y, x0, x1);
+}
+
+// Where the fog changes along the span (rare): a run of segments at a time. In ROM.
+COLD void draw_span_fog_runs(active_face & F, int y, int x0, int x1, int last) {
+	int level = seg_fog(F, y, x0, x1);
+	int xs = x0;
+	for (int x = x0 + seg_len; x <= last; x += seg_len) {
+		int lv = seg_fog(F, y, x, x1);
+		if (lv != level) {
+			draw_span_cmap(F, y, xs, x, level);
+			xs = x;
+			level = lv;
+		}
+	}
+	draw_span_cmap(F, y, xs, x1, level);
+}
+
+// The fog value is linear along the span, so if the first and last segments' fog is the same,
+// so is every segment's. Mostly it is.
+NOINLINE void draw_span_fog(active_face & F, int y, int x0, int x1) {
+	const int last = x0 + ((x1 - x0 - 1) & ~(seg_len - 1)); // the last segment's start
+	int level = seg_fog(F, y, x0, x1);
+	if (seg_fog(F, y, last, x1) == level)
+		draw_span_cmap(F, y, x0, x1, level);
+	else
+		draw_span_fog_runs(F, y, x0, x1, last);
+}
+
 // --- affine faces ------------------------------------------------------------------------
 //
 // When a face's depth hardly varies across it, its texture coordinates are close to linear in
@@ -490,7 +618,7 @@ bool fit_plane(const screen_pos * p, const int32_t * val, int32_t * A, int32_t *
 	int64_t na = du1 * dy2 - du2 * dy1, nb = du2 * dx1 - du1 * dx2; // Q20
 	bool neg = det < 0;
 	int sh;
-	int32_t r = recip(static_cast<uint32_t>(neg ? -det : det), &sh);
+	int32_t r = recip_call(static_cast<uint32_t>(neg ? -det : det), &sh);
 	// value per pixel, Q16: n * 2^4 / det
 	auto solve = [&](int64_t num) -> int32_t {
 		int64_t a = num < 0 ? -num : num;
@@ -534,7 +662,9 @@ NOINLINE bool setup_affine(active_face & F, int n) {
 		return false;
 	F.duv = pack_step(F.au, F.av);
 	F.tex = texdata + textures[f.tex].offset;
-	F.cmap = colormap + f.light * 256;
+	F.cmap = cmap_for(F.level, f.light);
+	if (F.mode & mode_fog)
+		setup_fog_affine(F);
 	F.ready = true;
 	stats.faces_drawn++;
 	stats.faces_affine++;
@@ -564,21 +694,23 @@ inline void cover(active_face & F, int y, int a, int b) {
 		int s = a > gs ? a : gs, e = b < ge ? b : ge;
 		TICK(prof_cover);
 		if (!F.ready) {
-			if (!F.affine || !setup_affine(F, F.n)) {
-				F.affine = false;
+			if (!(F.mode & mode_affine) || !setup_affine(F, F.n)) {
+				F.mode &= ~mode_affine;
 				setup_face(F);
 			}
 			TICK(prof_setup);
 			drew = true;
 		}
-		if (F.affine)
+		if (F.mode == mode_persp)
+			draw_span(F, y, s, e);
+		else if (F.mode == mode_affine)
 			draw_span_affine(F, y, s, e);
 		else
-			draw_span(F, y, s, e);
+			draw_span_fog(F, y, s, e);
 		if (profile_built && profile) { // counted only when profiling: this is hot
 			stats.spans++;
 			stats.pixels += e - s;
-			if (!F.affine)
+			if (!(F.mode & mode_affine))
 				stats.segments += (e - s + seg_len - 1) >> SEG_SHIFT;
 			TICK(prof_span);
 		}
@@ -635,7 +767,7 @@ NOINLINE void cover_rows(active_face & F, int y, int ye) {
 
 // --- clipping and projection -------------------------------------------------------------------
 
-// Signed distance to clip plane k (inside >= 0). 0 near, 1 left, 2 right, 3 top, 4 bottom.
+// Signed distance to clip plane k (inside >= 0). 0 near, 1 left, 2 right, 3 top, 4 bottom, 5 far.
 inline int64_t plane_dist(const view_pos & v, int k) {
 	switch (k) {
 	case 0:
@@ -646,8 +778,10 @@ inline int64_t plane_dist(const view_pos & v, int k) {
 		return static_cast<int64_t>(v.z) - v.x;
 	case 3:
 		return static_cast<int64_t>(cy) * v.z + static_cast<int64_t>(fy) * v.y;
-	default:
+	case 4:
 		return static_cast<int64_t>(cy) * v.z - static_cast<int64_t>(fy) * v.y;
+	default:
+		return static_cast<int64_t>(far_z) - v.z;
 	}
 }
 
@@ -670,7 +804,7 @@ NOINLINE int clip_poly(const view_pos * in, int n, view_pos * out, int k) {
 				num >>= 1;
 			}
 			int sh;
-			int32_t r = recip(static_cast<uint32_t>(den > 0 ? den : 1), &sh);
+			int32_t r = recip_call(static_cast<uint32_t>(den > 0 ? den : 1), &sh);
 			int32_t t = static_cast<int32_t>((num * r) >> (sh - 16)); // Q16, 0..1
 			view_pos c;
 			c.x = a.x + static_cast<int32_t>((static_cast<int64_t>(b.x - a.x) * t) >> 16);
@@ -704,8 +838,8 @@ void transform(int vi, view_vert & out) {
 	// Outside which clip planes (bit k: plane_dist(k) < 0), written out: as a loop over
 	// plane_dist the compiler keeps the switch.
 	int64_t z = out.z, zy = static_cast<int64_t>(cy) * out.z, yy = static_cast<int64_t>(fy) * out.y;
-	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 |
-	            (zy < yy) << 4;
+	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 | (zy < yy) << 4 |
+	            (out.z > far_z) << 5;
 	out.out = o;
 	if (!o)
 		project(out.x, out.y, out.z, &out.sx, &out.sy);
@@ -797,7 +931,7 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 			buf[0][k] = { v.x, v.y, v.z };
 		}
 		int cur_buf = 0;
-		for (int k = 0; k < 5 && n >= 3; k++) {
+		for (int k = 0; k < 6 && n >= 3; k++) {
 			if (!(any & (1 << k)))
 				continue;
 			n = clip_poly(buf[cur_buf], n, buf[cur_buf ^ 1], k);
@@ -861,8 +995,19 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	// times the face's size on screen.
 	int32_t extent = (xmax - xmin) > (ymax - ymin) ? (xmax - xmin) : (ymax - ymin); // Q16
 	// A sky face is one flat colour (map::face_sky), so affine is exact however deep it is.
-	F.affine = (f.flags & map::face_sky) ||
-	           static_cast<int64_t>(zmax - zmin) * (extent >> 8) <= static_cast<int64_t>(zmin) * (4 * affine_err << 8);
+	const bool sky = f.flags & map::face_sky;
+	F.mode =
+	    sky || static_cast<int64_t>(zmax - zmin) * (extent >> 8) <= static_cast<int64_t>(zmin) * (4 * affine_err << 8)
+	        ? mode_affine
+	        : mode_persp;
+	// Fog, but not on the sky: it is the fog's colour already. A face whose fog varies across it
+	// takes it a segment at a time.
+	F.level = 0;
+	if (zmax > fog_start_z && !sky) {
+		F.level = static_cast<uint8_t>(fog_level_z(zmax));
+		if ((zmin > fog_start_z ? fog_level_z(zmin) : 0) != F.level)
+			F.mode |= mode_fog;
+	}
 	cover_rows(F, y, ye);
 	TICK(prof_cover);
 }
@@ -914,15 +1059,15 @@ NOINLINE void mark_visible(int camleaf) {
 	stats.leaves_visible = count;
 }
 
-// Test the box against the frustum's side planes in mask (bit k: plane k). Returns -1 if it is
-// wholly outside one of them, else mask without the planes it is wholly inside: those need no
-// test for anything inside the box.
+// Test the box against the frustum's planes in mask (bit k: plane k; 4 is the far plane).
+// Returns -1 if it is wholly outside one of them, else mask without the planes it is wholly
+// inside: those need no test for anything inside the box.
 int box_culled(const int16_t * mins, const int16_t * maxs, int mask) {
-	for (int k = 0; k < 4; k++) {
+	for (int k = 0; mask >> k; k++) {
 		if (!(mask & (1 << k)))
 			continue;
 		const int32_t * n = frustum[k];
-		int64_t d = 0, span = 0;
+		int64_t d = k == 4 ? far_d : 0, span = 0;
 		for (int i = 0; i < 3; i++) {
 			int32_t c = (static_cast<int32_t>(n[i] > 0 ? maxs[i] : mins[i]) << 16) - cam[i];
 			d += static_cast<int64_t>(n[i]) * c;
@@ -954,7 +1099,7 @@ NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 	int32_t cx = dot_q14(c, cR, 14), ex = dot_q14(e, aR, 14);
 	int32_t cyv = dot_q14(c, cD, 14), ey = dot_q14(e, aD, 14);
 	int s0, s1;
-	int32_t r0 = recip(static_cast<uint32_t>(z0), &s0), r1 = recip(static_cast<uint32_t>(z1), &s1);
+	int32_t r0 = recip_call(static_cast<uint32_t>(z0), &s0), r1 = recip_call(static_cast<uint32_t>(z1), &s1);
 	auto over = [&](int32_t v, bool nearz) -> int32_t { // v / z in Q16
 		return nearz ? static_cast<int32_t>((static_cast<int64_t>(v) * r0) >> (s0 - 16))
 		             : static_cast<int32_t>((static_cast<int64_t>(v) * r1) >> (s1 - 16));
@@ -1024,14 +1169,38 @@ void walk(int n, int planes_left) {
 	walk(nd.children[side ^ 1], planes_left);
 }
 
+// Paint what nothing covered: with fog, what is past the far plane, in the fog's colour; else
+// black. Two pixels a word where it can.
+typedef uint32_t __attribute__((may_alias)) word_alias;
 COLD void fill_gaps() {
+	const uint16_t c = static_cast<uint16_t>(fog_index | fog_index << 8);
+	static uint32_t cc; // in memory, for the DMA to read
+	cc = c | static_cast<uint32_t>(c) << 16;
 	for (int y = 0; y < vh; y++) {
 		scanline & L = lines[y];
 		if (L.n == line_full)
 			continue;
-		for (int i = 0; i < L.n; i++)
-			for (int x = L.s[i]; x < L.e[i]; x++)
-				fb[y * width + x] = 0;
+		for (int i = 0; i < L.n; i++) {
+			uint16_t * p = fb + y * width + L.s[i];
+			uint16_t * e = fb + y * width + L.e[i];
+			if (p < e && (reinterpret_cast<uintptr_t>(p) & 2))
+				*p++ = c;
+			int words = static_cast<int>(e - p) >> 1;
+#if defined(__arm__)
+			if (words) { // DMA 3, 32 bits a unit from a fixed source: the CPU waits till it is done
+				volatile uint32_t * dma3 = reinterpret_cast<volatile uint32_t *>(0x040000D4);
+				dma3[0] = reinterpret_cast<uint32_t>(&cc);
+				dma3[1] = reinterpret_cast<uint32_t>(p);
+				dma3[2] = 0x85000000u | static_cast<uint32_t>(words); // enable, 32 bit, source fixed
+				p += 2 * words;
+			}
+#else
+			for (; words; words--, p += 2)
+				*reinterpret_cast<word_alias *>(p) = cc;
+#endif
+			if (p < e)
+				*p = c;
+		}
 	}
 }
 
@@ -1086,6 +1255,23 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 	memset(occ_worth, 0, sizeof(occ_worth));
 	count_faces(0);
 	memcpy(colormap, section<uint8_t>(blob, map::sec_colormap), sizeof(colormap));
+	far_z = fog_start_z = INT32_MAX;
+	fog_index = 0;
+	if (hdr->sec[map::sec_fog].count) {
+		const map::fog & fg = *section<map::fog>(blob, map::sec_fog);
+		if (fg.bins > max_fog_bins || fg.levels != hdr->sec[map::sec_fogmaps].count)
+			return false;
+		fogmaps = section<uint8_t>(blob, map::sec_fogmaps);
+		far_z = fg.end;
+		fog_start_z = fg.start;
+		fog_g = fg.g;
+		fog_c = fg.c;
+		fog_k = fg.k;
+		fog_bins = fg.bins;
+		fog_bin_bits = fg.bin_bits;
+		fog_index = fg.index;
+		memcpy(fog_bin_level, fg.level, fg.bins + 1);
+	}
 	memcpy(recip_tab, recip_rom, sizeof(recip_tab));
 	for (int i = 1; i < seg_len; i++)
 		inv_len[i] = (65536 + i / 2) / i;
@@ -1139,6 +1325,7 @@ COLD void render(const camera & c, uint16_t * target) {
 		frustum[1][i] = cF[i] - cR[i]; // right:  z - x >= 0
 		frustum[2][i] = cy * cF[i] + fy * cD[i]; // top:    cy z + fy y >= 0
 		frustum[3][i] = cy * cF[i] - fy * cD[i]; // bottom: cy z - fy y >= 0
+		frustum[4][i] = -cF[i]; // far: far - z >= 0
 		aR[i] = cR[i] < 0 ? -cR[i] : cR[i];
 		aD[i] = cD[i] < 0 ? -cD[i] : cD[i];
 		aF[i] = cF[i] < 0 ? -cF[i] : cF[i];
@@ -1146,6 +1333,7 @@ COLD void render(const camera & c, uint16_t * target) {
 	cam_view[0] = dot_q14(cam, cR, 14);
 	cam_view[1] = dot_q14(cam, cD, 14);
 	cam_view[2] = dot_q14(cam, cF, 14);
+	far_d = static_cast<int64_t>(far_z) << 14;
 	for (int y = 0; y < vh; y++) {
 		lines[y].n = 1;
 		lines[y].s[0] = 0;
@@ -1155,7 +1343,7 @@ COLD void render(const camera & c, uint16_t * target) {
 	drew = false;
 	mark_visible(leaf_at(cam));
 	TICK(prof_mark);
-	walk(0, 15);
+	walk(0, far_z == INT32_MAX ? 15 : 31);
 	TICK(prof_walk);
 	fill_gaps();
 	TICK(prof_fill);

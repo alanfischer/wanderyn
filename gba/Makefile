@@ -239,6 +239,8 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # WALK_MAP picks the map: the cathedral by default, or a Wizard Wars map by name (ww_chasm),
 # read from the checkout WW names. Its textures come from WW's two WADs, its sky colour from WW's
 # skybox, and its benchmark cameras from its baked bot waypoints if it has them.
+# WALK_FOG is "START END" in map units: fog from START to all fog at END, the far plane. ww_2fort
+# has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
 WALK_HDRS = src/pmove.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
@@ -254,10 +256,13 @@ WALK := walk_$(WALK_MAP)
 WALK_BLOB := $(B)/$(WALK_MAP).bin
 WALK_HULLS := $(B)/$(WALK_MAP)_hulls.bin
 WW_WPT := $(wildcard $(WW)/maps/waypoints/$(WALK_MAP).gen_wpt)
+ifeq ($(WALK_MAP),ww_2fort)
+WALK_FOG ?= 400 800
+endif
 
 $(WALK_BLOB): tools/convert.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
 	$(PYTHON) tools/convert.py $(WW)/maps/$(WALK_MAP).bsp $(WW)/ww_wad.wad $(WW)/ww_base.wad \
-		--sky $(WW)/sky $(if $(WW_WPT),--waypoints $(WW_WPT)) -o $@
+		--sky $(WW)/sky $(if $(WW_WPT),--waypoints $(WW_WPT)) $(if $(WALK_FOG),--fog $(WALK_FOG)) -o $@
 
 $(WALK_HULLS): tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
 	$(PYTHON) tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp -o $@

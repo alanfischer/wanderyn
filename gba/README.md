@@ -83,6 +83,7 @@ writes one 177 KB blob that the ROM reads in place:
 - one light level per face (0–31) from its lightmap, and a 32-row colormap
 - the PVS decompressed to one bit row per leaf
 - the 64 benchmark cameras
+- with `--fog START END`, a far plane and 16 fogged colormaps (see [WALK.md](WALK.md))
 
 **Renderer** (`src/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
 pixels. On the GBA its hot code is ARM in IWRAM.
@@ -99,6 +100,10 @@ pixels. On the GBA its hot code is ARM in IWRAM.
    - The rest are perspective-correct: exact every 16 pixels with one table reciprocal, linear
      in between.
    - Texel and light come through the colormap, and each pixel is written as a 16-bit pair.
+6. With fog:
+   - A far plane cuts the view.
+   - Colormaps from ROM fog what lies toward it, a face or a 16-pixel segment at a time.
+   - What nothing covers is the fog's colour; without fog it is black.
 
 **ROM** (`src/main_gba.cpp`). It uses mode 4, page-flipped. The half-rows view uses BG2's affine
 scaling to show each row twice. At boot the ROM benchmarks all three views, logs to mGBA's debug
@@ -162,9 +167,9 @@ blocks on one line). Macros stay upper case. The fixed-point values are plain `i
 format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` needs clang-format 20
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
-Memory: IWRAM holds 26 KB of hot code and data plus a stack (2 KB used of 6 KB), with
-1,792 bytes of the code and data region to spare. (The walk ROM, which adds the trace and the
-player move, has 1,520 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
+Memory: IWRAM holds 27 KB of hot code and data plus a stack (2.5 KB used of 4 KB at the least),
+with 992 bytes of the code and data region to spare. (The walk ROM, which adds the trace and the
+player move, has 716 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
 228 KB:
 - textures, copied there if they fit in 96 KB, else read from ROM;
 - the cache of transformed vertices: 4,096 slots, each taken by vertex index modulo 4,096, so a

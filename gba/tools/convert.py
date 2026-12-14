@@ -19,6 +19,10 @@ What goes in, and how it changes on the way:
              merged faces. Faces whose texture name starts with '~' (stained glass) are full
              bright. Unlit faces get a dim floor.
   colormap   32 rows of 256 bytes: row l maps a palette colour to its nearest colour at light l.
+  fog        with --fog START END: fog in the sky's colour, from none at START map units ahead
+             to all fog at END, where the renderer's far plane cuts the view. 16 more
+             colormaps, each the 32 rows seen through more fog (in ROM: 128 KB), and the
+             palette is fitted to fogged texels as well.
   visibility the PVS, decompressed to one bit row per leaf, so the GBA never runs the RLE.
   sky        faces textured "sky" are drawn in one flat colour, full bright: the average of the
              map's skybox (worldspawn's skyname, from --sky), or a grey-blue without one. Their
@@ -61,7 +65,10 @@ NUM_CAMERAS = 64
 ANGLES = 1024         # a full turn, in the GBA's angle units
 
 MAGIC = 0x31424157    # 'WAB1'
-VERSION = 1
+VERSION = 2
+FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
+FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
+FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
 
 
 class Bsp:
@@ -161,15 +168,20 @@ def sky_colour(folder, ents):
     return (96, 104, 120)
 
 
-def build_palette(images):
+def build_palette(images, fog_rgb=None):
     """One 256-colour palette for every texture, at every light level the colormap uses.
     Index 0 is black and 255 is white (kept for the HUD); 254 colours are fitted to the art,
-    sampled bright and dark so that the shaded rows of the colormap have colours to land on."""
+    sampled bright and dark so that the shaded rows of the colormap have colours to land on,
+    and, with fog, part way to the fog colour, for the fog's colormaps."""
     tiles = []
     for rgb in images:
         f = rgb.astype(np.float32)
         for s in (1.0, 0.7, 0.45, 0.25):
             tiles.append((f * s).reshape(-1, 3))
+        if fog_rgb is not None:
+            for s in (1.0, 0.45):
+                for t in (0.35, 0.7):
+                    tiles.append((f * s * (1 - t) + np.float32(fog_rgb) * t).reshape(-1, 3))
     sample = np.concatenate(tiles).clip(0, 255).astype(np.uint8)
     side = int(math.ceil(math.sqrt(len(sample))))
     pad = np.zeros((side * side - len(sample), 3), np.uint8)
@@ -208,12 +220,42 @@ def colormap(palette):
     return np.array(rows, np.uint8)
 
 
+def fog_maps(palette, fog_rgb):
+    """FOG_LEVELS blocks of LIGHT_LEVELS colormap rows: block f - 1 is the colormap seen through
+    fog f / FOG_LEVELS of the way to fog_rgb. The last is all fog."""
+    lit = [palette.astype(np.float32) * light_scale(level) for level in range(LIGHT_LEVELS)]
+    blocks = []
+    for f in range(1, FOG_LEVELS + 1):
+        t = f / FOG_LEVELS
+        blocks += [nearest(palette, c * (1 - t) + np.float32(fog_rgb) * t) for c in lit]
+    return np.array(blocks, np.uint8)
+
+
+def fog_params(start, end, index):
+    """The renderer's fog numbers. It works in steps of 1/z, which is linear across a face on
+    screen: bin b (fog value b * 2^FOG_BIN_BITS) is 1/z = 1/end + b / g, so bin 0 is the far end
+    and bin FOG_BINS the near one. Its fog level is the level at the far edge of the bin.
+      g: fog value = g / z - c, with g = scale * 2^FOG_BIN_BITS and z in map units
+      c: g / end
+      k: g / 7680, for a face's linear fog value (see render.cpp's setup_face)"""
+    scale = FOG_BINS / (1 / start - 1 / end)
+    g = scale * (1 << FOG_BIN_BITS)
+    levels = []
+    for b in range(FOG_BINS + 1):
+        z = 1 / (1 / end + b / scale)
+        levels.append(max(0, min(FOG_LEVELS, round(FOG_LEVELS * (z - start) / (end - start)))))
+    head = struct.pack("<5iBBBB", q16(start), q16(end), round(g), round(g / end), round(g / 7680),
+                       index, FOG_LEVELS, FOG_BINS, FOG_BIN_BITS)
+    body = bytes(levels)
+    return head + body + bytes(-len(body) % 4)
+
+
 def bgr555(palette):
     p = palette.astype(np.int32) >> 3
     return (p[:, 0] | (p[:, 1] << 5) | (p[:, 2] << 10)).astype(np.uint16)
 
 
-MAX_FACE_VERTS = 11  # the GBA renderer's limit: its max_poly, 16, less one for each clip plane
+MAX_FACE_VERTS = 11  # the GBA renderer's limit: its max_poly, 17, less one for each of six clip planes
 
 
 def polygon_area(pts):
@@ -392,6 +434,8 @@ def main():
     ap.add_argument("--palette-png", help="also write the palette and textures as a PNG sheet")
     ap.add_argument("--sky", help="the folder of skybox images, <skyname><side>.tga")
     ap.add_argument("--waypoints", help="the game's baked waypoints, to place the cameras")
+    ap.add_argument("--fog", nargs=2, type=float, metavar=("START", "END"),
+                    help="fog from START map units ahead to all fog at END, the far plane")
     args = ap.parse_args()
 
     bsp = Bsp(args.bsp)
@@ -436,9 +480,20 @@ def main():
     has_sky = any(n.lower() == "sky" for n in tex_names)
     sky_rgb = sky_colour(args.sky, ents) if has_sky else None
     extra = [np.full((8, 8, 3), sky_rgb, np.uint8)] if has_sky else []
-    palette = build_palette([rgb for (_, _, rgb) in small] + extra)
+    # Fog is the sky's colour, so that the sky's faces and what lies past the far plane match.
+    fog_rgb = None
+    if args.fog:
+        fog_rgb = sky_rgb if has_sky else (96, 104, 120)
+        if not 0 < args.fog[0] < args.fog[1] <= 4096:
+            sys.exit("--fog wants 0 < START < END <= 4096")
+        extra.append(np.full((8, 8, 3), fog_rgb, np.uint8))
+    palette = build_palette([rgb for (_, _, rgb) in small] + extra, fog_rgb)
     sky_index = int(nearest(palette, np.array([sky_rgb], np.uint8))[0]) if has_sky else 0
     cmap = colormap(palette)
+    fog = None
+    if args.fog:
+        fog_index = int(nearest(palette, np.array([fog_rgb], np.uint8))[0])
+        fog = (fog_params(args.fog[0], args.fog[1], fog_index), fog_maps(palette, fog_rgb))
     # Every texture is stored 64 x 64, so the GBA's texel fetch uses constant shifts and masks.
     # A smaller one is tiled up: it repeats anyway, so drawing is unchanged.
     tex_idx = []
@@ -606,11 +661,14 @@ def main():
     sections["colormap"] = cmap.tobytes()
     sections["cameras"] = b"".join(
         struct.pack("<3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
+    sections["fog"] = fog[0] if fog else b""
+    sections["fogmaps"] = fog[1].tobytes() if fog else b""
 
     counts = {"planes": len(planes), "nodes": len(nodes), "leaves": len(leafs),
               "marks": len(marks), "faces": len(face_rows), "faceverts": len(facevert_rows),
               "verts": len(verts), "textures": len(small), "texdata": len(texbytes),
-              "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams)}
+              "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams),
+              "fog": 1 if fog else 0, "fogmaps": FOG_LEVELS if fog else 0}
     order = list(counts)
     header_size = 8 + 8 * len(order)
     body, offsets = b"", {}
