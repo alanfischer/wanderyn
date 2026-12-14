@@ -13,6 +13,9 @@
 #   make walk-bench HOP=<hop checkout> [WALK_MAP=ww_chasm WW=<wizardwars checkout>]
 #                   the three together: a player walking a map, timed in mGBA and checked bit
 #                   for bit against the PC (WALK.md)
+#   make lite-bench HOP=<hop checkout with lite::traceable> [WALK_MAP=island]
+#                   bodies in a hop::lite world against the level (src/lite_world.h), timed in
+#                   mGBA and checked bit for bit against the PC (PHYSICS.md)
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
 # a host C++ compiler, and libmgba (headers and library) for `make bench`.
@@ -387,3 +390,35 @@ hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
 	@if diff <(grep '^HF_HASH\|^HF_AGREE' $(B)/hf_gba.txt) <(grep '^HF_HASH\|^HF_AGREE' $(B)/hf_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 .PHONY: hf-bench $(B)/hf_host
+
+# hop::lite in the level (src/lite_bench.cpp): bodies thrown about each camera of WALK_MAP, swept
+# by hop::lite against src/lite_world.h's traceable (the hulls and, on the island, the ground),
+# timed in mGBA and checked bit for bit against the PC. Needs HOP (with lite::traceable) and
+# HOP_GODOT as for the walk.
+LITE_HDRS = src/lite_world.h src/ground_trace.h src/map.h $(TRACE_HDRS) $(HOP)/include/hop/lite.h
+LITE_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
+LITE_EXTRA ?=
+$(B)/lite_bench.o: src/lite_bench.cpp $(LITE_HDRS) src/gba.h src/fixed16_gba.h | hop-check $(B)
+	$(CXX) $(ARCH) -marm -O3 -g $(LITE_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+		-ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter $(LITE_DEFS) $(TRACE_INC) -c $< -o $@
+.PHONY: $(B)/lite_bench.o
+
+LITE_OBJS := $(B)/crt0.o $(B)/lite_bench.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o
+
+$(B)/lite_$(WALK_MAP).elf: $(LITE_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS:wanderyn.map=lite_$(WALK_MAP).map) -specs=nosys.specs $(LITE_OBJS) -lstdc++ -lc -lgcc -o $@
+
+$(B)/lite_$(WALK_MAP).gba: $(B)/lite_$(WALK_MAP).elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNLITE
+	@$(CROSS)size $<
+
+$(B)/lite_host: src/lite_bench.cpp $(LITE_HDRS) | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -Wno-unused-parameter $(LITE_EXTRA) $(TRACE_INC) $< -o $@
+
+lite-bench: $(B)/lite_$(WALK_MAP).gba $(B)/lite_host $(B)/mgba_bench
+	$(B)/mgba_bench $(B)/lite_$(WALK_MAP).gba $(B)/lite_shots 60000 | tee $(B)/lite_$(WALK_MAP)_gba.txt
+	$(B)/lite_host $(WALK_BLOB) $(WALK_HULLS) > $(B)/lite_$(WALK_MAP)_host.txt
+	@if diff <(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_gba.txt) <(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_host.txt) > /dev/null; \
+		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
+.PHONY: lite-bench $(B)/lite_host
