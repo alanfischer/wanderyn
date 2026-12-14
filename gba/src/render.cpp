@@ -66,7 +66,9 @@ constexpr int max_faces = 4096;
 constexpr int max_nodes = 2048;
 constexpr int max_leaves = 2048;
 constexpr int max_gaps = 12; // undrawn runs a scanline can hold
-constexpr int max_poly = 32; // vertices of a face after clipping
+// Vertices of a face after clipping: each of the five clip planes adds at most one to a convex
+// face, so the converter keeps faces to max_poly - 5 (MAX_FACE_VERTS in tools/convert.py).
+constexpr int max_poly = 16;
 constexpr int32_t near_z = 4 << 16; // near plane, map units
 constexpr int seg_len = 1 << SEG_SHIFT; // pixels between exact texture coordinates
 

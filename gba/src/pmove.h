@@ -1,0 +1,303 @@
+// A player walking the map: GoldSrc's player move (pm_shared.c's PM_PlayerMove, walking and in
+// the air) in fixed16, over hop-godot's hull trace. pmove-godot runs the same walk in the game,
+// through Godot's move_and_slide; this is the walk itself, on the GBA, with hull 1.
+//
+// Positions are GoldSrc's: map units, z up, the origin at the centre of hull 1's 32 x 32 x 72
+// box, so the feet are 36 below it and the eye 28 above. Leaves out what the cathedral does
+// not need yet: ducking, water, ladders, movers and base velocity.
+//
+// Integer arithmetic throughout, so the GBA and the PC take the same steps bit for bit.
+#pragma once
+#include <stdint.h>
+
+#include <hop_bsp_hull.h>
+
+namespace pmove {
+
+using F = hop::fixed16;
+using M = hopbsp::hull_math<F>;
+
+inline constexpr F lit(double x) { return M::lit(x); }
+
+// Wanderyn's player (scripts/player.gd) in map units, 40 to the metre: walk 5 m/s, sprint
+// 10, jump 6, gravity 9.8 x 1.5. The rest are pmove's defaults, which are GoldSrc's.
+struct config {
+	F max_speed = lit(400); // sprinting
+	F walk_speed = lit(200);
+	F stop_speed = lit(100);
+	F accelerate = lit(10);
+	F air_accelerate = lit(10);
+	F air_speed_cap = lit(30);
+	F friction = lit(4);
+	F gravity = lit(588);
+	F jump_speed = lit(240);
+	F max_velocity = lit(2000);
+	F step = lit(18);
+	F dt = lit(1.0 / 20); // the tick
+};
+
+inline constexpr int eye_above_origin = 28; // GoldSrc's view offset: the eye 64 above the floor
+inline constexpr int feet_below_origin = 36;
+
+struct player {
+	F origin[3] = {};
+	F velocity[3] = {};
+	bool on_ground = false;
+	bool jump_held = false;
+};
+
+// One tick's input. wish is the horizontal direction to move in, unit length or zero.
+struct command {
+	F wish[2] = {};
+	bool jump = false;
+	bool sprint = false;
+};
+
+// The hull the player is traced through, and a count of the traces.
+struct world {
+	const hopbsp::hull<F> * hull = nullptr;
+	int traces = 0;
+
+	hopbsp::hull_trace<F> trace(const F a[3], const F b[3]) {
+		++traces;
+		return hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID);
+	}
+};
+
+namespace detail {
+
+// a.b with b at most unit length. Two velocities need dot_wide: 182 units/s squared is past
+// fixed16's range.
+inline F dot(const F a[3], const F b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+inline int64_t dot_wide(const F a[3], const F b[3]) {
+	return static_cast<int64_t>(a[0].raw) * b[0].raw + static_cast<int64_t>(a[1].raw) * b[1].raw +
+	       static_cast<int64_t>(a[2].raw) * b[2].raw;
+}
+inline void copy(F d[3], const F s[3]) {
+	d[0] = s[0];
+	d[1] = s[1];
+	d[2] = s[2];
+}
+
+// pm_shared.c's PM_ClipVelocity: out is in with its part into the plane taken off.
+inline void clip_velocity(const F in[3], const F normal[3], F out[3]) {
+	const F stop = lit(0.1);
+	const F backoff = dot(in, normal);
+	for (int i = 0; i < 3; ++i) {
+		out[i] = in[i] - normal[i] * backoff;
+		if (out[i] > -stop && out[i] < stop)
+			out[i] = F {};
+	}
+}
+
+// PM_CatagorizePosition: on the ground if a 2-unit drop lands on a walkable plane, and then
+// down on it.
+inline void categorize(player & p, world & w) {
+	if (p.velocity[2] > lit(180)) {
+		p.on_ground = false;
+		return;
+	}
+	F below[3] = { p.origin[0], p.origin[1], p.origin[2] - lit(2) };
+	const hopbsp::hull_trace<F> tr = w.trace(p.origin, below);
+	p.on_ground = tr.normal[2] >= lit(0.7);
+	if (p.on_ground && !tr.allsolid)
+		copy(p.origin, tr.endpos);
+}
+
+// PM_Friction, without the edge check.
+inline void friction(player & p, const config & k) {
+	const F speed = M::length(p.velocity);
+	if (speed < lit(0.1))
+		return;
+	const F control = speed < k.stop_speed ? k.stop_speed : speed;
+	F fresh = speed - control * k.friction * k.dt;
+	if (fresh < F {})
+		fresh = F {};
+	const F scale = fresh / speed;
+	for (F & v : p.velocity)
+		v = v * scale;
+}
+
+// PM_Accelerate and PM_AirAccelerate: toward wish at up to `cap`, by accel * wish_speed * dt.
+inline void accelerate(player & p, const command & c, F wish_speed, F cap, F accel, const config & k) {
+	if (wish_speed == F {})
+		return;
+	const F current = p.velocity[0] * c.wish[0] + p.velocity[1] * c.wish[1];
+	const F add = (wish_speed < cap ? wish_speed : cap) - current;
+	if (add <= F {})
+		return;
+	F speed = accel * wish_speed * k.dt;
+	if (speed > add)
+		speed = add;
+	p.velocity[0] += speed * c.wish[0];
+	p.velocity[1] += speed * c.wish[1];
+}
+
+// PM_FlyMove: move along velocity for dt, sliding along up to four surfaces.
+inline void fly_move(player & p, world & w, const config & k) {
+	constexpr int max_planes = 5;
+	F planes[max_planes][3];
+	int count = 0;
+	F primal[3], original[3];
+	copy(primal, p.velocity);
+	copy(original, p.velocity);
+	F time_left = k.dt;
+	for (int bump = 0; bump < 4; ++bump) {
+		if (p.velocity[0] == F {} && p.velocity[1] == F {} && p.velocity[2] == F {})
+			break;
+		F end[3];
+		for (int i = 0; i < 3; ++i)
+			end[i] = p.origin[i] + time_left * p.velocity[i];
+		const hopbsp::hull_trace<F> tr = w.trace(p.origin, end);
+		if (tr.allsolid) { // stuck: GoldSrc stops dead
+			p.velocity[0] = p.velocity[1] = p.velocity[2] = F {};
+			return;
+		}
+		if (tr.fraction > F {}) {
+			copy(p.origin, tr.endpos);
+			copy(original, p.velocity);
+			count = 0;
+		}
+		if (!tr.hit)
+			break;
+		time_left = time_left - time_left * tr.fraction;
+		if (count >= max_planes) {
+			p.velocity[0] = p.velocity[1] = p.velocity[2] = F {};
+			break;
+		}
+		copy(planes[count++], tr.normal);
+		// Slide along a plane the result leaves every other plane behind...
+		int i = 0;
+		for (; i < count; ++i) {
+			clip_velocity(original, planes[i], p.velocity);
+			int j = 0;
+			for (; j < count; ++j)
+				if (j != i && dot(p.velocity, planes[j]) < F {})
+					break;
+			if (j == count)
+				break;
+		}
+		if (i == count) { // ...or along the crease of two, or stop in a corner.
+			if (count != 2) {
+				p.velocity[0] = p.velocity[1] = p.velocity[2] = F {};
+				break;
+			}
+			const F * a = planes[0];
+			const F * b = planes[1];
+			const F dir[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+			const F d = dot(dir, p.velocity);
+			for (int n = 0; n < 3; ++n)
+				p.velocity[n] = dir[n] * d;
+		}
+		// Turned back against where it set out: stop, so it doesn't jitter in a corner.
+		if (dot_wide(p.velocity, primal) <= 0) {
+			p.velocity[0] = p.velocity[1] = p.velocity[2] = F {};
+			break;
+		}
+	}
+}
+
+// PM_WalkMove: straight there if nothing is in the way; else slide, and also try the same
+// slide from a step up, and keep whichever went further.
+inline void walk_move(player & p, world & w, const config & k) {
+	p.velocity[2] = F {};
+	F dest[3] = { p.origin[0] + p.velocity[0] * k.dt, p.origin[1] + p.velocity[1] * k.dt, p.origin[2] };
+	hopbsp::hull_trace<F> tr = w.trace(p.origin, dest);
+	if (!tr.hit && !tr.allsolid) {
+		copy(p.origin, tr.endpos);
+		return;
+	}
+	F start[3], start_velocity[3];
+	copy(start, p.origin);
+	copy(start_velocity, p.velocity);
+
+	fly_move(p, w, k); // the slide along the floor
+	F down[3], down_velocity[3];
+	copy(down, p.origin);
+	copy(down_velocity, p.velocity);
+
+	copy(p.origin, start); // the slide from a step up, then back down onto the floor
+	copy(p.velocity, start_velocity);
+	copy(dest, p.origin);
+	dest[2] = dest[2] + k.step;
+	tr = w.trace(p.origin, dest);
+	if (!tr.allsolid)
+		copy(p.origin, tr.endpos);
+	fly_move(p, w, k);
+	copy(dest, p.origin);
+	dest[2] = dest[2] - k.step;
+	tr = w.trace(p.origin, dest);
+	// Landing on nothing, or on a slope too steep to stand on, isn't a step. (A miss leaves
+	// the normal zero, as GoldSrc's does.)
+	bool use_down = tr.normal[2] < lit(0.7);
+	if (!use_down) {
+		if (!tr.allsolid)
+			copy(p.origin, tr.endpos);
+		const F dx = down[0] - start[0], dy = down[1] - start[1];
+		const F ux = p.origin[0] - start[0], uy = p.origin[1] - start[1];
+		use_down = dx * dx + dy * dy > ux * ux + uy * uy;
+	}
+	if (use_down) {
+		copy(p.origin, down);
+		copy(p.velocity, down_velocity);
+	} else {
+		p.velocity[2] = down_velocity[2];
+	}
+}
+
+// pmove-godot's step_down: GoldSrc lets a player walking down stairs or a ramp fall off each
+// step; pmove keeps them on the ground if it is within a step below.
+inline bool step_down(player & p, world & w, const config & k) {
+	F below[3] = { p.origin[0], p.origin[1], p.origin[2] - k.step - lit(1.0 / 64) };
+	const hopbsp::hull_trace<F> tr = w.trace(p.origin, below);
+	if (tr.allsolid || tr.normal[2] < lit(0.7))
+		return false;
+	copy(p.origin, tr.endpos);
+	p.velocity[2] = F {};
+	return true;
+}
+
+} // namespace detail
+
+// One tick: PM_PlayerMove for a walking player, in pmove-godot's order (gravity before the
+// move, and the step down after a walk).
+inline void tick(player & p, const command & c, world & w, const config & k) {
+	using namespace detail;
+	categorize(p, w);
+	const bool moving = c.wish[0] != F {} || c.wish[1] != F {};
+	const F wish_speed = moving ? (c.sprint ? k.max_speed : k.walk_speed) : F {};
+	bool walking = false;
+	if (p.on_ground) {
+		if (c.jump && !p.jump_held) {
+			p.velocity[2] = k.jump_speed;
+			p.on_ground = false;
+			accelerate(p, c, wish_speed, k.air_speed_cap, k.air_accelerate, k);
+		} else {
+			p.velocity[2] = F {};
+			friction(p, k);
+			accelerate(p, c, wish_speed, wish_speed, k.accelerate, k);
+			walking = true;
+		}
+	} else {
+		p.velocity[2] = p.velocity[2] - k.gravity * k.dt;
+		accelerate(p, c, wish_speed, k.air_speed_cap, k.air_accelerate, k);
+	}
+	for (F & v : p.velocity) {
+		if (v > k.max_velocity)
+			v = k.max_velocity;
+		if (v < -k.max_velocity)
+			v = -k.max_velocity;
+	}
+	if (walking)
+		walk_move(p, w, k);
+	else
+		fly_move(p, w, k);
+	categorize(p, w);
+	if (walking && !p.on_ground)
+		p.on_ground = step_down(p, w, k);
+	if (p.on_ground)
+		p.velocity[2] = F {};
+	p.jump_held = c.jump;
+}
+
+} // namespace pmove

@@ -147,6 +147,7 @@ timing is a model.
 | `src/gba.h` | registers, timers, mGBA's log and the stack check |
 | `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
 | `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
+| `src/pmove.h`, `walk_main.cpp`, `screen.h`, `walkdata.s` | walking the cathedral: renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names
@@ -157,7 +158,8 @@ format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` nee
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
 Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.3 KB). It is full:
-anything more there has to come out of the stack's headroom. EWRAM holds
+anything more there has to come out of the stack's headroom. (The walk ROM, which adds the trace
+and the player move, fits with 268 bytes to spare: see [WALK.md](WALK.md).) EWRAM holds
 211 KB: textures, the vertex cache (sized for 4,096 vertices, far more than this map needs) and
 buffers. The ROM is 216 KB.
 
@@ -186,3 +188,7 @@ buffers. The ROM is 216 KB.
      the game's `double` trace on every one of 4,000 traces.
    - **0c, hop on the ARM7** ([PHYSICS.md](PHYSICS.md)): the full simulator takes 12% of the
      CPU at 20 Hz on the mean, against a 20% budget. Its worst ticks still miss.
+
+   **All three together** ([WALK.md](WALK.md)): a player walking the cathedral through GoldSrc's
+   player move takes 3.4% of the CPU, at 6.5 traces a tick. The half-rows view keeps every frame
+   at 15 fps or more with the walk running.

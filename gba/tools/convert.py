@@ -186,7 +186,7 @@ def bgr555(palette):
     return (p[:, 0] | (p[:, 1] << 5) | (p[:, 2] << 10)).astype(np.uint16)
 
 
-MAX_POLY = 32   # the GBA renderer's limit on a face's vertices
+MAX_FACE_VERTS = 11  # the GBA renderer's limit: its max_poly, 16, less one for each clip plane
 
 
 def polygon_area(pts):
@@ -429,7 +429,7 @@ def main():
                 for i in range(len(items)):
                     for j in range(i + 1, len(items)):
                         m = merge_polygons(items[i][0], items[j][0], verts, normal)
-                        if m is not None and len(m) <= MAX_POLY:
+                        if m is not None and len(drop_collinear(m, verts)) <= MAX_FACE_VERTS:
                             items[i] = [m, items[i][1] + items[j][1]]
                             del items[j]
                             merged_away += 1
@@ -454,6 +454,9 @@ def main():
     new_faces = [(pl, side, ti, drop_collinear(vlist, verts), light)
                  for pl, side, ti, vlist, light in new_faces]
     left = sum(len(f[3]) for f in new_faces)
+    worst = max(len(f[3]) for f in new_faces)
+    if worst > MAX_FACE_VERTS:
+        sys.exit(f"a face has {worst} vertices; the renderer takes {MAX_FACE_VERTS}")
     print(f"face vertices: {refs}, {left} without collinear ones", file=sys.stderr)
     for pl, side, ti, vlist, light in new_faces:
         sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]

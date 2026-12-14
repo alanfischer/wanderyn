@@ -14,8 +14,10 @@
 @      400 million random trials).
 @ A quotient that doesn't fit 32 bits (|a| / 2^16 >= |b|) goes to gba_div16_slow, hop's formula
 @ in C, and a power-of-two d is a shift.
+@
+@ Each routine has its own section, so a ROM that doesn't call one doesn't spend IWRAM on it.
 
-    .section .iwram, "ax", %progbits
+    .section .iwram.gba_div16, "ax", %progbits
     .arm
     .align  2
     .global gba_div16
@@ -149,7 +151,7 @@ gba_div16_table:
 
 @ int32_t gba_mul16(int32_t a, int32_t b): a * b / 2^16, rounded toward -infinity: the middle 32
 @ bits of the 64-bit product, as hop's fixed16::mul_raw. For Thumb code, which has no smull.
-    .section .iwram, "ax", %progbits
+    .section .iwram.gba_mul16, "ax", %progbits
     .arm
     .align  2
     .global gba_mul16
@@ -162,6 +164,9 @@ gba_mul16:
     .size   gba_mul16, . - gba_mul16
 
 @ int64_t gba_smull(int32_t a, int32_t b): the whole signed product, for hop's fused sums.
+    .section .iwram.gba_smull, "ax", %progbits
+    .arm
+    .align  2
     .global gba_smull
     .type   gba_smull, %function
 gba_smull:
@@ -178,6 +183,9 @@ gba_smull:
 @      2n is the trial subtrahend at step n, and r0 is left as the remainder raw - root^2.
 @   2. The 8 bits from the zero pairs of the * 2^16: the remainder shifts up two bits, and
 @      the trial is 4 root + 1. The remainder alternates between r0 and r2, under 2^27.
+    .section .iwram.gba_sqrt16, "ax", %progbits
+    .arm
+    .align  2
     .global gba_sqrt16
     .type   gba_sqrt16, %function
 gba_sqrt16:

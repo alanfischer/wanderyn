@@ -14,24 +14,13 @@
 #include "gba.h"
 #include "hud.h"
 #include "render.h"
+#include "screen.h"
 #include "tables.h"
 
 extern "C" const uint8_t map_blob[];
 extern "C" int main();
 
-enum key_bits {
-	key_a = 1,
-	key_b = 2,
-	key_select = 4,
-	key_start = 8,
-	key_right = 16,
-	key_left = 32,
-	key_up = 64,
-	key_down = 128,
-	key_r = 256,
-	key_l = 512
-};
-
+using namespace screen;
 using gba::cpu_hz;
 using gba::cycles;
 using gba::log;
@@ -39,55 +28,11 @@ constexpr int max_cams = 64;
 
 static uint8_t tex_ram[96 * 1024] EWRAM_BSS;
 
-static int shown = 0;
-static uint16_t * back() { return reinterpret_cast<uint16_t *>(0x06000000 + (shown ^ 1) * 0xA000); }
-static void flip() {
-	while (REG_VCOUNT >= 160) {
-	}
-	while (REG_VCOUNT < 160) {
-	}
-	shown ^= 1;
-	REG_DISPCNT = 4 | 0x400 | (shown ? 0x10 : 0);
-}
-
-// "12.3" from cycles per frame.
-static char * fps_text(uint32_t cyc, char * out) {
-	uint32_t tenths = cyc ? (cpu_hz * 10u + cyc / 2) / cyc : 0;
-	char * p = out;
-	hud::utoa(tenths / 10, p);
-	while (*p)
-		p++;
-	*p++ = '.';
-	*p++ = static_cast<char>('0' + tenths % 10);
-	*p = 0;
-	return out;
-}
-
-struct view_config {
-	int rows, focal;
-	const char * name;
-	const char * label;
-};
-static const view_config views[] = {
-	{ 160, 120, "full_120x160", "FULL" },
-	{ 128, 120, "bar_120x128", "BAR" },
-	{ 80, 60, "half_120x80", "HALF" },
-};
-constexpr int num_views = sizeof views / sizeof views[0];
 static int view = 0;
 
-static void set_view(int v) {
+static void show_view(int v) {
 	view = v;
-	renderer::set_view(views[v].rows, views[v].focal);
-	REG_BG2PA = 0x100;
-	REG_BG2PD = views[v].rows == 80 ? 0x80 : 0x100; // show each row twice
-	// Whatever the view leaves below it is the status bar: black on both pages.
-	for (int page = 0; page < 2; page++) {
-		uint16_t * fb = reinterpret_cast<uint16_t *>(0x06000000 + page * 0xA000);
-		int from = views[v].rows == 80 ? renderer::max_rows : views[v].rows;
-		for (int i = from * renderer::width; i < renderer::max_rows * renderer::width; i++)
-			fb[i] = 0;
-	}
+	screen::set_view(v);
 }
 
 struct bench_result {
@@ -112,7 +57,7 @@ static char num[16] EWRAM_BSS;
 static uint32_t sorted[max_cams] EWRAM_BSS;
 
 static void bench_view(int v) {
-	set_view(v);
+	show_view(v);
 	int n = renderer::num_cameras();
 	if (n > max_cams)
 		n = max_cams;
@@ -221,7 +166,7 @@ static void bench() {
 	for (int v = 0; v < num_views; v++)
 		bench_view(v);
 	// On screen: a frame, with the results over it.
-	set_view(0);
+	show_view(0);
 	uint16_t * fb = back();
 	renderer::render(renderer::get_camera(0), fb);
 	int y = 20;
@@ -249,8 +194,6 @@ static void bench() {
 	log(line);
 	log("BENCH DONE");
 }
-
-static uint16_t keys() { return static_cast<uint16_t>(~REG_KEYINPUT & 0x3FF); }
 
 int main() {
 	gba::paint_stack();
@@ -295,7 +238,7 @@ int main() {
 		int32_t turn = static_cast<int32_t>(dt >> 7); // half a turn a second, in Q8 angle units
 		int32_t step = static_cast<int32_t>(dt); // 256 map units a second, in Q16
 		if ((k & key_select) && (k & (key_l | key_r))) {
-			set_view((view + (k & key_r ? 1 : num_views - 1)) % num_views);
+			show_view((view + (k & key_r ? 1 : num_views - 1)) % num_views);
 			while (keys() & (key_l | key_r)) {
 			}
 			k &= ~(key_l | key_r);

@@ -55,10 +55,10 @@ The worst cases are long hitscans, which cross many planes. Each crossing costs 
 
 ### What it costs in a game
 
-An estimate, not yet measured: pmove makes something like 6 to 10 traces a tick for a walking
-body (the ground check, up to four slide moves, the step up and down). At 3,800 cycles each and
-20 ticks a second, that is 3 to 5% of the CPU for each walking body. The player and three
-creatures would take 12 to 20%. Counting pmove's traces is one of the next steps.
+Estimated here as 6 to 10 traces a tick for a walking body, and now measured
+([WALK.md](WALK.md)): GoldSrc's player move, walking the cathedral, makes **6.5 traces a tick**
+on average (median 9, worst 13), and a tick takes 28,162 cycles. That is 3.4% of the CPU at 20
+ticks a second for each walking body. The player and three creatures would take about 14%.
 
 ## How it works
 
@@ -124,8 +124,7 @@ compiling.
 
 ## Next steps
 
-1. **Count pmove's traces** per tick for a walking body, to turn the estimate above into a
-   number.
+1. ~~Count pmove's traces~~: done, in [WALK.md](WALK.md).
 2. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
    of spike 0c collide with the map, and a test that pmove's movement through it matches.
 3. **The island:** its terrain is a heightmap, not BSP, so it needs a second traceable.

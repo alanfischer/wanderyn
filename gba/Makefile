@@ -214,4 +214,44 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 	@if diff <(grep '^TRACE_HASH' $(B)/trace_gba.txt) <(grep '^TRACE_HASH' $(B)/trace_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-.PHONY: all bench profile shots clean hop-check physics-bench trace-bench
+.PHONY: all bench profile shots clean hop-check physics-bench trace-bench walk walk-bench
+
+# Walking the cathedral: the renderer, the hull trace and a player moving through it
+# (src/pmove.h), timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs
+# the same ticks on the PC; walk-bench checks the two agree bit for bit.
+WALK_ISA ?= arm
+WALK_OPT ?= -O3
+WALK_HDRS = src/pmove.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
+
+$(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h src/render.h src/fixed16_gba.h | hop-check $(B)
+	$(CXX) $(ARCH) -m$(WALK_ISA) $(WALK_OPT) -g -std=c++17 -fno-exceptions -fno-rtti \
+		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
+		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -Ibuild -c $< -o $@
+
+$(B)/walkdata.o: src/walkdata.s $(B)/cathedral.bin $(B)/cathedral_hulls.bin
+	$(CC) $(ARCH) -c $< -o $@
+
+WALK_OBJS := $(B)/crt0.o $(B)/walk_main.o $(B)/render.o $(B)/hud.o $(B)/walkdata.o $(B)/fixed16_gba.o \
+             $(B)/fixed16_gba_s.o
+
+$(B)/walk.elf: $(WALK_OBJS) src/gba.ld
+	$(CXX) $(LDFLAGS) -specs=nosys.specs $(WALK_OBJS) -lstdc++ -lc -lgcc -o $@ -Wl,-Map,$(B)/walk.map
+
+$(B)/walk.gba: $(B)/walk.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNWALK
+ifneq ($(GBAFIX),)
+	$(GBAFIX) -tWANDERYNWALK -cWWLK $@
+endif
+	@$(CROSS)size $<
+
+$(B)/walk_host: src/walk_main.cpp src/hud.cpp $(WALK_HDRS) src/map.h | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(TRACE_INC) -Ibuild $< src/hud.cpp -o $@
+
+walk: $(B)/walk.gba
+
+walk-bench: $(B)/walk.gba $(B)/walk_host $(B)/mgba_bench
+	$(B)/mgba_bench $(B)/walk.gba $(B)/walk_shots 60000 | tee $(B)/walk_gba.txt
+	$(B)/walk_host $(B)/cathedral.bin $(B)/cathedral_hulls.bin > $(B)/walk_host.txt
+	@if diff <(grep '^WALK_HASH' $(B)/walk_gba.txt) <(grep '^WALK_HASH' $(B)/walk_host.txt) > /dev/null; \
+		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
