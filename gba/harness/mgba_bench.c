@@ -9,6 +9,7 @@
 // With --profile, between the ROM's "PROFILE START name" and "PROFILE STOP" log lines it steps
 // the CPU an instruction at a time and samples the program counter every 64 cycles, writing
 // OUTDIR/profile_name.txt: one "address samples" line per address (tools/profile.py names them).
+// Regions under the same name add up, so a ROM can profile a chosen subset of its work.
 //
 // Timings come from the ROM itself (timer 2+3 counting CPU cycles), so they are mGBA's model of
 // the hardware: wait states, prefetch and the ARM7's cycle counts.
@@ -41,6 +42,10 @@ static void on_log(struct mLogger * logger, int category, enum mLogLevel level, 
 	if (strncmp(msg, "PROFILE START ", 14) == 0) {
 		if (!rom_samples)
 			return; // not profiling
+		if (strcmp(profile_name, msg + 14) != 0) { // a new name starts afresh; the same one adds up
+			memset(rom_samples, 0, rom_slots * sizeof *rom_samples);
+			memset(iwram_samples, 0, iwram_slots * sizeof *iwram_samples);
+		}
 		snprintf(profile_name, sizeof profile_name, "%.63s", msg + 14);
 		profiling = 1;
 		return;
@@ -92,8 +97,6 @@ static void write_profile(const char * dir) {
 				fprintf(f, "%08x %u\n", 0x03000000u + i * 2, iwram_samples[i]);
 		fclose(f);
 	}
-	memset(rom_samples, 0, rom_slots * sizeof *rom_samples);
-	memset(iwram_samples, 0, iwram_slots * sizeof *iwram_samples);
 }
 
 // Runs one frame's worth of cycles an instruction at a time, sampling the PC.

@@ -28,7 +28,9 @@ MAP_BSP  ?= ../assets/maps/cathedral.bsp
 MAP_WAD  ?= ../assets/maps/textures.wad
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
-CXXFLAGS := $(ARCH) -O2 -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+# RENDER_EXTRA: more flags for the ROM's own code, e.g. -DPROFILE_VIEW=2 (see `make profile`).
+RENDER_EXTRA ?=
+CXXFLAGS := $(ARCH) -O2 -g $(RENDER_EXTRA) -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
             -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
             -Isrc -Ibuild
 LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections \
@@ -80,6 +82,18 @@ $(B)/mgba_bench: harness/mgba_bench.c
 
 bench: $(B)/wanderyn.gba $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/wanderyn.gba $(B)/mgba_shots
+
+# A PC-sample profile of one view's renders that miss 15 fps (PROFILE_VIEW: 0 full, 1 bar,
+# 2 half), by function and source line. Builds the ROM with the profile hook, and drops its
+# objects after, so the next `make` builds the ROM without it.
+PROFILE_VIEW ?= 2
+profile:
+	rm -f $(B)/*.o
+	$(MAKE) $(B)/mgba_bench $(B)/wanderyn.gba RENDER_EXTRA=-DPROFILE_VIEW=$(PROFILE_VIEW)
+	mkdir -p $(B)/profile
+	$(B)/mgba_bench --profile $(B)/wanderyn.gba $(B)/profile
+	$(PYTHON) tools/profile_lines.py $(B)/wanderyn.elf $(B)/profile/profile_render.txt 60
+	rm -f $(B)/*.o
 
 shots: $(B)/native $(B)/cathedral.bin
 	mkdir -p $(B)/shots
@@ -200,4 +214,4 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 	@if diff <(grep '^TRACE_HASH' $(B)/trace_gba.txt) <(grep '^TRACE_HASH' $(B)/trace_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-.PHONY: all bench shots clean hop-check physics-bench trace-bench
+.PHONY: all bench profile shots clean hop-check physics-bench trace-bench

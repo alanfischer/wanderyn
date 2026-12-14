@@ -230,6 +230,28 @@ def merge_polygons(pa, pb, verts, normal):
     return None
 
 
+def drop_collinear(vlist, verts, eps=1 / 64):
+    """vlist without the vertices lying on the line through their neighbours (within eps map
+    units): the BSP's T-junction points. The polygon is the same; each is a vertex less to
+    transform and an edge less to walk."""
+    out = list(vlist)
+    changed = True
+    while changed and len(out) > 3:
+        changed = False
+        for k in range(len(out)):
+            a, p, c = (verts[out[(k + d) % len(out)]] for d in (-1, 0, 1))
+            ac = [c[i] - a[i] for i in range(3)]
+            ap = [p[i] - a[i] for i in range(3)]
+            cr = (ac[1] * ap[2] - ac[2] * ap[1], ac[2] * ap[0] - ac[0] * ap[2],
+                  ac[0] * ap[1] - ac[1] * ap[0])
+            lac = math.sqrt(sum(x * x for x in ac))
+            if lac > 0 and math.sqrt(sum(x * x for x in cr)) / lac < eps:
+                del out[k]
+                changed = True
+                break
+    return out
+
+
 def is_convex(pts, normal):
     m = len(pts)
     for i in range(m):
@@ -428,6 +450,11 @@ def main():
         node_faces.append((first, len(new_faces) - first))
 
     face_rows, facevert_rows = [], []
+    refs = sum(len(f[3]) for f in new_faces)
+    new_faces = [(pl, side, ti, drop_collinear(vlist, verts), light)
+                 for pl, side, ti, vlist, light in new_faces]
+    left = sum(len(f[3]) for f in new_faces)
+    print(f"face vertices: {refs}, {left} without collinear ones", file=sys.stderr)
     for pl, side, ti, vlist, light in new_faces:
         sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
         w0, h0, _ = tex_src[miptex]

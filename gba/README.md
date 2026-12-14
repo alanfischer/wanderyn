@@ -17,26 +17,31 @@ with cart wait states set as carts run them (3/1, prefetch on).
 
 | View | Pixels drawn | Median | 90% of positions at least | Worst | Positions at 15+ fps |
 |---|---|---|---|---|---|
-| Full screen | 120 × 160 (double-wide pixels) | 17.0 fps | 9.6 fps | 6.5 fps | 37 / 64 |
-| Status bar of 32 rows | 120 × 128 | 19.9 fps | 10.5 fps | 7.1 fps | 43 / 64 |
-| Half the rows, each shown twice | 120 × 80 | 29.0 fps | 13.9 fps | 9.7 fps | 54 / 64 |
+| Full screen | 120 × 160 (double-wide pixels) | 17.5 fps | 10.6 fps | 7.3 fps | 39 / 64 |
+| Status bar of 32 rows | 120 × 128 | 20.9 fps | 11.9 fps | 7.9 fps | 46 / 64 |
+| Half the rows, each shown twice | 120 × 80 | 31.0 fps | 15.7 fps | 11.3 fps | 61 / 64 |
 
-**None of the three passes yet. The half-rows view is close**: 54 of 64 positions are at 15 fps or
-more, and passing needs 58. On the full screen, most views run at 15 fps or more, but the open
-nave with its pillars drops to 7–10 fps.
+**The half-rows view passes**: 61 of 64 positions are at 15 fps or more, and passing needs 58.
+The margin is thin: four of the passing positions are within 5% of the budget, and one misses it by
+0.02%. The full screen and the status bar do not pass: most views run at 15 fps or more, but the
+open nave with its pillars drops to 7–11 fps.
 
 ### Where the time goes
 
-Over all 64 positions in the full view (profiled run):
+Over all 64 positions (profiled run):
 
-| Part | Share |
-|---|---|
-| Filling spans (texels, colormap, stores, and the divide every 16 pixels) | 59% |
-| Finding each row's undrawn runs (the coverage lists) | 17% |
-| Transforming, clipping and projecting faces | 11% |
-| The BSP walk, frustum and occlusion tests | 5% |
-| Edge walking | 4% |
-| Texture gradient setup | 3% |
+| Part | Full view | Half rows |
+|---|---|---|
+| Filling spans (texels, colormap, stores, and the divide every 16 pixels) | 62% | 51% |
+| Finding each row's undrawn runs (the coverage lists) | 17% | 15% |
+| Transforming, clipping and projecting faces | 8% | 13% |
+| The BSP walk, frustum and occlusion tests | 5% | 9% |
+| Edge walking | 3% | 4% |
+| Texture gradient setup | 3% | 5% |
+
+In the half-rows view the positions that miss 15 fps are geometry-bound: `make profile` (PC
+samples of those renders in mGBA) puts only about 13% of their time in the pixel loops, and the
+rest spread over the face pipeline, the coverage lists and the walk, none of it above 12%.
 
 The pixel loop itself is near the floor: about 16 cycles a pixel, roughly 310K cycles for a
 full screen, which is a quarter of a 15 fps frame. The rest is per-span and per-face overhead.
@@ -55,9 +60,12 @@ Full view, from the first build to now:
 | Affine texturing for faces where it is within 1 pixel of exact | 13.9 | 7.9 |
 | Converter merges coplanar same-texture faces (857 → 610) | 15.6 | 9.1 |
 | Span counters off the hot path; affine threshold 2 pixels | 17.0 | 9.6 |
+| Converter drops collinear vertices (3,512 → 2,375 face vertices); frustum planes a node is wholly inside go untested below it; edges stored as 16-bit columns | 17.5 | 10.6 |
 
 The affine faces and the face merging leave the picture unchanged to the eye (checked
-frame by frame against the exact renderer).
+frame by frame against the exact renderer). Dropping the collinear vertices changes the polygons'
+edges in 25 pixels over all 192 benchmark frames. It also changes which three vertices an affine
+face's texture fit goes through, which moves about 0.2% of pixels by a texel.
 
 ## How it works
 
@@ -65,7 +73,8 @@ frame by frame against the exact renderer).
 writes one 177 KB blob that the ROM reads in place:
 
 - planes, nodes, leaves and vertices as the BSP has them
-- faces, merged where they share a node, a texture and an edge and stay convex
+- faces, merged where they share a node, a texture and an edge and stay convex, without the
+  collinear vertices the BSP leaves at T-junctions
 - textures resampled to 64 texels a side, put on one global 256-colour palette, and tiled up
   to 64 × 64
 - one light level per face (0–31) from its lightmap, and a 32-row colormap
@@ -103,6 +112,7 @@ cd gba
 make          # build/wanderyn.gba and build/native
 make bench    # run the ROM headless in mGBA: per-camera timings, summaries, screenshots
 make shots    # render every camera on the PC into build/shots.png
+make profile  # PC samples of the half-rows renders that miss 15 fps, by function and line
 ```
 
 **On a real GBA or Game Boy Micro**, the header needs the Nintendo logo, which the hardware
@@ -146,7 +156,8 @@ blocks on one line). Macros stay upper case. The fixed-point values are plain `i
 format in a comment, as in hop's own hot code (`.raw`). That `.clang-format` needs clang-format 20
 or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 
-Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.4 KB). EWRAM holds
+Memory: IWRAM holds 27 KB of hot code and data plus a stack (3 KB used of 4.3 KB). It is full:
+anything more there has to come out of the stack's headroom. EWRAM holds
 211 KB: textures, the vertex cache (sized for 4,096 vertices, far more than this map needs) and
 buffers. The ROM is 216 KB.
 
@@ -154,16 +165,18 @@ buffers. The ROM is 216 KB.
 
 1. **Run it on a Micro.** The ROM benchmarks itself on screen, so a flash cart gives the real
    numbers. mGBA models wait states and prefetch, but not perfectly.
-2. **Close the gap on the slow views.** Candidates, roughly by expected gain:
+2. **Widen the margin, and close the gap on the other views.** Candidates, roughly by
+   expected gain:
    - Write the span setup and the coverage update in hand-scheduled ARM assembly. Together
      they are the largest overhead.
    - Make the per-vertex path cheaper: 32-bit outcodes, and a vertex cache laid out for 32-bit
      reads.
-   - Cull faces by a precomputed bounding box against coverage before transforming them.
-   - Simplify geometry further in the converter: drop collinear vertices, and merge across
-     the node boundaries where that is safe.
-3. **Decide the view.** The half-rows view is nearly there today. A 32-row status bar, as most
-   GBA shooters have, pays for about a fifth of the frame.
+   - Merge faces across the node boundaries where that is safe.
+
+   Tried and dropped: culling each face by a precomputed bounding box, against the frustum and
+   against coverage, before transforming it. The box tests cost as much as the work they save.
+3. **Decide the view.** The half-rows view passes today. A 32-row status bar, as most GBA
+   shooters have, pays for about a fifth of the frame.
 4. **The island** needs a second renderer: its ground is a 128 × 128 heightmap, not BSP
    geometry. That would be a column-based height-field renderer, with the BSP buildings drawn
    into the same coverage lists.

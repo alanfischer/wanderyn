@@ -13,7 +13,7 @@ import re
 
 
 def short(name):
-    name = name.replace("hop::fixed16", "f16")
+    name = name.replace("hop::fixed16", "f16").replace("(anonymous namespace)::", "")
     while True:
         n = re.sub(r"<[^<>]*>", "", name)
         if n == name:

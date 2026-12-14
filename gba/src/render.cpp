@@ -123,7 +123,9 @@ scanline lines[max_rows] IWRAM_DATA;
 int lines_left;
 bool drew; // anything drawn yet this frame
 
-int32_t edge_a[max_rows] EWRAM_BSS, edge_b[max_rows] EWRAM_BSS;
+// A face's edges per row: the first pixel column at or right of the edge. 16 bits, for EWRAM's
+// 16-bit bus.
+int16_t edge_a[max_rows] EWRAM_BSS, edge_b[max_rows] EWRAM_BSS;
 uint16_t * fb;
 
 // ---------------------------------------------------------------------------------------------
@@ -647,7 +649,7 @@ void transform(int vi, view_vert & out) {
 void edge(const screen_pos & p0, const screen_pos & p1) {
 	if (p0.y == p1.y)
 		return;
-	int32_t * dst = p0.y < p1.y ? edge_a : edge_b;
+	int16_t * dst = p0.y < p1.y ? edge_a : edge_b;
 	const screen_pos & top = p0.y < p1.y ? p0 : p1;
 	const screen_pos & bot = p0.y < p1.y ? p1 : p0;
 	int ys = (top.y + 32767) >> 16, ye = (bot.y + 32767) >> 16;
@@ -661,13 +663,9 @@ void edge(const screen_pos & p0, const screen_pos & p1) {
 	int32_t r = recip(static_cast<uint32_t>(bot.y - top.y), &sh);
 	int64_t slope = (static_cast<int64_t>(bot.x - top.x) * r) >> (sh - 16); // Q16 px per row
 	int64_t x = top.x + (((static_cast<int64_t>(ys) << 16) + 32768 - top.y) * slope >> 16);
-	if (ye - ys == 1) {
-		dst[ys] = static_cast<int32_t>(x);
-		return;
-	}
-	int32_t xi = static_cast<int32_t>(x), s = static_cast<int32_t>(slope);
+	int32_t xi = static_cast<int32_t>(x) + 32767, s = static_cast<int32_t>(slope);
 	for (int y = ys; y < ye; y++) {
-		dst[y] = xi;
+		dst[y] = static_cast<int16_t>(xi >> 16);
 		xi += s;
 	}
 }
@@ -777,9 +775,8 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	for (; y < ye; y++) {
 		if (lines[y].n == line_full)
 			continue;
-		int32_t a = edge_a[y], b = edge_b[y];
-		int32_t l = a < b ? a : b, r = a < b ? b : a;
-		int xs = (l + 32767) >> 16, xe = (r + 32767) >> 16;
+		int a = edge_a[y], b = edge_b[y];
+		int xs = a < b ? a : b, xe = a < b ? b : a;
 		if (xs < 0)
 			xs = 0;
 		if (xe > width)
@@ -837,19 +834,26 @@ NOINLINE void mark_visible(int camleaf) {
 	stats.leaves_visible = count;
 }
 
-// Is the box wholly outside one of the frustum's side planes?
-bool box_culled(const int16_t * mins, const int16_t * maxs) {
+// Test the box against the frustum's side planes in mask (bit k: plane k). Returns -1 if it is
+// wholly outside one of them, else mask without the planes it is wholly inside: those need no
+// test for anything inside the box.
+int box_culled(const int16_t * mins, const int16_t * maxs, int mask) {
 	for (int k = 0; k < 4; k++) {
+		if (!(mask & (1 << k)))
+			continue;
 		const int32_t * n = frustum[k];
-		int64_t d = 0;
+		int64_t d = 0, span = 0;
 		for (int i = 0; i < 3; i++) {
 			int32_t c = (static_cast<int32_t>(n[i] > 0 ? maxs[i] : mins[i]) << 16) - cam[i];
 			d += static_cast<int64_t>(n[i]) * c;
+			span += static_cast<int64_t>(n[i] > 0 ? n[i] : -n[i]) * ((static_cast<int32_t>(maxs[i]) - mins[i]) << 16);
 		}
 		if (d < 0)
-			return true;
+			return -1;
+		if (d >= span)
+			mask &= ~(1 << k);
 	}
-	return false;
+	return mask;
 }
 
 // Is everything inside the box hidden behind what is already drawn? The box is bounded in view
@@ -906,7 +910,7 @@ bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 	return true;
 }
 
-void walk(int n) {
+void walk(int n, int planes_left) {
 	if (lines_left <= 0)
 		return;
 	if (n < 0) {
@@ -914,7 +918,7 @@ void walk(int n) {
 		if (leaf_frame[l] != frame)
 			return;
 		const map::leaf & lf = leaves[l];
-		if (box_culled(lf.mins, lf.maxs))
+		if (planes_left && box_culled(lf.mins, lf.maxs, planes_left) < 0)
 			return;
 		for (int i = 0; i < lf.nummarks; i++)
 			face_frame[marks[lf.firstmark + i]] = frame;
@@ -923,7 +927,7 @@ void walk(int n) {
 	if (node_frame[n] != frame)
 		return;
 	const map::node & nd = nodes[n];
-	if (box_culled(nd.mins, nd.maxs))
+	if (planes_left && (planes_left = box_culled(nd.mins, nd.maxs, planes_left)) < 0)
 		return;
 	if (drew && box_occluded(nd.mins, nd.maxs)) {
 		stats.nodes_occluded++;
@@ -936,7 +940,7 @@ void walk(int n) {
 	             30) -
 	            p.dist;
 	int side = d >= 0 ? 0 : 1;
-	walk(nd.children[side]);
+	walk(nd.children[side], planes_left);
 	for (int i = 0; i < nd.numfaces; i++) {
 		int fi = nd.firstface + i;
 		if (face_frame[fi] != frame)
@@ -948,7 +952,7 @@ void walk(int n) {
 		if (lines_left <= 0)
 			return;
 	}
-	walk(nd.children[side ^ 1]);
+	walk(nd.children[side ^ 1], planes_left);
 }
 
 COLD void fill_gaps() {
@@ -1065,7 +1069,7 @@ COLD void render(const camera & c, uint16_t * target) {
 	drew = false;
 	mark_visible(leaf_at(cam));
 	TICK(prof_mark);
-	walk(0);
+	walk(0, 15);
 	TICK(prof_walk);
 	fill_gaps();
 	TICK(prof_fill);

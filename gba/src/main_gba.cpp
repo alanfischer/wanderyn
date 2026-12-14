@@ -119,6 +119,20 @@ static void bench_view(int v) {
 	char * p = hud::cat(line, "VIEW ");
 	hud::cat(p, views[v].name);
 	log(line);
+#ifdef PROFILE_VIEW
+	if (v == PROFILE_VIEW) { // for `make profile`: renders only, of the cameras under 15 fps
+		for (int i = 0; i < n; i++) {
+			renderer::camera c = renderer::get_camera(i);
+			uint32_t t0 = cycles();
+			renderer::render(c, back());
+			if (cycles() - t0 <= cpu_hz / 15)
+				continue;
+			log("PROFILE START render");
+			renderer::render(c, back());
+			log("PROFILE STOP");
+		}
+	}
+#endif
 	log("cam cycles span_cycles leaves nodes occluded tried drawn affine spans segments pixels "
 	    "| mark walk face edge cover setup span fill");
 	for (int i = 0; i < n; i++) {
