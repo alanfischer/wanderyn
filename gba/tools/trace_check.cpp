@@ -57,7 +57,7 @@ double d(int32_t r) { return r / 65536.0; }
 
 struct reference {
 	hopbsp::map_data map;
-	hopbsp::hull h[4];
+	hopbsp::hull<double> h[4];
 	double mins[3], maxs[3];
 };
 
@@ -82,7 +82,7 @@ bool standing_point(const reference & ref, int hull, const double * half, double
 	double a[3], b[3];
 	open_point(ref, hull, a);
 	b[0] = a[0], b[1] = a[1], b[2] = a[2] - 4096;
-	hopbsp::hull_trace t = half ? hopbsp::hull_sweep_box(ref.h[hull], a, b, hopbsp::BLOCK_SOLID, half, 0.0)
+	hopbsp::hull_trace<double> t = half ? hopbsp::hull_sweep_box(ref.h[hull], a, b, hopbsp::BLOCK_SOLID, half, 0.0)
 	                            : hopbsp::hull_sweep(ref.h[hull], a, b);
 	if (!t.hit || t.normal[2] < 0.7)
 		return false;
@@ -94,7 +94,7 @@ bool standing_point(const reference & ref, int hull, const double * half, double
 hulls::trace_input make(int hull, const double a[3], const double b[3], const double * half = nullptr) {
 	hulls::trace_input t {};
 	t.hull = hull;
-	t.blocking = hulls::BLOCK_SOLID;
+	t.blocking = hopbsp::BLOCK_SOLID;
 	for (int i = 0; i < 3; ++i) {
 		t.start[i] = q(a[i]);
 		t.end[i] = q(b[i]);
@@ -158,7 +158,7 @@ std::vector<hulls::trace_input> make_set(const reference & ref, int count) {
 	return set;
 }
 
-hopbsp::hull_trace run_ref(const reference & ref, const hulls::trace_input & t) {
+hopbsp::hull_trace<double> run_ref(const reference & ref, const hulls::trace_input & t) {
 	double a[3], b[3], half[3];
 	bool boxed = false;
 	for (int i = 0; i < 3; ++i) {
@@ -169,7 +169,7 @@ hopbsp::hull_trace run_ref(const reference & ref, const hulls::trace_input & t) 
 	             : hopbsp::hull_sweep(ref.h[t.hull], a, b, t.blocking);
 }
 
-hopbsp::hull_trace run_tree(const hopbsp::hull hs[4], const hulls::trace_input & t) {
+hopbsp::hull_trace<double> run_tree(const hopbsp::hull<double> hs[4], const hulls::trace_input & t) {
 	double a[3], b[3], half[3];
 	bool boxed = false;
 	for (int i = 0; i < 3; ++i) {
@@ -216,12 +216,12 @@ int main(int argc, char ** argv) {
 
 	// The blob: in fixed16, and its trees in double over the BSP's own planes.
 	const std::vector<uint8_t> blob = read_file(argv[2]);
-	hulls::hull hf[4];
+	hopbsp::hull<hop::fixed16> hf[4];
 	if (!hulls::load_hulls(blob.data(), hf)) {
 		fprintf(stderr, "%s: not a hull blob\n", argv[2]);
 		return 1;
 	}
-	hopbsp::hull hd[4];
+	hopbsp::hull<double> hd[4];
 	for (int i = 0; i < 4; ++i) {
 		hd[i].planes = v.planes;
 		hd[i].clipnodes = reinterpret_cast<const hop_bsp::BSPClipNode *>(hf[i].clipnodes);
@@ -243,8 +243,8 @@ int main(int argc, char ** argv) {
 	// 1. The blob's trees in double against the BSP's: every field, exactly.
 	int unfaithful = 0;
 	for (const auto & t : set) {
-		const hopbsp::hull_trace r = run_ref(ref, t);
-		const hopbsp::hull_trace p = run_tree(hd, t);
+		const hopbsp::hull_trace<double> r = run_ref(ref, t);
+		const hopbsp::hull_trace<double> p = run_tree(hd, t);
 		bool same = r.fraction == p.fraction && r.allsolid == p.allsolid && r.hit == p.hit && r.exited == p.exited &&
 		            r.exit_fraction == p.exit_fraction;
 		for (int i = 0; i < 3; ++i)
@@ -266,8 +266,8 @@ int main(int argc, char ** argv) {
 	double worst = -1;
 	for (int k = 0; k < count; ++k) {
 		const auto & t = set[k];
-		const hopbsp::hull_trace r = run_ref(ref, t);
-		const hulls::result f = hulls::run(hf, t);
+		const hopbsp::hull_trace<double> r = run_ref(ref, t);
+		const hopbsp::hull_trace<hop::fixed16> f = hulls::run(hf, t);
 		hash = hulls::hash_result(hash, f);
 		int ki = 0;
 		while (strcmp(kinds[ki], kind_of(t)) != 0)
@@ -311,8 +311,8 @@ int main(int argc, char ** argv) {
 		row(kinds[i], st[i]);
 	row("all", all);
 	if (worst_i >= 0) {
-		const hopbsp::hull_trace r = run_ref(ref, set[worst_i]);
-		const hulls::result f = hulls::run(hf, set[worst_i]);
+		const hopbsp::hull_trace<double> r = run_ref(ref, set[worst_i]);
+		const hopbsp::hull_trace<hop::fixed16> f = hulls::run(hf, set[worst_i]);
 		printf("  worst endpoint: trace %d (%s), fraction %.6f against %.6f\n", worst_i, kind_of(set[worst_i]),
 		       f.fraction.raw / 65536.0, r.fraction);
 	}

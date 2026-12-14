@@ -14,19 +14,16 @@
 namespace hulls {
 
 using F = hop::fixed16;
-using hull = hopbsp::basic_hull<F>;
-using result = hopbsp::basic_hull_trace<F>;
-using hopbsp::BLOCK_SOLID;
 
 // The four hulls of a hull blob, in fixed16. Returns false on a blob that isn't one.
-inline bool load_hulls(const uint8_t * blob, hull out[4]) {
+inline bool load_hulls(const uint8_t * blob, hopbsp::hull<F> out[4]) {
 	int32_t h[16];
 	memcpy(h, blob, sizeof h);
 	if (memcmp(blob, "HUL1", 4) != 0)
 		return false;
 	static_assert(sizeof(hopbsp::fixed_plane) == 20 && sizeof(hopbsp::aligned_clipnode) == 8, "the blob's record sizes");
 	for (int i = 0; i < 4; ++i) {
-		out[i] = hull {};
+		out[i] = hopbsp::hull<F> {};
 		out[i].planes = reinterpret_cast<const hopbsp::fixed_plane *>(blob + h[10]);
 		out[i].node_count = h[2 + i];
 		out[i].root = h[6 + i];
@@ -53,7 +50,7 @@ inline const trace_input * traces(const uint8_t * set) { return reinterpret_cast
 
 // Runs one trace in fixed16. fixed16 is one int32_t, so the Q16.16 fields are read in place:
 // copying them into fixed16 arrays first, GCC calls memcpy, which took a tenth of the time.
-inline result run(const hull hs[4], const trace_input & t) {
+inline hopbsp::hull_trace<F> run(const hopbsp::hull<F> hs[4], const trace_input & t) {
 	static_assert(sizeof(F) == sizeof(int32_t), "fixed16 is its raw value");
 	const F * a = reinterpret_cast<const F *>(t.start);
 	const F * b = reinterpret_cast<const F *>(t.end);
@@ -64,7 +61,7 @@ inline result run(const hull hs[4], const trace_input & t) {
 }
 
 // FNV-1a over a result's fields, to compare the GBA's run with the PC's.
-inline uint64_t hash_result(uint64_t h, const result & r) {
+inline uint64_t hash_result(uint64_t h, const hopbsp::hull_trace<F> & r) {
 	auto mix = [&](int32_t v) {
 		for (int k = 0; k < 4; ++k) {
 			h ^= static_cast<uint8_t>(v >> (8 * k));

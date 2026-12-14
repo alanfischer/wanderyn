@@ -68,7 +68,7 @@ void report(const char * name, const uint32_t * c, int n) {
 }
 
 void run_all(const uint8_t * hull_bytes, const uint8_t * trace_bytes) {
-	hulls::hull hs[4];
+	hopbsp::hull<hop::fixed16> hs[4];
 	if (!hulls::load_hulls(hull_bytes, hs)) {
 		say("not a hull blob");
 		return;
@@ -82,10 +82,10 @@ void run_all(const uint8_t * hull_bytes, const uint8_t * trace_bytes) {
 	for (int i = 0; i < n; ++i) {
 #if defined(__arm__)
 		const uint32_t t0 = gba::cycles();
-		const hulls::result r = hulls::run(hs, set[i]);
+		const hopbsp::hull_trace<hop::fixed16> r = hulls::run(hs, set[i]);
 		cycles[i] = gba::cycles() - t0;
 #else
-		const hulls::result r = hulls::run(hs, set[i]);
+		const hopbsp::hull_trace<hop::fixed16> r = hulls::run(hs, set[i]);
 #endif
 		hash = hulls::hash_result(hash, r);
 	}
