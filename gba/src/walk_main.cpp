@@ -1,5 +1,5 @@
 // Walking the cathedral: the renderer (spike 0a), the hull trace (0b) and a player moving
-// through it (pmove-godot's fixed/pmove.h), in one frame, as a game would run them. The player's
+// through it (pmove-godot's src/pmove.h), in one frame, as a game would run them. The player's
 // traces go through hop: a hop::lite world (pmove_lite.h) whose traceable is the level
 // (lite_world.h), with the player's body its only one.
 //

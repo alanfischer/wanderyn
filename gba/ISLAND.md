@@ -127,7 +127,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
   IWRAM. The grid is read from ROM: mGBA times a random ROM read at about one cycle more than an
   EWRAM read, so copying it buys nothing.
 
-### Walking (`src/ground_trace.h`, `src/lite_world.h`, pmove-godot's `fixed/pmove.h`)
+### Walking (`src/ground_trace.h`, `src/lite_world.h`, pmove-godot's `src/pmove.h`)
 
 - **The surface.** The walkable surface is the seabed grid, its points at the cells' centres,
   each cell two triangles split along (i, j)-(i+1, j+1). The cells are 32 units, twice a
