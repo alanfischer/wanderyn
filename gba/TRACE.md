@@ -125,8 +125,8 @@ compiling.
 ## Next steps
 
 1. ~~Count pmove's traces~~: done, in [WALK.md](WALK.md).
-2. ~~Connect it to hop~~: done. `src/lite_world.h` makes these hulls and the island's ground one
-   `hop::lite::traceable`, and pmove's movement through it is checked against the walk's. See
+2. ~~Connect it to hop~~: done. hop-godot's lite traceables (wired up in `src/lite_world.h`) make
+   these hulls and the island's ground one `hop::lite::traceable`, and pmove's movement through it is checked against the walk's. See
    [PHYSICS.md](PHYSICS.md).
 
 ## Build and run

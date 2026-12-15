@@ -249,6 +249,9 @@ TRACE_OPT ?= -O3
 TRACE_EXTRA ?=
 TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src -Isrc
 TRACE_HDRS = src/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
+# The level hop::lite traces against: hop-godot's lite traceables, which src/lite_world.h wires up.
+LEVEL_HDRS = $(HOP_GODOT)/src/hop_lite_level.h $(HOP_GODOT)/src/hop_bsp_lite_traceable.h \
+	$(HOP_GODOT)/src/hop_heightfield_lite_traceable.h $(HOP_GODOT)/src/hop_heightfield_hull.h
 
 $(HOP_GODOT)/src/hop_bsp_hull.h:
 	@echo "set HOP_GODOT to a hop-godot checkout with src/hop_bsp_hull.h (the hull trace templated on the scalar)"; exit 1
@@ -305,7 +308,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = $(PMOVE_HDRS) src/lite_world.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
+WALK_HDRS = $(PMOVE_HDRS) src/lite_world.h $(LEVEL_HDRS) src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
@@ -403,10 +406,10 @@ hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
 .PHONY: hf-bench $(B)/hf_host
 
 # hop::lite in the level (src/lite_bench.cpp): bodies thrown about each camera of WALK_MAP, swept
-# by hop::lite against src/lite_world.h's traceable (the hulls and, on the island, the ground),
+# by hop::lite against the level (src/lite_world.h: the hulls and, on the island, the ground),
 # timed in mGBA and checked bit for bit against the PC. Needs HOP (with lite::traceable) and
 # HOP_GODOT as for the walk.
-LITE_HDRS = src/lite_world.h $(PMOVE_HDRS) src/walk_script.h src/ground_trace.h src/map.h \
+LITE_HDRS = src/lite_world.h $(LEVEL_HDRS) $(PMOVE_HDRS) src/walk_script.h src/ground_trace.h src/map.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 LITE_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 LITE_EXTRA ?=
