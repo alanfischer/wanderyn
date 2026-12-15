@@ -138,8 +138,8 @@ ISLAND_FOG ?= 1000 2000
 ISLAND_SKY ?= 150 180 205
 
 # The floor each hull walks on (map::ground_hull), grown by hop-godot's heightfield hull: the
-# code src/ground_trace.h traces it with. Its hop is hop-godot's own, unless HOP names one.
-GROW_HOP = $(if $(HOP),$(HOP),$(HOP_GODOT)/extern/hop)
+# code src/ground_trace.h traces it with.
+GROW_HOP = $(HOP)
 $(B)/grow_ground: tools/grow_ground.cpp src/map.h $(HOP_GODOT)/src/hop_heightfield_hull.h $(HOP_GODOT)/src/hop_bsp_hull.h | $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(GROW_HOP)/include -I$(HOP_GODOT)/src -Isrc $< -o $@
 
@@ -180,10 +180,11 @@ shots: $(B)/native $(B)/cathedral.bin
 clean:
 	rm -rf $(B)
 
-# Spike 0c: hop on the ARM7. HOP is a checkout of github.com/alanfischer/hop new enough to have
-# examples/scenes.h (hop-godot's pinned one is older). PHYS_ISA picks Thumb or ARM code for
-# hop, run from ROM; PHYS_FAST_DIV=1 gives fixed16's divide to the ARM routine in IWRAM.
-HOP      ?=
+# Spike 0c: hop on the ARM7. HOP is a checkout of github.com/alanfischer/hop with lite::traceable
+# and examples/scenes.h: hop-godot's own (extern/hop-godot/extern/hop) by default. PHYS_ISA picks
+# Thumb or ARM code for hop, run from ROM; PHYS_FAST_DIV=1 gives fixed16's divide to the ARM
+# routine in IWRAM.
+HOP      ?= $(HOP_GODOT)/extern/hop
 PHYS_ISA ?= arm
 PHYS_OPT ?= -O3
 PHYS_FAST_DIV ?= 1
@@ -207,7 +208,8 @@ PHYS_INC = -I$(HOP)/include -I$(HOP)/examples
 
 hop-check:
 	@test -n "$(HOP)" -a -f "$(HOP)/examples/scenes.h" || \
-		{ echo "set HOP to a checkout of github.com/alanfischer/hop (with examples/scenes.h)"; exit 1; }
+		{ echo "set HOP to a checkout of github.com/alanfischer/hop (with examples/scenes.h), or run"; \
+		  echo "git submodule update --init --recursive extern/hop-godot for hop-godot's"; exit 1; }
 
 $(B)/physics_bench.o: src/physics_bench.cpp src/gba.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -m$(PHYS_ISA) $(PHYS_OPT) -g $(PHYS_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \

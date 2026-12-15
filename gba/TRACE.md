@@ -133,7 +133,7 @@ compiling.
 
 ```sh
 cd gba
-make trace-bench HOP=/path/to/hop   # check on the PC, run in mGBA, then compare the hashes
+make trace-bench   # check on the PC, run in mGBA, then compare the hashes
 ```
 
 It uses wanderyn's `extern/hop-godot` (`git submodule update --init extern/hop-godot`), or a
