@@ -29,10 +29,11 @@
 #include <new>
 
 #include "hull_blob.h"
-#include "lite_player.h"
 #include "lite_world.h"
 #include "map.h"
 #include "walk_script.h"
+
+#include <pmove_lite.h>
 
 #if defined(__arm__)
 #include "gba.h"
@@ -57,7 +58,7 @@ using F = lite_world::F;
 using V = lite_world::vec;
 using world_t = hop::lite::world<F, 16, 8, true>;
 using collider = hop::lite::collider<F>;
-using player_world = lite_player::world<world_t>;
+using player_world = pmove_lite::world<world_t, lite_world::level>;
 
 #if defined(__arm__)
 void say(const char * s) { gba::log(s); }
@@ -77,7 +78,7 @@ uint32_t cycles_[sample_capacity];
 uint32_t player_cycles_[sample_capacity];
 world_t world_;
 uint64_t hash_ = 0xcbf29ce484222325ull;
-const pmove::config config_;
+constexpr pmove::config config_ = walk_script::player_config();
 
 struct counts {
 	int map = 0, body = 0; // map: the level, the BSP or the ground
@@ -170,7 +171,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 	player_world pw;
 	pw.lite = &world_;
 	pw.level = &lvl;
-	pw.self = player_body_ = lite_player::add(world_, w.player);
+	player_body_ = pw.add(w.player);
 	const int bodies = world_.body_count();
 
 	hits_ = counts {};
@@ -199,7 +200,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 #endif
 		const uint32_t t0 = now();
 		pmove::tick(w.player, cmd, pw, config_);
-		lite_player::place(world_, pw.self, w.player);
+		pw.place(w.player);
 		const uint32_t t1 = now();
 		world_.update(dt);
 		cyc[t] = now() - t0;

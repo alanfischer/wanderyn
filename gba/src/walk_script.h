@@ -11,12 +11,24 @@
 #include "ground_trace.h"
 #include "hull_blob.h"
 #include "map.h"
-#include "pmove.h"
 #include "tables.h"
+
+#include <pmove.h>
 
 namespace walk_script {
 
 using F = pmove::F;
+
+// Wanderyn's player (scripts/player.gd) in map units, 40 to the metre: walk 5 m/s, sprint 10,
+// jump 6, gravity 9.8 x 1.5. The rest are pmove's defaults, which are GoldSrc's.
+inline constexpr pmove::config player_config() {
+	pmove::config k;
+	k.max_speed = pmove::lit(400); // sprinting
+	k.walk_speed = pmove::lit(200);
+	k.gravity = pmove::lit(588);
+	k.jump_speed = pmove::lit(240);
+	return k;
+}
 
 // Where the walk starts: the renderer blob's camera 0, the player start, at eye height. On the
 // island, camera 1: the start is on a steep shore at the south tip, which leads the walk into the

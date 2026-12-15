@@ -285,13 +285,14 @@ threshold (`test_lite`'s slanted wall).
 
 ### The player in the world
 
-`src/lite_player.h` puts the player into the lite world, and is the only world pmove has. pmove
-(`src/pmove.h`) moves the player; every trace it makes goes through the lite world, so the player
+pmove-godot's `fixed/pmove_lite.h` (in `extern/pmove-godot`) puts the player into the lite world,
+and is the only world pmove has. pmove (`fixed/pmove.h` there) moves the player; every trace it makes goes through the lite world, so the player
 meets creatures and crates as well as the level. And the player is a body in the world, so they
 meet it. The walk ROM runs this way too, with the player's body the world's only one.
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
   player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
-  BSP's hull nor the ground; only `lite_player` and `lite_world` do.
+  BSP's hull nor the ground, and nor does `pmove_lite`: only `lite_world` does. Both moved to
+  pmove-godot so Wizard Wars can have them; `src/walk_script.h` sets Wanderyn's speeds.
 - **A static body that moves.** The player's body is static, so lite never moves it and nothing
   pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where
   pmove left the player, with its velocity, and a bounce off the player sees how fast it moves.
@@ -413,7 +414,6 @@ line, which shows where inside hop's large inlined functions the time goes.
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable` |
-| `src/lite_player.h` | pmove's world: the player's traces through a lite world, and its body in it |
 | `src/lite_bench.cpp` | bodies and the player in a lite world, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |

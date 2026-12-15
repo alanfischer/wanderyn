@@ -1,7 +1,7 @@
 // Walking the cathedral: the renderer (spike 0a), the hull trace (0b) and a player moving
-// through it (src/pmove.h), in one frame, as a game would run them. The player's traces go
-// through hop: a hop::lite world (lite_player.h) whose traceable is the level (lite_world.h),
-// with the player's body its only one.
+// through it (pmove-godot's fixed/pmove.h), in one frame, as a game would run them. The player's
+// traces go through hop: a hop::lite world (pmove_lite.h) whose traceable is the level
+// (lite_world.h), with the player's body its only one.
 //
 // A scripted player (walk_script.h) wanders the map from the player start. On the GBA, at boot:
 //
@@ -26,10 +26,11 @@
 
 #include "hud.h"
 #include "hull_blob.h"
-#include "lite_player.h"
 #include "lite_world.h"
-#include "pmove.h"
 #include "walk_script.h"
+
+#include <pmove.h>
+#include <pmove_lite.h>
 
 #if defined(__arm__)
 #include "gba.h"
@@ -64,13 +65,13 @@ using walk_script::walk_state;
 walk_state start_at(const start_pose & s) { return walk_script::start_at(s, ground_); }
 
 hopbsp::hull<F> hulls_[4] EWRAM_BSS; // read once a trace: IWRAM is the renderer's
-const pmove::config config_;
+constexpr pmove::config config_ = walk_script::player_config();
 
 // The level as hop sees it, set once the blobs are in hand, and the lite world the player walks
 // in: the level, and the player's body. Built in place: as globals, their destructors would be
 // registered to run at exit, which brings newlib's atexit into IWRAM, and nothing exits on a cart.
 using lite_t = hop::lite::world<F, 1, 1, true>;
-using player_world = lite_player::world<lite_t>;
+using player_world = pmove_lite::world<lite_t, lite_world::level>;
 alignas(lite_world::level) uint8_t level_mem_[sizeof(lite_world::level)] EWRAM_BSS;
 alignas(lite_t) uint8_t lite_mem_[sizeof(lite_t)] EWRAM_BSS;
 lite_world::level * level_ EWRAM_BSS;
@@ -89,14 +90,14 @@ player_world world_for(const pmove::player & p) {
 	player_world w;
 	w.lite = lite_;
 	w.level = level_;
-	w.self = lite_player::add(*lite_, p);
+	w.add(p);
 	return w;
 }
 
 // One tick of the player, and its body after it.
 void tick(walk_state & w, const pmove::command & c, player_world & world) {
 	pmove::tick(w.player, c, world, config_);
-	lite_player::place(*lite_, world.self, w.player);
+	world.place(w.player);
 }
 
 uint32_t tick_cycles_[bench_ticks] EWRAM_BSS;

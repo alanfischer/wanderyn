@@ -10,7 +10,7 @@
 #   make trace-bench HOP=<hop checkout> [HOP_GODOT=<hop-godot checkout>]
 #                   spike 0b: hop-godot's BSP hull trace in fixed16, checked against the same
 #                   trace in double on the PC, then timed in mGBA and checked bit for bit
-#   make walk-bench HOP=<hop checkout> [WALK_MAP=ww_chasm WW=<wizardwars checkout>]
+#   make walk-bench HOP=<hop checkout> [WALK_MAP=ww_chasm WW=<wizardwars checkout>] [PMOVE=<pmove-godot>]
 #                   the three together: a player walking a map, timed in mGBA and checked bit
 #                   for bit against the PC (WALK.md)
 #   make lite-bench HOP=<hop checkout with lite::traceable> [WALK_MAP=island]
@@ -130,6 +130,9 @@ profile:
 # renderer ROM's benchmark. ISLAND_FOG is "START END" in map units, the far plane at END.
 ISLAND_BSP ?= ../assets/maps/island.bsp
 HOP_GODOT ?= ../extern/hop-godot
+# The player move in fixed16 (fixed/pmove.h) and its hop::lite world (fixed/pmove_lite.h).
+PMOVE ?= ../extern/pmove-godot
+PMOVE_HDRS = $(PMOVE)/fixed/pmove.h $(PMOVE)/fixed/pmove_lite.h
 ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
 ISLAND_FOG ?= 1000 2000
 ISLAND_SKY ?= 150 180 205
@@ -244,7 +247,7 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 TRACE_ISA ?= arm
 TRACE_OPT ?= -O3
 TRACE_EXTRA ?=
-TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -Isrc
+TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/fixed -Isrc
 TRACE_HDRS = src/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
 
 $(HOP_GODOT)/src/hop_bsp_hull.h:
@@ -289,9 +292,10 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 
 .PHONY: all bench buckets profile shots island island-bench island-shots clean hop-check physics-bench trace-bench walk walk-bench
 
-# Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h, its
-# traces through a hop::lite world: src/lite_player.h), timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
-# on the PC; walk-bench checks the two agree bit for bit.
+# Walking a map: the renderer, the hull trace and a player moving through it (pmove-godot's
+# fixed/pmove.h, its traces through a hop::lite world: fixed/pmove_lite.h), timed together. Needs
+# HOP and HOP_GODOT as for the trace bench, and PMOVE (extern/pmove-godot by default). walk_host
+# runs the same ticks on the PC; walk-bench checks the two agree bit for bit.
 #
 # WALK_MAP picks the map: the cathedral by default, the island (its ground too: src/ground_trace.h),
 # or a Wizard Wars map by name (ww_chasm),
@@ -301,7 +305,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = src/pmove.h src/lite_player.h src/lite_world.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
+WALK_HDRS = $(PMOVE_HDRS) src/lite_world.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
@@ -402,7 +406,7 @@ hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
 # by hop::lite against src/lite_world.h's traceable (the hulls and, on the island, the ground),
 # timed in mGBA and checked bit for bit against the PC. Needs HOP (with lite::traceable) and
 # HOP_GODOT as for the walk.
-LITE_HDRS = src/lite_world.h src/lite_player.h src/pmove.h src/walk_script.h src/ground_trace.h src/map.h \
+LITE_HDRS = src/lite_world.h $(PMOVE_HDRS) src/walk_script.h src/ground_trace.h src/map.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 LITE_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 LITE_EXTRA ?=

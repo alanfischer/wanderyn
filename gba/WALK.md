@@ -5,8 +5,9 @@ This is the first step of the GBA port plan's Phase 2 (`wizardwars/plans/gba_por
 ROM:
 - the renderer (0a, [README.md](README.md));
 - the hull trace in fixed16 (0b, [TRACE.md](TRACE.md));
-- a player moved through that trace by GoldSrc's player move, ported to fixed16 (`src/pmove.h`),
-  its traces going through a hop::lite world (`src/lite_player.h`) whose traceable is the level
+- a player moved through that trace by GoldSrc's player move, ported to fixed16 (pmove-godot's
+  `fixed/pmove.h`), its traces going through a hop::lite world (its `fixed/pmove_lite.h`) whose
+  traceable is the level
   (`src/lite_world.h`).
 
 The D-pad drives the player, and the frame draws what they see.
@@ -86,11 +87,12 @@ is ARM at -O3 from ROM, as in spike 0b. Only the divide and the renderer's hot l
 
 ## The player move
 
-`src/pmove.h` is GoldSrc's `PM_PlayerMove` (pm_shared.c) for a player walking and in the air, in
-hop's `fixed16`. The game's pmove-godot descends from the same code.
+pmove-godot's `fixed/pmove.h` (in `extern/pmove-godot`, shared with Wizard Wars) is GoldSrc's
+`PM_PlayerMove` (pm_shared.c) for a player walking and in the air, in hop's `fixed16`: the
+library's GDScript walk, which the game runs, in integers.
 
 **It knows nothing of the level.** pmove asks a world to trace the player's box, to probe with a
-point, and whether a point is in water. The world is hop's: `lite_player::world`, over a
+point, and whether a point is in water. The world is hop's: `pmove_lite::world`, over a
 `hop::lite` world whose traceable is the level (`src/lite_world.h`: hop-godot's hull trace, and on
 the island the ground), with the player a body in it. So creatures and crates in that world block
 the player as the walls do ([PHYSICS.md](PHYSICS.md)). In the walk ROM the player's is the only
@@ -118,7 +120,8 @@ The pieces:
 ww_chasm needed it. A player who falls into its river without swimming sinks into the riverbed's V and
 can never leave. GoldSrc would have them swim.
 
-The speeds are Wanderyn's player's (`scripts/player.gd`), at 40 map units to the metre:
+The speeds are Wanderyn's player's (`scripts/player.gd`, set by `walk_script::player_config`; pmove's
+defaults are Half-Life's), at 40 map units to the metre:
 - walk at 200 units a second and sprint at 400;
 - jump at 240;
 - gravity of 588.
@@ -444,8 +447,9 @@ tick.
 
 | Path | What |
 |---|---|
-| `src/pmove.h` | the player move, in fixed16, over any world |
-| `src/lite_player.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
+| `extern/pmove-godot/fixed/pmove.h` | the player move, in fixed16, over any world |
+| `extern/pmove-godot/fixed/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
+| `src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
 | `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`, and what is water |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
