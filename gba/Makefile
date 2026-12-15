@@ -129,13 +129,20 @@ profile:
 # The island: its BSP (the buildings) and its ground (tools/ground.py, src/ground.cpp), in the
 # renderer ROM's benchmark. ISLAND_FOG is "START END" in map units, the far plane at END.
 ISLAND_BSP ?= ../assets/maps/island.bsp
+HOP_GODOT ?= ../extern/hop-godot
 ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
 ISLAND_FOG ?= 1000 2000
 ISLAND_SKY ?= 150 180 205
 
-$(B)/island.bin: tools/convert.py tools/ground.py $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+# The floor each hull walks on (map::ground_hull), grown by hop-godot's heightfield hull: the
+# code src/ground_trace.h traces it with. Its hop is hop-godot's own, unless HOP names one.
+GROW_HOP = $(if $(HOP),$(HOP),$(HOP_GODOT)/extern/hop)
+$(B)/grow_ground: tools/grow_ground.cpp src/map.h $(HOP_GODOT)/src/hop_heightfield_hull.h $(HOP_GODOT)/src/hop_bsp_hull.h | $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(GROW_HOP)/include -I$(HOP_GODOT)/src -Isrc $< -o $@
+
+$(B)/island.bin: tools/convert.py tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
 	$(PYTHON) tools/convert.py $(ISLAND_BSP) $(MAP_WAD) --ground $(ISLAND_GROUND) --sky-rgb $(ISLAND_SKY) \
-		--fog $(ISLAND_FOG) -o $@
+		--fog $(ISLAND_FOG) --grow-ground $(B)/grow_ground -o $@
 
 $(B)/islanddata.o: src/mapdata.S $(B)/island.bin
 	$(CC) $(ARCH) -DMAP_BLOB='"$(B)/island.bin"' -c $< -o $@
@@ -234,7 +241,6 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 # fixed16 on the GBA. HOP_GODOT is a hop-godot checkout with that header; trace_check writes
 # the trace set and measures the fixed16 trace against the double one. TRACE_ISA and TRACE_OPT
 # as for hop.
-HOP_GODOT ?= ../extern/hop-godot
 TRACE_ISA ?= arm
 TRACE_OPT ?= -O3
 TRACE_EXTRA ?=

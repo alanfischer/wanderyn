@@ -159,7 +159,8 @@ timing is a model.
 | `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
 | `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
 | `tools/ground.py`, `src/ground.cpp`, `ground.h`, `ground_arm.s` | the island's ground: from the terrain mesh to the blob, and the column renderer (ARM loops in `ground_arm.s`): see [ISLAND.md](ISLAND.md) |
-| `src/ground_trace.h` | a sweep against the ground's heightfield, for pmove |
+| `src/ground_trace.h` | a box's sweep over the ground, as hop-godot's heightfield hull, for pmove and lite |
+| `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob, with the same hull code |
 | `src/lite_world.h`, `lite_player.h`, `lite_bench.cpp` | the level, and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
 | `src/pmove.h`, `walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |

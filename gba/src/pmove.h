@@ -82,11 +82,11 @@ struct world {
 
 	hopbsp::hull_trace<F> trace(const F a[3], const F b[3]) {
 		++traces;
-		return with_ground(hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID), a, b, feet_below_origin << 16);
+		return with_ground(hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID), a, b, 1, feet_below_origin << 16);
 	}
 	hopbsp::hull_trace<F> probe(const F a[3], const F b[3]) {
 		++traces;
-		return with_ground(hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID), a, b, 0);
+		return with_ground(hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID), a, b, 0, 0);
 	}
 	bool liquid_at(const F p[3]) const {
 		if (ground && p[2] < ground_trace::water_level(*ground))
@@ -96,10 +96,11 @@ struct world {
 	}
 
 private:
-	hopbsp::hull_trace<F> with_ground(const hopbsp::hull_trace<F> & tr, const F a[3], const F b[3], int32_t below) {
+	// The ground's sweep on hull `h`'s grid (the player's box, or the point), as the BSP's.
+	hopbsp::hull_trace<F> with_ground(const hopbsp::hull_trace<F> & tr, const F a[3], const F b[3], int h, int32_t below) {
 		if (!ground || tr.allsolid)
 			return tr;
-		hopbsp::hull_trace<F> g = ground_trace::sweep(*ground, a, b, below);
+		hopbsp::hull_trace<F> g = ground_trace::sweep(ground_trace::field_of(*ground, h), a, b, below);
 		return g.hit && g.fraction < tr.fraction ? g : tr;
 	}
 };

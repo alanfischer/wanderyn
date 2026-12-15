@@ -71,7 +71,7 @@ NUM_CAMERAS = 64
 ANGLES = 1024         # a full turn, in the GBA's angle units
 
 MAGIC = 0x31424157    # 'WAB1'
-VERSION = 3
+VERSION = 4
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
 FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
@@ -467,6 +467,8 @@ def main():
     ap.add_argument("--ground-scale", type=float, default=3.8, help="the scene's stretch of its heights")
     ap.add_argument("--ground-lift", type=float, default=2.8, help="the scene's lift of it, metres")
     ap.add_argument("--water", type=float, default=-5.0, help="the water's level, metres")
+    ap.add_argument("--grow-ground", metavar="TOOL",
+                    help="tools/grow_ground.cpp, built: bakes the floor each hull walks on")
     args = ap.parse_args()
 
     bsp = Bsp(args.bsp)
@@ -709,11 +711,13 @@ def main():
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
     if ground:
+        if not args.grow_ground:
+            sys.exit("--ground needs --grow-ground: the walk traces the floor its hulls grow")
         lit, heights, _, x0, y0, spacing, seabed = ground
         if args.fog and args.fog[1] * math.sqrt(2) > ground_mod.MARGIN * spacing:
             sys.exit("--fog END is past the ground's margin of water: a ray could leave its grid")
         gidx = to_palette(palette, lit, True)
-        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index, seabed)
+        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index, seabed, args.grow_ground)
     else:
         sections["ground"] = b""
 

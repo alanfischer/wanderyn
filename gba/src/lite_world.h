@@ -13,8 +13,10 @@
 // rounding is lost there, as hop-godot loses it. The hull is GoldSrc's pick by size, as
 // hop-godot's trace_solid picks it (hull_for_size): under 32 units wide, hull 0 expanded by the
 // box as the walk descends it; else hull 1, 2 or 3, which the compiler expanded for its own box,
-// the mover's low corner on the hull's. Against the ground (ground_trace.h) a collider is the
-// point under its middle, its box's depth below its centre.
+// the mover's low corner on the hull's. Against the ground (ground_trace.h) the same hull picks
+// the grid: a sized hull's centre over the floor grown by its footprint, so the box stands on the
+// highest floor under it; hull 0's, the point under its middle; its box's depth below its centre
+// either way.
 //
 // Integer arithmetic throughout, so the GBA and the PC agree bit for bit.
 #pragma once
@@ -98,7 +100,8 @@ public:
 			b[i] = a[i] + d[i];
 		trace_map(result, a, b, d, e);
 		if (ground_ && !(result.hit && result.time == F {} && result.depth > F {}))
-			trace_ground(result, a, b, d, e[2].raw);
+			trace_ground(result, ground_trace::field_of(*ground_, hull_for_size(e[0] + e[0], e[2] + e[2])), a, b, d,
+			             e[2].raw);
 	}
 
 private:
@@ -170,12 +173,13 @@ private:
 		}
 	}
 
-	// The ground: the point under the centre, `below` (Q16 units) under it. Its sweep stops at
-	// the last point clear of the ground; one that starts under it stops where it would sink
+	// The ground: the centre over its hull's grid, `below` (Q16 units) under it. Its sweep stops
+	// DIST_EPSILON clear of the surface; one that starts under it stops where it would sink
 	// further.
-	void trace_ground(hop::lite::trace_hit<F> & result, const F a[3], const F b[3], const F d[3], int32_t below) {
+	void trace_ground(hop::lite::trace_hit<F> & result, const ground_trace::field & f, const F a[3], const F b[3],
+	                  const F d[3], int32_t below) {
 		int32_t dx, dy;
-		const int32_t clear = a[2].raw - below - ground_trace::height(*ground_, a[0].raw, a[1].raw, &dx, &dy);
+		const int32_t clear = a[2].raw - below - ground_trace::height(f, a[0].raw, a[1].raw, &dx, &dy);
 		if (clear < ground_skin) {
 			// Touching it, or in it, and moving along it or off it: not blocked by it (the
 			// traceable's rule), and lite drops such a hit. But reported, the touch would hide
@@ -189,13 +193,13 @@ private:
 			// On a steep slope one just into the normal can read as into this: lite keeps that hit.
 			const F m[3] = { F::from_raw(-dx), F::from_raw(-dy), F::from_int(1) };
 			if (into(d, m) >= -along_slop) {
-				sweep_ground(result, a, b, d, below - (ground_skin - clear));
+				sweep_ground(result, f, a, b, d, below - (ground_skin - clear));
 				return;
 			}
 		}
 		if (clear < 0) {
 			F n[3];
-			ground_trace::normal(*ground_, a[0].raw, a[1].raw, n);
+			ground_trace::normal(f, a[0].raw, a[1].raw, n);
 			result.hit = true;
 			result.time = F {};
 			result.normal = { n[0], n[1], n[2] };
@@ -203,12 +207,13 @@ private:
 			result.user_id = hit_ground;
 			return;
 		}
-		sweep_ground(result, a, b, d, below);
+		sweep_ground(result, f, a, b, d, below);
 	}
 
 	// The ground's sweep, from feet `below` (Q16 units) under a: into result, if it comes first.
-	void sweep_ground(hop::lite::trace_hit<F> & result, const F a[3], const F b[3], const F d[3], int32_t below) {
-		const hopbsp::hull_trace<F> g = ground_trace::sweep(*ground_, a, b, below);
+	void sweep_ground(hop::lite::trace_hit<F> & result, const ground_trace::field & f, const F a[3], const F b[3],
+	                  const F d[3], int32_t below) {
+		const hopbsp::hull_trace<F> g = ground_trace::sweep(f, a, b, below);
 		// Both at once (a body in the crease of a rock and the ground): the one the move goes
 		// into harder. lite takes that one's part of the velocity off and sweeps again, and
 		// meets the other: in a few passes, along the crease. Always the map's, the ground's

@@ -134,7 +134,7 @@ void bound_of(const uint8_t * blob, const map::header & h, const map::ground * g
 // A point (map units) in the level's solid, or under its ground.
 bool lost_at(const F u[3], const map::ground * g) {
 	const bool solid = hopbsp::hull_point_contents(hulls_[0], hulls_[0].root, u) == hop_bsp::CONTENTS_SOLID;
-	const bool under = g && u[2].raw < ground_trace::height(*g, u[0].raw, u[1].raw);
+	const bool under = g && u[2].raw < ground_trace::height(ground_trace::field_of(*g, 0), u[0].raw, u[1].raw);
 	return solid || under;
 }
 
@@ -349,7 +349,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 #if defined(LITE_VERBOSE)
 		const V v = world_.get_velocity(i);
 		printf("  body %d at %.1f %.1f %.1f units, ground %.1f, speed %.3f %.3f %.3f m/s\n", i, u[0].raw / 65536.0,
-		       u[1].raw / 65536.0, u[2].raw / 65536.0, g ? ground_trace::height(*g, u[0].raw, u[1].raw) / 65536.0 : 0.0,
+		       u[1].raw / 65536.0, u[2].raw / 65536.0, g ? ground_trace::height(ground_trace::field_of(*g, 0), u[0].raw, u[1].raw) / 65536.0 : 0.0,
 		       v.x.raw / 65536.0, v.y.raw / 65536.0, v.z.raw / 65536.0);
 #endif
 	}

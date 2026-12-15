@@ -196,7 +196,8 @@ each cell's two triangles. `src/hf_bench.cpp` (`make hf-bench HOP=...`) times th
 |---|---|---|---|---|
 | hop, the game's capsule (0.4 m radius, 1.8 m tall) | 247,520 | 228,663 | 359,252 | 1,007,947 |
 | hop, a 32 × 72 × 32 box | 417,283 | 395,080 | 655,295 | 973,612 |
-| `ground_trace::sweep`, a point at the feet | 5,663 to 6,779 | | | 12,937 |
+| `ground_trace::sweep`, a point at the feet (before) | 5,663 to 6,779 | | | 12,937 |
+| `ground_trace::sweep`, the box over hull 1's grid | 6,538 | 6,603 | 7,496 | 10,604 |
 
 Cycles per sweep, ARM at `-O3` from ROM, with the ARM divide and root.
 
@@ -218,9 +219,10 @@ cheaper settings (plane inflation, fewer iterations) don't reach the triangle sw
 
 hop's code for this is 168 KB of ROM, which is no constraint.
 
-The GBA and the PC agree bit for bit. hop's capsule and the point agree on hit or miss in 75% of moves, and the box
-and the point in 56%. Where they differ, hop's shape touches a slope that the point at the feet
-clears.
+The GBA and the PC agree bit for bit. hop's capsule and the point agreed on hit or miss in 75% of moves, and the box
+and the point in 56%: hop's shape touched slopes the point at the feet cleared. So `ground_trace`
+now sweeps the box, as hop-godot traces terrain on the PC: its centre over the floor grown by its
+footprint (ISLAND.md). hop's box and it agree in 399 of 400 moves, at the same cost the point had.
 
 ## hop::lite in the level
 
@@ -245,7 +247,9 @@ reported with that index, and its bounce is set as any body's,
   A creature (24 units wide) is hull 0; a player's box is hull 1. The box is rounded to 1/256
   unit first. Read from metres, a box is a hair off its units: 0.4 m is 15.9998. Until this was
   fixed, the player's box and the crates measured 31.9995 across and took hull 0.
-- **The ground.** `ground_trace::sweep`, the walk's, with the box's depth below its centre.
+- **The ground.** `ground_trace::sweep`, the walk's, with the box's depth below its centre, on
+  the grid the BSP's hull pick names: a sized hull's centre over the floor grown by its
+  footprint, hull 0's the point under its middle.
   Both are traced, and the earlier hit is reported; at a tie, the one the move goes into harder.
 
 Three things it does that a plain hull trace doesn't, each found by a body that misbehaved:

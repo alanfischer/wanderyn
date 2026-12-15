@@ -129,12 +129,24 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 
 ### Walking (`src/ground_trace.h`, `src/pmove.h`)
 
-- **The surface.** The walkable surface is the seabed grid, bilinear between cell centres, in
-  fixed16.
-- **The sweep.** A move is swept against it in steps of 8 units or less, at most 64, then
-  bisected 10 times. The normal comes from the slope there.
-- **Combining with the BSP.** pmove's trace and probe take the ground's hit when it comes first.
-  Below the water's level is water, so pmove swims.
+- **The surface.** The walkable surface is the seabed grid, its points at the cells' centres,
+  each cell two triangles split along (i, j)-(i+1, j+1). The cells are 32 units, twice a
+  player's half width.
+- **The sweep.** hop-godot's heightfield hull (`src/hop_heightfield_hull.h` there), the code the
+  game traces its terrain with on the PC, in fixed16. A box is swept as its centre over its hull's
+  grid: the floor grown by the hull's footprint, so the box stands on the highest floor under it
+  and never sinks into a slope. `tools/grow_ground.cpp` bakes a grid for each hull into the blob,
+  with the same header: hull 0's is the floor itself, for points; hull 1's (and 3's), a player's
+  16-unit half width, two points a cell; hull 2's, 32 units, one point a cell. Heights are exact
+  whole steps of the floor's step over the points a cell, 622 KB of ROM for the three.
+- **What it costs.** About what the old point sweep did: 6,538 cycles a sweep on average (6,603
+  median, 10,604 worst), against hop's triangle box at 399,867 (`make hf-bench`). The two agree on
+  hit or miss in 399 of 400 moves, with the same fractions.
+- **How close.** Dropped on 20,000 spots, a player's box never ends below the highest floor under
+  it; it ends 0.07 units above it on average and 2.4 at worst, where two slopes meet under it.
+  Hull 2's, a point a cell, ends up to 14 units above.
+- **Combining with the BSP.** pmove's trace takes the ground's hit on hull 1's grid, its probe on
+  hull 0's, when it comes first. Below the water's level is water, so pmove swims.
 
 ## Limits
 

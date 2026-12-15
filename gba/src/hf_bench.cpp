@@ -5,12 +5,13 @@
 // Y up as the game has it. A player's box (32 x 72 x 32 units) is swept with
 // simulator::trace_solid, the query the game's test_motion makes, along moves like a walk's:
 // a tick's step across the ground and a short drop. The same moves go through
-// ground_trace::sweep (one point at the feet, map units, Z up). Each is timed with the cycle
+// ground_trace::sweep, the same box as its centre over the player's grid (hull 1's: the floor
+// grown by its footprint, map units, Z up). Each is timed with the cycle
 // counter; the log has the cycles, the heap and how often the two agree. -DHF_CAPSULE sweeps
 // the game's player shape, a capsule, in place of the box.
 //
 //   HF_CYCLES hop_box mean ... median ... p90 ... worst ...
-//   HF_CYCLES gba_point ...
+//   HF_CYCLES gba_hull ...
 //   HF_AGREE ...
 //   MEMORY heap ... stack ...
 #include <stdint.h>
@@ -164,7 +165,7 @@ void run() {
 		         static_cast<int32_t>(rnd() % static_cast<uint32_t>((span - 8 * cell) * 65536));
 		m.a[1] = static_cast<int32_t>(y0 * 65536) + margin +
 		         static_cast<int32_t>(rnd() % static_cast<uint32_t>((span - 8 * cell) * 65536));
-		m.a[2] = ground_trace::height(g, m.a[0], m.a[1]) + (36 << 16) + rnd_range(0, 2 << 16);
+		m.a[2] = ground_trace::height(ground_trace::field_of(g, 0), m.a[0], m.a[1]) + (36 << 16) + rnd_range(0, 2 << 16);
 		if (k % 4 == 3) {
 			m.b[0] = m.a[0];
 			m.b[1] = m.a[1];
@@ -228,12 +229,12 @@ void run() {
 			b[i] = F::from_raw(m.b[i]);
 		}
 		t0 = now();
-		const hopbsp::hull_trace<F> tr = ground_trace::sweep(g, a, b, 36 << 16);
+		const hopbsp::hull_trace<F> tr = ground_trace::sweep(ground_trace::field_of(g, 1), a, b, 36 << 16);
 		gba_cycles_[k] = now() - t0;
 		gba_frac_[k] = tr.fraction.raw;
 	}
 	stats("hop_box", hop_cycles_);
-	stats("gba_point", gba_cycles_);
+	stats("gba_hull", gba_cycles_);
 	int both_hit = 0, both_clear = 0, only_hop = 0, only_gba = 0;
 	int64_t diff = 0;
 	uint64_t hash = 0xcbf29ce484222325ull;

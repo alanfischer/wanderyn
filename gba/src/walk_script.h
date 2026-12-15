@@ -76,7 +76,7 @@ struct wanderer {
 	// The sea 64 units ahead, where the ground dips below the water's level.
 	bool sea_ahead(const pmove::player & p) const {
 		const F x = p.origin[0] + cos_of(yaw) * 64, y = p.origin[1] + sin_of(yaw) * 64;
-		return ground_trace::height(*ground, x.raw, y.raw) < ground->base;
+		return ground_trace::height(ground_trace::field_of(*ground, 0), x.raw, y.raw) < ground->base;
 	}
 
 	uint32_t next() {

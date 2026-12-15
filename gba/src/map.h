@@ -25,7 +25,7 @@ enum section_id {
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 3;
+constexpr uint32_t blob_version = 4;
 constexpr int light_levels = 32;
 
 struct section {
@@ -106,7 +106,36 @@ struct ground {
 	uint16_t cells[1]; // size * size of them
 
 	const uint8_t * floor() const { return reinterpret_cast<const uint8_t *>(cells + size * size); }
+	// After the floor: what the walk traces, a grid for each hull (ground_hulls).
+	const struct ground_hull * hulls() const;
 };
+
+// The floor as a hull walks on it (tools/grow_ground.cpp, with hop-godot's
+// hop_heightfield_hull.h): at each point, the highest floor under the hull's footprint centred
+// there, so a box's sweep is its centre's sweep over its hull's grid (src/ground_trace.h).
+// Hull 0 is the point hull, the floor itself; 1 (and 3, the same footprint) is a player's,
+// 2 a large monster's, as in hop_bsp_hull.h's HULL_SIZES. Points are q to a cell, with the
+// floor's own points among them; heights are exact, in steps of floor_step / q.
+//
+// A grid's points cover the floor and the footprint past it; only a rectangle of them holds
+// anything but the deepest floor, and only it is stored: height = base + step * v inside it,
+// base outside.
+inline constexpr int ground_hull_count = 3;
+struct ground_hull {
+	int32_t origin[2]; // Q16 map units: point (0, 0)
+	int32_t cell; // Q16 map units between points
+	int32_t base, step; // Q16 map units
+	int32_t top; // Q16 map units: the highest point
+	int32_t half; // Q16 map units: the footprint's half width it was grown for
+	uint16_t width, depth; // points
+	uint16_t x0, y0, w, d; // the stored rectangle
+	uint32_t offset; // of its w * d heights (uint16), from the ground's start
+};
+
+inline const ground_hull * ground::hulls() const {
+	const uintptr_t end = reinterpret_cast<uintptr_t>(floor() + size * size);
+	return reinterpret_cast<const ground_hull *>((end + 3) & ~uintptr_t(3));
+}
 
 // A blob's ground, or null if it has none.
 inline const ground * ground_of(const uint8_t * blob) {
@@ -120,5 +149,6 @@ static_assert(sizeof(leaf) == 24, "");
 static_assert(sizeof(face) == 44, "");
 static_assert(sizeof(texture) == 12, "");
 static_assert(sizeof(camera) == 16, "");
+static_assert(sizeof(ground_hull) == 44, "");
 
 } // namespace map
