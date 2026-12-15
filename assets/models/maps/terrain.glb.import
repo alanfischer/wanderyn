@@ -14,7 +14,7 @@ dest_files=["res://.godot/imported/terrain.glb-a74d8c3d54f360294dbbecac2efbb198.
 [params]
 
 nodes/root_type=""
-nodes/root_name=""
+nodes/root_name="Terrain"
 nodes/root_script=null
 mesh_library/use_node_names_as_mesh_names=false
 array_mesh/deduplicate_surfaces=true

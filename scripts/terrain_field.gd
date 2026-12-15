@@ -10,6 +10,9 @@ var heights := PackedFloat32Array()
 var to_world := Transform3D.IDENTITY
 var from_world := Transform3D.IDENTITY
 var body: CollisionObject3D
+## The colour map's UVs at the grid's first and last points (the shape's uv_lo and uv_hi).
+var uv_lo := Vector2.ZERO
+var uv_hi := Vector2.ONE
 var _albedo: Image
 
 
@@ -26,6 +29,8 @@ static func of(terrain: Node3D) -> TerrainField:
 		field.to_world = (node as Node3D).global_transform
 		field.from_world = field.to_world.affine_inverse()
 		field.body = node.get_parent() as CollisionObject3D
+		field.uv_lo = node.get_meta("uv_lo", Vector2.ZERO)
+		field.uv_hi = node.get_meta("uv_hi", Vector2.ONE)
 		for mi in terrain.find_children("*", "MeshInstance3D", true, false):
 			var mat := (mi as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
 			if mat and mat.albedo_texture:
@@ -84,7 +89,8 @@ func color_at(xz: Vector2) -> Color:
 	if cell.x < 0.0 or _albedo == null:
 		return Color.BLACK
 	var size := Vector2(_albedo.get_width(), _albedo.get_height())
-	var p := cell / Vector2(width - 1, depth - 1) * size - Vector2(0.5, 0.5)
+	var uv := uv_lo + (uv_hi - uv_lo) * cell / Vector2(width - 1, depth - 1)
+	var p := uv * size - Vector2(0.5, 0.5)
 	var x0 := clampi(int(floor(p.x)), 0, int(size.x) - 1)
 	var z0 := clampi(int(floor(p.y)), 0, int(size.y) - 1)
 	var x1 := mini(x0 + 1, int(size.x) - 1)

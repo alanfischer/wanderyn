@@ -23,6 +23,12 @@ extends EditorScenePostImport
 ##
 ## Collision: the terrain is a regular grid (tools/terrain_to_gltf.py), so a HeightMapShape3D —
 ## just the height array, no triangles — rather than a trimesh. Hop collides with it.
+##
+## Square: the source mesh lies half a turn about y from the island. The turn is made here, on the
+## grid, so the island's scene places the terrain unturned, and its HeightMapShape3D stands square
+## to the world. Hop traces a box over a square heightmap as a point over a grown grid, which is
+## far cheaper than its triangles. The GBA's ground grid (gba/tools/ground.py) is square to its
+## map the same way.
 
 ## Times the detail tiles across the terrain, each way.
 const DETAIL_REPEAT := 64.0
@@ -58,7 +64,7 @@ func _post_import(scene: Node) -> Object:
 				mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 				mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
 				mat.uv2_scale = Vector3(DETAIL_REPEAT, DETAIL_REPEAT, 1.0)
-		grid = _refined(grid)
+		grid = _turned(_refined(grid))
 		if mi == scene:
 			push_error("terrain_import: the terrain mesh is the scene's root; left as one mesh")
 			continue
@@ -185,6 +191,24 @@ func _refined(grid: Dictionary) -> Dictionary:
 	return refined
 
 
+## Half a turn about y: each height to the opposite corner, the corners' places and UVs swapped.
+## After _refined, so its relief, sampled where the source lies, stays where it was. A cell's
+## diagonal and the way its triangles wind come through a half turn as they were.
+func _turned(grid: Dictionary) -> Dictionary:
+	var w: int = grid["width"]
+	var d: int = grid["depth"]
+	var cell: Vector2 = grid["cell"]
+	var lo: Vector2 = grid["lo"]
+	var heights: PackedFloat32Array = (grid["heights"] as PackedFloat32Array).duplicate()
+	heights.reverse()  # row-major, so both axes at once
+	var turned := grid.duplicate()
+	turned["heights"] = heights
+	turned["lo"] = -(lo + Vector2(w - 1, d - 1) * cell)
+	turned["uv_lo"] = grid["uv_hi"]
+	turned["uv_hi"] = grid["uv_lo"]
+	return turned
+
+
 static func _catmull_rom(p0: float, p1: float, p2: float, p3: float, t: float) -> float:
 	return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
 
@@ -282,6 +306,9 @@ func _add_heightmap_collision(mi: Node3D, grid: Dictionary, owner_root: Node) ->
 	col.scale = Vector3(cell.x, 1.0, cell.y)
 	# The shape is centred on its node; the grid may not be centred on the mesh's origin.
 	col.position = Vector3(lo.x + (shape.map_width - 1) * cell.x * 0.5, 0.0, lo.y + (shape.map_depth - 1) * cell.y * 0.5)
+	# Where the grid's corners fall on the colour map, for scripts/terrain_field.gd and the water.
+	col.set_meta("uv_lo", grid["uv_lo"])
+	col.set_meta("uv_hi", grid["uv_hi"])
 	mi.add_child(body)
 	body.add_child(col)
 	body.owner = owner_root
