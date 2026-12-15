@@ -76,6 +76,8 @@ uniform sampler2D terrain_heights : filter_linear, repeat_disable;
 uniform sampler2D terrain_albedo : source_color, filter_linear_mipmap, repeat_disable;
 uniform mat4 terrain_from_world;
 uniform vec2 terrain_size = vec2(0.0);
+uniform vec2 terrain_uv_lo = vec2(0.0);  // the colour map at the grid's first point
+uniform vec2 terrain_uv_hi = vec2(1.0);  // and at its last
 uniform vec2 terrain_y = vec2(0.0);  // world height = grid height * x + y
 // Waves run with the island's breeze; their RMS slope is a near-calm evening's (Cox-Munk, ~1 m/s).
 uniform vec2 wind_dir = vec2(-0.95, -0.32);
@@ -133,7 +135,7 @@ void fragment() {
 			float depth = max(world_vertex.y - bed_y, 0.0);
 			vec3 eye = normalize(CAMERA_POSITION_WORLD - world_vertex);
 			float path = depth / max(eye.y, 0.2);
-			vec3 bed = texture(terrain_albedo, cell / (terrain_size - 1.0)).rgb;
+			vec3 bed = texture(terrain_albedo, mix(terrain_uv_lo, terrain_uv_hi, cell / (terrain_size - 1.0))).rgb;
 			// The water takes the red first.
 			vec3 through = exp(-path / (clarity * vec3(0.6, 1.0, 1.2)));
 			final_color = mix(final_color, bed * vec3(0.75, 0.9, 0.85), through);
@@ -215,6 +217,8 @@ func _bind_terrain(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("terrain_from_world", Projection(to_world.affine_inverse()))
 	mat.set_shader_parameter("terrain_size", Vector2(shape.map_width, shape.map_depth))
 	mat.set_shader_parameter("terrain_y", Vector2(to_world.basis.y.y, to_world.origin.y))
+	mat.set_shader_parameter("terrain_uv_lo", col.get_meta("uv_lo", Vector2.ZERO))
+	mat.set_shader_parameter("terrain_uv_hi", col.get_meta("uv_hi", Vector2.ONE))
 	var surface := (mi[0] as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
 	if surface:
 		mat.set_shader_parameter("terrain_albedo", surface.albedo_texture)

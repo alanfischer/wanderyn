@@ -3,8 +3,9 @@ grid of (colour, height) cells that the column renderer in src/ground.cpp marche
 
 The mesh is the one the game draws (assets/models/maps/terrain.glb): 128 x 128 vertices in
 metres, which the island's scene stretches 3.8 times up and lifts 2.8 m (scenes/levels/
-island.tscn, its Terrain node, which also turns it half a turn about y). In map units that puts
-mesh x at map x, and mesh z at map -y.
+island.tscn, its Terrain node). Its import turns it half a turn about y (scripts/import/
+terrain_import.gd), so the game's heightmap stands square to the world, as this grid stands
+square to the map. In map units that puts mesh x at map x, and mesh z at map -y.
 
 On the way:
   heights   resampled every CELL units, bilinear; below the water's level, the water's.
