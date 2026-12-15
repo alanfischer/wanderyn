@@ -1,25 +1,28 @@
 // A player walking the map: GoldSrc's player move (pm_shared.c's PM_PlayerMove, walking and in
-// the air) in fixed16, over hop-godot's hull trace. pmove-godot runs the same walk in the game,
-// through Godot's move_and_slide; this is the walk itself, on the GBA, with hull 1.
+// the air) in fixed16. pmove-godot runs the same walk in the game, through Godot's
+// move_and_slide; this is the walk itself, on the GBA, with hull 1's box.
 //
 // Positions are GoldSrc's: map units, z up, the origin at the centre of hull 1's 32 x 32 x 72
 // box, so the feet are 36 below it and the eye 28 above. Swimming is pmove-godot's, as the game
 // has it. Leaves out ducking, ladders, movers and base velocity.
 //
+// The move knows nothing of what it walks on: it asks a world (see `tick`), and the world is
+// hop's (lite_player.h), which knows the level and its bodies.
+//
 // Integer arithmetic throughout, so the GBA and the PC take the same steps bit for bit.
 #pragma once
 #include <stdint.h>
 
-#include <hop_bsp_hull.h>
-
-#include "ground_trace.h"
+#include <hop/fixed16.h>
 
 namespace pmove {
 
 using F = hop::fixed16;
-using M = hopbsp::hull_math<F>;
 
-inline constexpr F lit(double x) { return M::lit(x); }
+// A constant written as a number, to the nearest raw.
+inline constexpr F lit(double x) {
+	return F::from_raw(static_cast<int32_t>(x * 65536 < 0 ? x * 65536 - 0.5 : x * 65536 + 0.5));
+}
 
 // Wanderyn's player (scripts/player.gd) in map units, 40 to the metre: walk 5 m/s, sprint
 // 10, jump 6, gravity 9.8 x 1.5. The rest are pmove's defaults, which are GoldSrc's.
@@ -68,42 +71,25 @@ struct command {
 	bool sprint = false;
 };
 
-// The hull the player is traced through, the point hull (hull 0) for what is where and for
-// probes, and a count of the traces. On the island, also its ground (ground_trace.h): a trace
-// stops at whichever it meets first, and below the ground's water level is water.
-//
-// The move takes any world with these: trace, probe and liquid_at as here, and traces.
-// lite_player.h's traces through a hop::lite world instead, so the player meets its bodies.
-struct world {
-	const hopbsp::hull<F> * hull = nullptr;
-	const hopbsp::hull<F> * points = nullptr;
-	int traces = 0;
-	const map::ground * ground = nullptr;
-
-	hopbsp::hull_trace<F> trace(const F a[3], const F b[3]) {
-		++traces;
-		return with_ground(hopbsp::hull_sweep(*hull, a, b, hopbsp::BLOCK_SOLID), a, b, 1, feet_below_origin << 16);
-	}
-	hopbsp::hull_trace<F> probe(const F a[3], const F b[3]) {
-		++traces;
-		return with_ground(hopbsp::hull_sweep(*points, a, b, hopbsp::BLOCK_SOLID), a, b, 0, 0);
-	}
-	bool liquid_at(const F p[3]) const {
-		if (ground && p[2] < ground_trace::water_level(*ground))
-			return true;
-		const int c = hopbsp::hull_point_contents(*points, points->root, p);
-		return c <= hop_bsp::CONTENTS_WATER && c >= hop_bsp::CONTENTS_LAVA;
-	}
-
-private:
-	// The ground's sweep on hull `h`'s grid (the player's box, or the point), as the BSP's.
-	hopbsp::hull_trace<F> with_ground(const hopbsp::hull_trace<F> & tr, const F a[3], const F b[3], int h, int32_t below) {
-		if (!ground || tr.allsolid)
-			return tr;
-		hopbsp::hull_trace<F> g = ground_trace::sweep(ground_trace::field_of(*ground, h), a, b, below);
-		return g.hit && g.fraction < tr.fraction ? g : tr;
-	}
+// What a trace gives: where the move stopped, as a fraction of it and as a point, and if it was
+// stopped, the normal of what stopped it. A miss leaves the normal zero, as GoldSrc's does.
+struct trace_result {
+	bool hit = false;
+	F fraction = F::from_int(1);
+	F endpos[3] = {};
+	F normal[3] = {};
 };
+
+// The move takes any world with these, in map units:
+//
+//   trace_result trace(const F a[3], const F b[3])     the player's box from a to b
+//   trace_result probe(const F a[3], const F b[3])     a point from a to b
+//   bool liquid_at(const F p[3])                       is p in water (or slime, or lava)?
+//
+// A trace that starts touching something and moves along it or away is not stopped by it, and
+// one that starts sunk into something and moves further in stops at once, its normal the way out:
+// hop::lite's rules. So the player is never stuck, where GoldSrc's allsolid stopped it dead.
+// lite_player.h's world is the one there is: the level and its bodies, in a hop::lite world.
 
 namespace detail {
 
@@ -113,6 +99,26 @@ inline F dot(const F a[3], const F b[3]) { return a[0] * b[0] + a[1] * b[1] + a[
 inline int64_t dot_wide(const F a[3], const F b[3]) {
 	return static_cast<int64_t>(a[0].raw) * b[0].raw + static_cast<int64_t>(a[1].raw) * b[1].raw +
 	       static_cast<int64_t>(a[2].raw) * b[2].raw;
+}
+// |v|, squared at 64 bits: a Q16.16 square overflows past 181 units. floor(sqrt) of a Q32.32
+// is the Q16.16 root, a bit pair at a time.
+inline F length(const F v[3]) {
+	uint64_t len2 = 0;
+	for (int i = 0; i < 3; ++i)
+		len2 += static_cast<uint64_t>(static_cast<int64_t>(v[i].raw) * v[i].raw);
+	uint64_t root = 0, bit = uint64_t(1) << 62;
+	while (bit > len2)
+		bit >>= 2;
+	while (bit != 0) {
+		if (len2 >= root + bit) {
+			len2 -= root + bit;
+			root = (root >> 1) + bit;
+		} else {
+			root >>= 1;
+		}
+		bit >>= 2;
+	}
+	return F::from_raw(root > INT32_MAX ? INT32_MAX : static_cast<int32_t>(root));
 }
 inline void copy(F d[3], const F s[3]) {
 	d[0] = s[0];
@@ -139,15 +145,15 @@ template <typename W> inline void categorize(player & p, W & w) {
 		return;
 	}
 	F below[3] = { p.origin[0], p.origin[1], p.origin[2] - lit(2) };
-	const hopbsp::hull_trace<F> tr = w.trace(p.origin, below);
+	const trace_result tr = w.trace(p.origin, below);
 	p.on_ground = tr.normal[2] >= lit(0.7);
-	if (p.on_ground && !tr.allsolid)
+	if (p.on_ground)
 		copy(p.origin, tr.endpos);
 }
 
 // PM_Friction, without the edge check.
 inline void friction(player & p, const config & k) {
-	const F speed = M::length(p.velocity);
+	const F speed = length(p.velocity);
 	if (speed < lit(0.1))
 		return;
 	const F control = speed < k.stop_speed ? k.stop_speed : speed;
@@ -189,11 +195,7 @@ template <typename W> inline void fly_move(player & p, W & w, const config & k) 
 		F end[3];
 		for (int i = 0; i < 3; ++i)
 			end[i] = p.origin[i] + time_left * p.velocity[i];
-		const hopbsp::hull_trace<F> tr = w.trace(p.origin, end);
-		if (tr.allsolid) { // stuck: GoldSrc stops dead
-			p.velocity[0] = p.velocity[1] = p.velocity[2] = F {};
-			return;
-		}
+		const trace_result tr = w.trace(p.origin, end);
 		if (tr.fraction > F {}) {
 			copy(p.origin, tr.endpos);
 			copy(original, p.velocity);
@@ -243,8 +245,8 @@ template <typename W> inline void fly_move(player & p, W & w, const config & k) 
 template <typename W> inline void walk_move(player & p, W & w, const config & k) {
 	p.velocity[2] = F {};
 	F dest[3] = { p.origin[0] + p.velocity[0] * k.dt, p.origin[1] + p.velocity[1] * k.dt, p.origin[2] };
-	hopbsp::hull_trace<F> tr = w.trace(p.origin, dest);
-	if (!tr.hit && !tr.allsolid) {
+	trace_result tr = w.trace(p.origin, dest);
+	if (!tr.hit) {
 		copy(p.origin, tr.endpos);
 		return;
 	}
@@ -262,18 +264,16 @@ template <typename W> inline void walk_move(player & p, W & w, const config & k)
 	copy(dest, p.origin);
 	dest[2] = dest[2] + k.step;
 	tr = w.trace(p.origin, dest);
-	if (!tr.allsolid)
-		copy(p.origin, tr.endpos);
+	copy(p.origin, tr.endpos);
 	fly_move(p, w, k);
 	copy(dest, p.origin);
 	dest[2] = dest[2] - k.step;
 	tr = w.trace(p.origin, dest);
 	// Landing on nothing, or on a slope too steep to stand on, isn't a step. (A miss leaves
-	// the normal zero, as GoldSrc's does.)
+	// the normal zero.)
 	bool use_down = tr.normal[2] < lit(0.7);
 	if (!use_down) {
-		if (!tr.allsolid)
-			copy(p.origin, tr.endpos);
+		copy(p.origin, tr.endpos);
 		const F dx = down[0] - start[0], dy = down[1] - start[1];
 		const F ux = p.origin[0] - start[0], uy = p.origin[1] - start[1];
 		use_down = dx * dx + dy * dy > ux * ux + uy * uy;
@@ -290,8 +290,8 @@ template <typename W> inline void walk_move(player & p, W & w, const config & k)
 // step; pmove keeps them on the ground if it is within a step below.
 template <typename W> inline bool step_down(player & p, W & w, const config & k) {
 	F below[3] = { p.origin[0], p.origin[1], p.origin[2] - k.step - lit(1.0 / 64) };
-	const hopbsp::hull_trace<F> tr = w.trace(p.origin, below);
-	if (tr.allsolid || tr.normal[2] < lit(0.7))
+	const trace_result tr = w.trace(p.origin, below);
+	if (tr.normal[2] < lit(0.7))
 		return false;
 	copy(p.origin, tr.endpos);
 	p.velocity[2] = F {};
@@ -307,7 +307,7 @@ inline void swim(player & p, const command & c, const config & k) {
 	for (F & v : p.velocity)
 		v = v * drag;
 	const F wish[3] = { c.wish[0] * k.water_speed, c.wish[1] * k.water_speed, c.jump ? k.water_speed : F {} };
-	const F wish_speed = M::length(wish);
+	const F wish_speed = length(wish);
 	if (wish_speed == F {})
 		return;
 	const F dir[3] = { wish[0] / wish_speed, wish[1] / wish_speed, wish[2] / wish_speed };

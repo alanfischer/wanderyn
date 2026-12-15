@@ -252,7 +252,7 @@ reported with that index, and its bounce is set as any body's,
   footprint, hull 0's the point under its middle.
   Both are traced, and the earlier hit is reported; at a tie, the one the move goes into harder.
 
-Three things it does that a plain hull trace doesn't, each found by a body that misbehaved:
+What it does that a plain hull trace doesn't, each found by a body that misbehaved:
 1. **Sunk in.** Hull 0's box sweep says a box touches a surface, not how far it is in. A box
    that starts half into a pillar reads as resting on it. `box_depth` measures it, a point trace
    from the centre against the box's reach, and lite pushes the body out.
@@ -271,6 +271,12 @@ Three things it does that a plain hull trace doesn't, each found by a body that 
    1/64 unit of the ground (or under it) and the move goes along it or off it, the ground is
    swept from feet raised to 1/64 unit above it. It stops the move only where it truly rises
    ahead.
+5. **Sunk a hair and moving along.** On ww_2fort the player, sliding along a wall, ended 0.001
+   unit into it, and the next trace started inside the hull. The level reported only the way out
+   of the wall; the move (down, to find the floor) ran along it, so lite dropped it, and the floor
+   under the player went with it: the player sank through the floor. Now a box that starts inside
+   and moves along or off its way out is traced again from past it, as in 2. If that meets
+   nothing, the way out is reported, and lite pushes a body out along it as before.
 
 A fifth was in lite, and is fixed there: on a surface not along an axis, the sweep and the
 bounce could round "leaving" differently, and each left the body to the other. A body now
@@ -279,28 +285,31 @@ threshold (`test_lite`'s slanted wall).
 
 ### The player in the world
 
-`src/lite_player.h` puts the player into the lite world. pmove (`src/pmove.h`) still moves it,
-but its traces go through the world's `trace_solid`, so the player meets creatures and crates
-as well as the level. And the player is a body in the world, so they meet it.
-- **The move takes any world.** `pmove::tick` is templated on its world. `pmove::world` traces
-  the hulls directly, as the walk ROM does, and its hash is unchanged. `lite_player::world`
-  traces through lite.
+`src/lite_player.h` puts the player into the lite world, and is the only world pmove has. pmove
+(`src/pmove.h`) moves the player; every trace it makes goes through the lite world, so the player
+meets creatures and crates as well as the level. And the player is a body in the world, so they
+meet it. The walk ROM runs this way too, with the player's body the world's only one.
+- **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
+  player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
+  BSP's hull nor the ground; only `lite_player` and `lite_world` do.
 - **A static body that moves.** The player's body is static, so lite never moves it and nothing
   pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where
   pmove left the player, with its velocity, and a bounce off the player sees how fast it moves.
   A static body's velocity is new in lite (above).
 - **Traces.** Each trace converts its start and move to metres, and its end back. Against the
-  level, the player gets what the level's traceable gives: hull 1, and the ground under its feet,
-  as pmove's own world has them. Against a body, it gets the exact first contact, backed off by
-  DIST_EPSILON as a hull trace backs off a plane.
+  level, the player gets what the level's traceable gives: hull 1, and the ground under its feet.
+  Against a body, it gets the exact first contact, backed off by DIST_EPSILON as a hull trace
+  backs off a plane.
 - **Starting in contact.** lite doesn't block a move that starts touching something and goes off
-  it or along it. So a trace never sets GoldSrc's `allsolid`, which stops the player dead.
-- **Probes and water.** The water jump's look for a bank, and what counts as water, use the
-  level alone, as GoldSrc's do.
+  it or along it, and one that starts sunk in and goes further in stops at once, its normal the
+  way out. So there is no GoldSrc `allsolid`, which stops the player dead: pmove has dropped it.
+- **Probes and water.** The water jump's look for a bank is a point traced through the lite
+  world (`trace_segment`), so a body can be a bank. What counts as water is the level's
+  (`lite_world::level::liquid_at`): the BSP's contents, and the ground's water level.
 
-**Does it match?** The bench runs the walk's scripted minute (`src/walk_script.h`, the walk ROM's
-script) through both worlds. Each tick runs twice from the same state, and the two results are
-compared:
+**Does it match?** Until the direct path was removed, the bench ran the walk's scripted minute
+(`src/walk_script.h`) through pmove's own world, which traced the hulls and the ground directly,
+and through lite. Each tick ran twice from the same state, and the two results were compared:
 
 | Map | Ticks the same | Within 1/64 unit | State differs | Player tick, direct | Player tick, through lite |
 |---|---|---|---|---|---|
@@ -312,11 +321,14 @@ The rest differ only by rounding. Of the ticks further off:
   In a corner of the cathedral, the plain slide and the slide from a step up ended within 0.0003
   units of each other, and the other one won.
 - **Curved ground.** On the island, a move along the ground's curve slides on through lite where
-  pmove's own world stalls. The surface is bilinear, so it curves up off the plane pmove slides
+  pmove's own world stalled. The surface is bilinear, so it curves up off the plane pmove slides
   along. The walk's sweep starts a hair over it and stops at once, for all four bumps. The
   1/64-unit skin lets the player past.
 
-Through lite alone, the walk loses no tick: its centre is never in the solid or under the ground.
+The walk ROM's minute through lite gives the hash the bench's walk through lite had, on both maps:
+the probes through the world, and water from the level, changed nothing there. On ww_2fort, where
+the bench had never run, the walk through lite sank through the floor at tick 188 (5., above);
+with that fixed it keeps to the direct walk's route, to the unit, for the whole minute.
 
 **What it costs.** The lite path adds about 2,000 cycles a trace: 41% on the cathedral, 16% on
 the island.
@@ -325,8 +337,8 @@ the player's side of the trace, and the conversions to metres.
 
 ### The bench
 
-`src/lite_bench.cpp` (`make lite-bench HOP=... WALK_MAP=cathedral|island`) runs the comparison
-above, then fills a world about each of four cameras for ten seconds:
+`src/lite_bench.cpp` (`make lite-bench HOP=... WALK_MAP=cathedral|island`) fills a world about
+each of four cameras for ten seconds (the player walking alone is the walk ROM's, WALK.md):
 - **The bodies.** Ten are thrown about the camera: four creatures (the game's 0.6 × 1.5 m
   capsule), four bolts (0.05 m spheres) and two crates (0.8 m cubes). Some start inside a pillar.
 - **The player.** It walks the walk's script from the camera, through lite.
@@ -335,13 +347,13 @@ above, then fills a world about each of four cameras for ten seconds:
 
 | Map | Mean | Median | p90 | Worst | CPU at 20 Hz | The player's share |
 |---|---|---|---|---|---|---|
-| Cathedral | 275,957 | 281,044 | 345,980 | 510,669 | 32% | 50,612 (6%) |
-| Island | 350,812 | 325,355 | 518,625 | 813,518 | 41% | 67,251 (8%) |
+| Cathedral | 262,659 | 265,419 | 333,302 | 494,827 | 31% | 51,586 (6%) |
+| Island | 256,457 | 251,266 | 315,533 | 553,607 | 30% | 60,070 (7%) |
 
 Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`:
 - **Nothing is lost.** No body or player ends in the level's solid or under its ground.
-- **They meet.** Across the four runs, bodies hit the player 210 times on the cathedral and 64 on
-  the island. The player was stopped by a body 263 and 121 times.
+- **They meet.** Across the four runs, bodies hit the player 210 times on the cathedral and 59 on
+  the island. The player was stopped by a body 263 and 142 times.
 - **The GBA and the PC agree bit for bit.**
 - **Memory.** The world is 1,960 bytes for 16 bodies and the level's static slot, and the level
   is 40. Nothing is on the heap.
@@ -365,8 +377,8 @@ until the pile moves; its position holds.
 1. **Fix the GJK spike** in hop, or use the plane inflation narrowphase. Then the worst ticks
    come down to about 2.5× the mean.
 2. **The simulator: lite, with the level as its traceable, and the player in it** (above).
-   Next, sleeping for resting bodies, and friction. Then the walk ROM itself on lite, with
-   creatures: they need sprites to be seen.
+   The walk ROM's player now moves through lite. Next, sleeping for resting bodies, and
+   friction. Then creatures in the walk ROM: they need sprites to be seen.
 3. **Memory.** A pool allocator sized for the game's bodies, in place of the heap, and a look at
    whether 77 KB fits beside the renderer's EWRAM.
 4. **Run it on a Micro**, with the cathedral ROM. mGBA's timing is a model.
@@ -401,8 +413,8 @@ line, which shows where inside hop's large inlined functions the time goes.
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable` |
-| `src/lite_player.h` | the player's pmove traced through a lite world, and its body in it |
-| `src/lite_bench.cpp` | pmove through lite against the walk's, and bodies and the player in a lite world, for the GBA and the PC |
+| `src/lite_player.h` | pmove's world: the player's traces through a lite world, and its body in it |
+| `src/lite_bench.cpp` | bodies and the player in a lite world, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |

@@ -22,10 +22,13 @@
 #pragma once
 #include <stdint.h>
 
+#include <string.h>
+
 #include <hop/lite.h>
 #include <hop_bsp_hull.h>
 
 #include "ground_trace.h"
+#include "map.h"
 
 namespace lite_world {
 
@@ -62,6 +65,30 @@ inline int hull_for_size(F sx, F sz) {
 // hopbsp::HULL_SIZES's half extents, in integers: that table is doubles.
 inline constexpr int hull_half[4][3] = { { 0, 0, 0 }, { 16, 16, 36 }, { 32, 32, 32 }, { 16, 16, 18 } };
 
+// The level's bound in map units, for level's constructor: the BSP's root node, and the
+// ground's grid.
+inline void bound_of(const uint8_t * blob, const map::ground * g, F mins[3], F maxs[3]) {
+	map::header h;
+	memcpy(&h, blob, sizeof h);
+	map::node root;
+	memcpy(&root, blob + h.sec[map::sec_nodes].offset, sizeof root);
+	for (int i = 0; i < 3; ++i) {
+		mins[i] = F::from_int(root.mins[i] - 64);
+		maxs[i] = F::from_int(root.maxs[i] + 64);
+	}
+	if (g) {
+		const int32_t span = g->cell * g->size;
+		for (int i = 0; i < 2; ++i) {
+			if (F::from_raw(g->corner[i]) < mins[i])
+				mins[i] = F::from_raw(g->corner[i]);
+			if (F::from_raw(g->corner[i] + span) > maxs[i])
+				maxs[i] = F::from_raw(g->corner[i] + span);
+		}
+		if (F::from_raw(g->floor_base - (64 << 16)) < mins[2])
+			mins[2] = F::from_raw(g->floor_base - (64 << 16));
+	}
+}
+
 class level : public hop::lite::traceable<F> {
 public:
 	// What a hit's user_id names.
@@ -74,6 +101,17 @@ public:
 	    : hulls_(hulls), ground_(ground) {
 		bound_.mins = to_metres(mins);
 		bound_.maxs = to_metres(maxs);
+	}
+	level() = default; // nothing, until one is assigned to it
+
+	// Is the point u (map units) in liquid: water, slime or lava in the BSP, or below the
+	// ground's water level? In map units, as pmove asks, so the answer is the level's own and
+	// not a metre's rounding off it.
+	bool liquid_at(const F u[3]) const {
+		if (ground_ && u[2] < ground_trace::water_level(*ground_))
+			return true;
+		const int c = hopbsp::hull_point_contents(hulls_[0], hulls_[0].root, u);
+		return c <= hop_bsp::CONTENTS_WATER && c >= hop_bsp::CONTENTS_LAVA;
 	}
 
 	int traces = 0; // hull sweeps, for the bench
@@ -110,11 +148,20 @@ private:
 	// Feet closer to the ground than this (Q16 units) touch it.
 	static constexpr int32_t ground_skin = 1024; // 1/64 unit
 
-	const hopbsp::hull<F> * hulls_;
-	const map::ground * ground_;
+	const hopbsp::hull<F> * hulls_ = nullptr;
+	const map::ground * ground_ = nullptr;
 	hop::aa_box<F> bound_;
 
 	static F into(const F d[3], const F n[3]) { return d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; }
+
+	// The trace from a to b moved along n, past `depth` (map units) and twice DIST_EPSILON.
+	static void nudge_off(F a[3], F b[3], const F n[3], F depth) {
+		const F off = depth + hopbsp::hull_math<F>::lit(hopbsp::DIST_EPSILON * 2);
+		for (int i = 0; i < 3; ++i) {
+			a[i] = a[i] + n[i] * off;
+			b[i] = b[i] + n[i] * off;
+		}
+	}
 
 	// The BSP: the box e moving from a to b (its centre; d = b - a), on its hull.
 	void trace_map(hop::lite::trace_hit<F> & result, const F a0[3], const F b0[3], const F d[3], const F e[3]) {
@@ -139,19 +186,32 @@ private:
 		// DIST_EPSILON): an ordinary trace from outside it, which finds what the move meets.
 		// Twice, for a body on a floor and along a wall. The body stays where it is, sunk in
 		// or not: a move into the surface pushes it out.
+		//
+		// The same for a box that starts inside the hull, a hair into a wall, and moves along
+		// it or off it: its way out would hide the floor under it, and a player walking along a
+		// wall on ww_2fort sank through the floor. From past the way out; and if the move meets
+		// nothing from there, the way out from where it was, which lite pushes it out along.
 		hopbsp::hull_trace<F> tr;
 		bool along = false;
+		bool sunk = false; // started inside, moving along or off its way out
+		F sunk_at[3];
 		for (int nudge = 0;; ++nudge) {
 			tr = has_box ? hopbsp::hull_sweep_box(h, a, b, hopbsp::BLOCK_SOLID, half, F {})
 			             : hopbsp::hull_sweep(h, a, b, hopbsp::BLOCK_SOLID);
+			F n[3], depth {};
+			if ((tr.allsolid || tr.exited) && nudge < 2 &&
+			    hopbsp::hull_push_out(h, h.root, a, hopbsp::BLOCK_SOLID, extent, n, depth) && into(d, n) >= -along_slop) {
+				if (!sunk)
+					for (int i = 0; i < 3; ++i)
+						sunk_at[i] = a[i];
+				sunk = true;
+				nudge_off(a, b, n, depth + hopbsp::hull_math<F>::support(n, half));
+				continue;
+			}
 			along = !tr.allsolid && !tr.exited && tr.hit && tr.fraction == F {} && into(d, tr.normal) >= -along_slop;
 			if (!along || nudge == 2)
 				break;
-			const F off = (has_box ? box_depth(h, a, tr.normal, half) : F {}) + hopbsp::hull_math<F>::lit(hopbsp::DIST_EPSILON * 2);
-			for (int i = 0; i < 3; ++i) {
-				a[i] = a[i] + tr.normal[i] * off;
-				b[i] = b[i] + tr.normal[i] * off;
-			}
+			nudge_off(a, b, tr.normal, has_box ? box_depth(h, a, tr.normal, half) : F {});
 		}
 		if (along && has_box) {
 			// Still touching after both, and moving along: a box overlapping a corner its
@@ -163,6 +223,8 @@ private:
 		if (tr.allsolid || tr.exited) {
 			// Started inside: which way out, and how far.
 			inside(result, h, a, half, extent);
+		} else if (sunk && !tr.hit) {
+			inside(result, h, sunk_at, half, extent);
 		} else if (tr.hit) {
 			result.hit = true;
 			result.time = tr.fraction;

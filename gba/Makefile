@@ -289,8 +289,8 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 
 .PHONY: all bench buckets profile shots island island-bench island-shots clean hop-check physics-bench trace-bench walk walk-bench
 
-# Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h),
-# timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
+# Walking a map: the renderer, the hull trace and a player moving through it (src/pmove.h, its
+# traces through a hop::lite world: src/lite_player.h), timed together. Needs HOP and HOP_GODOT as for the trace bench. walk_host runs the same ticks
 # on the PC; walk-bench checks the two agree bit for bit.
 #
 # WALK_MAP picks the map: the cathedral by default, the island (its ground too: src/ground_trace.h),
@@ -301,7 +301,8 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = src/pmove.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
+WALK_HDRS = src/pmove.h src/lite_player.h src/lite_world.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
+	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
 
@@ -426,7 +427,7 @@ $(B)/lite_host: src/lite_bench.cpp $(LITE_HDRS) | hop-check $(B)
 lite-bench: $(B)/lite_$(WALK_MAP).gba $(B)/lite_host $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/lite_$(WALK_MAP).gba $(B)/lite_shots 60000 | tee $(B)/lite_$(WALK_MAP)_gba.txt
 	$(B)/lite_host $(WALK_BLOB) $(WALK_HULLS) > $(B)/lite_$(WALK_MAP)_host.txt
-	@if diff <(grep '^LITE_RUN\|^LITE_HASH\|^LITE_PMOVE \|^LITE_PMOVE_WALK' $(B)/lite_$(WALK_MAP)_gba.txt) \
-		<(grep '^LITE_RUN\|^LITE_HASH\|^LITE_PMOVE \|^LITE_PMOVE_WALK' $(B)/lite_$(WALK_MAP)_host.txt) > /dev/null; \
+	@if diff <(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_gba.txt) \
+		<(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 .PHONY: lite-bench $(B)/lite_host

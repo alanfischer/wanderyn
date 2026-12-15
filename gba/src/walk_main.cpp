@@ -1,5 +1,7 @@
 // Walking the cathedral: the renderer (spike 0a), the hull trace (0b) and a player moving
-// through it (src/pmove.h), in one frame, as a game would run them.
+// through it (src/pmove.h), in one frame, as a game would run them. The player's traces go
+// through hop: a hop::lite world (lite_player.h) whose traceable is the level (lite_world.h),
+// with the player's body its only one.
 //
 // A scripted player (walk_script.h) wanders the map from the player start. On the GBA, at boot:
 //
@@ -20,8 +22,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <new>
+
 #include "hud.h"
 #include "hull_blob.h"
+#include "lite_player.h"
+#include "lite_world.h"
 #include "pmove.h"
 #include "walk_script.h"
 
@@ -30,6 +36,11 @@
 #include "render.h"
 #include "screen.h"
 extern "C" const uint8_t map_blob[], hull_blob[];
+
+// Nothing is freed on the cart. The level's vtable names its deleting destructor, and
+// libstdc++'s operator delete would bring newlib's malloc, and its data, into IWRAM.
+void operator delete(void *) noexcept {}
+void operator delete(void *, unsigned) noexcept {}
 #else
 #include <vector>
 
@@ -54,6 +65,39 @@ walk_state start_at(const start_pose & s) { return walk_script::start_at(s, grou
 
 hopbsp::hull<F> hulls_[4] EWRAM_BSS; // read once a trace: IWRAM is the renderer's
 const pmove::config config_;
+
+// The level as hop sees it, set once the blobs are in hand, and the lite world the player walks
+// in: the level, and the player's body. Built in place: as globals, their destructors would be
+// registered to run at exit, which brings newlib's atexit into IWRAM, and nothing exits on a cart.
+using lite_t = hop::lite::world<F, 1, 1, true>;
+using player_world = lite_player::world<lite_t>;
+alignas(lite_world::level) uint8_t level_mem_[sizeof(lite_world::level)] EWRAM_BSS;
+alignas(lite_t) uint8_t lite_mem_[sizeof(lite_t)] EWRAM_BSS;
+lite_world::level * level_ EWRAM_BSS;
+lite_t * lite_ EWRAM_BSS;
+
+void set_level(const uint8_t * blob) {
+	F mins[3], maxs[3];
+	lite_world::bound_of(blob, ground_, mins, maxs);
+	level_ = new (level_mem_) lite_world::level(hulls_, ground_, mins, maxs);
+}
+
+// pmove's world, fresh, with the player's body where p is.
+player_world world_for(const pmove::player & p) {
+	lite_ = new (lite_mem_) lite_t();
+	lite_->set_traceable(level_);
+	player_world w;
+	w.lite = lite_;
+	w.level = level_;
+	w.self = lite_player::add(*lite_, p);
+	return w;
+}
+
+// One tick of the player, and its body after it.
+void tick(walk_state & w, const pmove::command & c, player_world & world) {
+	pmove::tick(w.player, c, world, config_);
+	lite_player::place(*lite_, world.self, w.player);
+}
 
 uint32_t tick_cycles_[bench_ticks] EWRAM_BSS;
 uint32_t tick_traces_[bench_ticks] EWRAM_BSS;
@@ -109,14 +153,14 @@ struct line_out {
 // Phase 1: the ticks back to back. Returns the hash of the player after each.
 uint64_t run_ticks(const start_pose & s, bool report) {
 	walk_state w = start_at(s);
-	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
+	player_world world = world_for(w.player);
 	uint64_t h = 0xcbf29ce484222325ull;
 	uint32_t walking = 0, swimming = 0;
 	for (int t = 0; t < bench_ticks; ++t) {
 		const pmove::command c = w.bot.step(w.player);
 		const int traces_before = world.traces;
 		const uint32_t t0 = cycles();
-		pmove::tick(w.player, c, world, config_);
+		tick(w, c, world);
 		tick_cycles_[t] = cycles() - t0;
 		tick_traces_[t] = static_cast<uint32_t>(world.traces - traces_before);
 		h = walk_script::hash_player(h, w.player);
@@ -168,6 +212,8 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 		    .u(percentile(tick_traces_, bench_ticks, 100))
 		    .s(" cycles_per_trace ")
 		    .u(static_cast<uint32_t>(traces ? total / traces : 0))
+		    .s(" sunk ")
+		    .u(world.sunk)
 		    .out();
 		line_out()
 		    .s("WALK_STATES ticks_on_ground ")
@@ -223,7 +269,7 @@ void replay(const start_pose & s, int v) {
 	set_view(v);
 	walk_state w = start_at(s);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
+	player_world world = world_for(w.player);
 	uint64_t tick_total = 0, render_total = 0, ground_total = 0;
 	int ticks = 0, frames = 0, dropped = 0, shots = 0;
 	uint32_t acc = 0, last = cycles();
@@ -244,7 +290,7 @@ void replay(const start_pose & s, int v) {
 			}
 			prev = w.player;
 			const pmove::command c = w.bot.step(w.player);
-			pmove::tick(w.player, c, world, config_);
+			tick(w, c, world);
 			acc -= tick_period;
 			++ticks;
 			++ran;
@@ -340,6 +386,7 @@ int main() {
 	REG_DISPCNT = 4 | 0x400;
 
 	ground_ = map::ground_of(map_blob);
+	set_level(map_blob);
 	const start_pose start = walk_script::start_of(map_blob);
 	bench(start);
 
@@ -347,7 +394,7 @@ int main() {
 	set_view(view);
 	walk_state w = start_at(start);
 	pmove::player prev = w.player;
-	pmove::world world { &hulls_[1], &hulls_[0], 0, ground_ };
+	player_world world = world_for(w.player);
 	int yaw8 = w.bot.yaw << 8, pitch8 = 0;
 	uint32_t acc = 0, last = cycles(), frame_mark = last, frame_cycles = tick_period, tick_cycles = 0;
 	int traces = 0;
@@ -358,6 +405,7 @@ int main() {
 			bench(start);
 			set_view(view);
 			w = start_at(start);
+			world = world_for(w.player);
 			prev = w.player;
 			last = cycles();
 			acc = 0;
@@ -401,8 +449,7 @@ int main() {
 			}
 			prev = w.player;
 			const int before = world.traces;
-			pmove::tick(
-			    w.player, walk_script::make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world, config_);
+			tick(w, walk_script::make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world);
 			traces = world.traces - before;
 			acc -= tick_period;
 			++ran;
@@ -454,6 +501,7 @@ int main(int argc, char ** argv) {
 		return 1;
 	}
 	ground_ = map::ground_of(map.data());
+	set_level(map.data());
 	run_ticks(walk_script::start_of(map.data()), true);
 	return 0;
 }

@@ -5,7 +5,9 @@ This is the first step of the GBA port plan's Phase 2 (`wizardwars/plans/gba_por
 ROM:
 - the renderer (0a, [README.md](README.md));
 - the hull trace in fixed16 (0b, [TRACE.md](TRACE.md));
-- a player moved through that trace by GoldSrc's player move, ported to fixed16 (`src/pmove.h`).
+- a player moved through that trace by GoldSrc's player move, ported to fixed16 (`src/pmove.h`),
+  its traces going through a hop::lite world (`src/lite_player.h`) whose traceable is the level
+  (`src/lite_world.h`).
 
 The D-pad drives the player, and the frame draws what they see.
 
@@ -16,39 +18,43 @@ And **how many traces does a walking player really make** in a tick?
 
 ## Verdict
 
-- **The walk is cheap, on both maps.** In the cathedral a tick takes **29,930 cycles** on average
-  (1.8 ms), which is **3.6% of the CPU** at 20 ticks a second. The worst tick takes 89,671 cycles
-  (5.3 ms). In ww_chasm a tick averages 30,768 cycles (3.7%), and the worst takes 137,089.
+- **The walk is cheap, on both maps.** In the cathedral a tick takes **45,687 cycles** on average
+  (2.7 ms), which is **5.4% of the CPU** at 20 ticks a second. The worst tick takes 124,603 cycles
+  (7.4 ms). In ww_chasm a tick averages 48,275 cycles (5.8%), and the worst takes 171,228.
+  - These are through hop::lite. When pmove traced the hulls directly, a tick took 29,930 in the
+    cathedral (3.6%) and 30,768 in ww_chasm: lite's query, the conversions to metres and back,
+    and the player's side of each trace add about half again ([PHYSICS.md](PHYSICS.md)).
 - **It makes 5 to 6.5 traces a tick on average**:
   - In the cathedral the average is 6.5, the median 9 and the worst 13. In ww_chasm the average is
     4.9 (median 3, worst 14), because its open slopes stop the player less than the cathedral's
     walls do.
   - TRACE.md estimated 6 to 10.
-  - A tick is nearly **all trace**. Dividing a tick by its traces gives 4,592 cycles in the
-    cathedral, against 0b's 4,574 for a trace alone. The rest is the water check, one point test
-    a tick: before it, the figure was 4,321. In ww_chasm, whose hull tree is deeper, it is 6,311.
-- **In the cathedral the frame stays the renderer's.** Played in real time, the walk takes 22K to
-  35K cycles of each frame. The drawing takes 451K to 800K, on average for each view. With the walk
+  - A tick is nearly **all trace**. Dividing a tick by its traces gives 7,010 cycles in the
+    cathedral, against 0b's 4,574 for a hull trace alone; the rest is lite's side of it, and the
+    water check, one point test a tick. In ww_chasm, whose hull tree is deeper, it is 8,891.
+    (Tracing the hulls directly, the two were 4,592 and 6,311.)
+- **In the cathedral the frame stays the renderer's.** Played in real time, the walk takes 34K to
+  53K cycles of each frame. The drawing takes 453K to 802K, on average for each view. With the walk
   running:
 
   | View | Pixels drawn | Mean fps | Median | 90% of frames at least | Frames at 15+ fps |
   |---|---|---|---|---|---|
-  | Full screen | 120 × 160 | 16.9 | 19.9 | 14.9 | 91% |
-  | Status bar of 32 rows | 120 × 128 | 21.2 | 19.9 | 14.9 | 99% |
-  | Half the rows, each shown twice | 120 × 80 | 26.5 | 29.9 | 19.9 | **100%** |
+  | Full screen | 120 × 160 | 16.7 | 19.9 | 11.9 | 89% |
+  | Status bar of 32 rows | 120 × 128 | 20.3 | 19.9 | 14.9 | 98% |
+  | Half the rows, each shown twice | 120 × 80 | 26.1 | 29.9 | 19.9 | **100%** |
 
   Every frame of the half-rows view is at 15 fps or more. No tick was dropped in any view: the
   ticks keep to 20 Hz whatever the frame rate.
 - **ww_chasm walks, but draws too slowly.** In the half-rows view, 74% of its frames are at 15 fps
   or more, and 90% are at 11.9 fps or more. The walk is not the problem; the drawing is (below).
-- **The GBA and the PC agree bit for bit** over 1,200 ticks, on both maps. `make walk-bench`
+- **The GBA and the PC agree bit for bit** over 1,200 ticks, on every map. `make walk-bench`
   checks this each time.
 
 What the cathedral leaves for the rest of a game, in the half-rows view at 15 fps:
 - A frame has 1,123,584 cycles: four vertical blanks.
 - The drawing takes 451K of them on average, and even the slowest frames on the route fit.
-- Each further walking body would cost about 3.6% of the CPU, as the player does. So the player
-  and three creatures, walking, would take about 14%.
+- Each further walking body would cost about 5.4% of the CPU, as the player does. So the player
+  and three creatures, walking, would take about 22%.
 
 ## How it was measured
 
@@ -73,15 +79,25 @@ The script is a wanderer:
 Over the minute it covers about 800 × 1,000 units of the cathedral's floor, and 2,700 × 1,500 units of
 ww_chasm. The log counts the ticks spent on the ground, in water and in the air:
 - the cathedral: 927 on the ground, 273 in the air;
-- ww_chasm: 887 on the ground, 313 in the air.
+- ww_chasm: 890 on the ground, 310 in the air.
 
 These are mGBA's cycle counts, with cart wait states as carts run them (3/1, prefetch on). The code
 is ARM at -O3 from ROM, as in spike 0b. Only the divide and the renderer's hot loops are in IWRAM.
 
 ## The player move
 
-`src/pmove.h` is GoldSrc's `PM_PlayerMove` (pm_shared.c) for a player walking and in the air. It is
-in hop's `fixed16` over hop-godot's hull trace. The game's pmove-godot descends from the same code.
+`src/pmove.h` is GoldSrc's `PM_PlayerMove` (pm_shared.c) for a player walking and in the air, in
+hop's `fixed16`. The game's pmove-godot descends from the same code.
+
+**It knows nothing of the level.** pmove asks a world to trace the player's box, to probe with a
+point, and whether a point is in water. The world is hop's: `lite_player::world`, over a
+`hop::lite` world whose traceable is the level (`src/lite_world.h`: hop-godot's hull trace, and on
+the island the ground), with the player a body in it. So creatures and crates in that world block
+the player as the walls do ([PHYSICS.md](PHYSICS.md)). In the walk ROM the player's is the only
+body. lite never reports GoldSrc's `allsolid`: a trace that starts in something and moves along or
+off it is not stopped by it, and one that moves further in stops at once with the way out as its
+normal. So pmove has no stuck case.
+
 The pieces:
 - the ground check;
 - friction;
@@ -91,8 +107,8 @@ The pieces:
 - pmove-godot's step down, which keeps a player on stairs and ramps on the ground.
 
 **Swimming is pmove-godot's** (`ladder_water.gd`), as the game has it:
-- **When it swims:** waist deep in water, slime or lava (the map's point hull, hull 0, says which),
-  the player swims.
+- **When it swims:** waist deep in water, slime or lava (the map's point hull, hull 0, says which;
+  on the island, below the ground's water level), the player swims.
 - **The swim:** water drag, then acceleration toward the wish at 200 units a second. Jump swims
   up, and there is no gravity.
 - **Climbing out:** swimming into a bank whose lip is below head height launches the player up
@@ -119,7 +135,7 @@ eye at 2.2 m). So the GBA collides with the maps' own compiled hull, as GoldSrc 
 with, and did this in fixed16. When it overflowed, the slide stopped dead after its first plane,
 and the player stuck to walls. That comparison is now a 64-bit dot product. The others are safe:
 - every other dot product has a unit normal or direction on one side;
-- the friction's speed is hop's exact 64-bit length;
+- the friction's speed is an exact 64-bit length;
 - the step comparison squares one tick's travel, which the velocity cap keeps under 100 units an axis.
 
 ## Wizard Wars' maps: ww_chasm
@@ -378,9 +394,15 @@ ww_chasm and 2,292 in ww_2fort. EWRAM has
    peaks at 2,524 of the renderer ROM's 4,208 bytes; a loop with its own stack would bound it.
 4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
-5. **More bodies:** the player walks through a `hop::lite` world now, among its bodies
-   ([PHYSICS.md](PHYSICS.md)), in the lite bench. This ROM doesn't use it yet: its creatures
+5. **More bodies:** the player walks through a `hop::lite` world now, in this ROM too, but alone
+   in it. The lite bench puts it among bodies ([PHYSICS.md](PHYSICS.md)); here its creatures
    would need sprites.
+   - **Sliding along a wall costs.** lite lets a box moving along a surface creep into it by a
+     hair, and the player then slides along the wall a hair inside it. Each trace that starts
+     there pays for hop-godot's push-out search before it traces again from outside. On
+     ww_2fort that is ticks 188–196: about 8× an ordinary tick, and the worst tick, 424K cycles
+     (it was 96K when pmove traced the hulls directly). Keeping the box out of the surface, in
+     the level or in lite's along rule, would remove it.
 6. **ww_2fort**, as the plan's exit asks: `make walk-bench WALK_MAP=ww_2fort` (with fog from 400
    to 800 units; `WALK_FOG=` for none). Its route should take in the bridge.
 
@@ -422,7 +444,9 @@ tick.
 
 | Path | What |
 |---|---|
-| `src/pmove.h` | the player move, in fixed16 |
+| `src/pmove.h` | the player move, in fixed16, over any world |
+| `src/lite_player.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
+| `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`, and what is water |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
 | `src/walkdata.S` | the map and the hulls in ROM, for the map the Makefile names |

@@ -1,6 +1,6 @@
 // Walking on the island's ground: a sweep against its floor (map::ground), in fixed16, as
-// hop's hull trace answers for the BSP. pmove.h's world takes whichever of the two the move hits
-// first.
+// hop's hull trace answers for the BSP. lite_world.h's level takes whichever of the two the move
+// hits first.
 //
 // The trace is hop-godot's heightfield hull (src/hop_heightfield_hull.h there), the one the game
 // traces its terrain with on the PC, here in fixed16. A box is swept as its centre over its

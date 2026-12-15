@@ -162,7 +162,7 @@ timing is a model.
 | `src/ground_trace.h` | a box's sweep over the ground, as hop-godot's heightfield hull, for pmove and lite |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob, with the same hull code |
 | `src/lite_world.h`, `lite_player.h`, `lite_bench.cpp` | the level, and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
-| `src/pmove.h`, `walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
+| `src/pmove.h`, `walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame, the move traced through hop::lite (`lite_player.h`, `lite_world.h`): see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names

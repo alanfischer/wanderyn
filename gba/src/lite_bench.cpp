@@ -1,14 +1,5 @@
 // hop::lite in the level: lite_world.h's traceable (the BSP's hulls and the island's ground)
-// in a hop::lite world, on the GBA, timed and checked bit for bit against the PC. Two parts.
-//
-// The walk through lite (lite_player.h): the walk's scripted player (walk_script.h), its pmove
-// traced through a lite world that holds only the player's body. Each of the 1,200 ticks runs
-// twice from the same state, through pmove's own world and through lite, and the two results are
-// compared; then the walk runs through lite alone. The log:
-//
-//   LITE_PMOVE ticks ... same ... within_64th ... state_differs ... worst_milliunits ... sunk ...
-//   LITE_PMOVE_CYCLES direct ... lite ... traces_x100 ...
-//   LITE_PMOVE_WALK on_ground ... in_water ... in_air ... lost ... hash ...
+// in a hop::lite world, on the GBA, timed and checked bit for bit against the PC.
 //
 // Bodies about each of the map's cameras: ten bodies thrown from a metre or two up, four
 // creatures (the game's 0.6 x 1.5 m capsule: hull 0, expanded by its box), four bolts (0.05 m
@@ -28,8 +19,8 @@
 //
 // They start where the dice put them, some of them in a pillar: a stress, which a game's
 // spawns are not. -DLITE_VERBOSE (on the PC) prints where each body ends; -DLITE_PROFILE
-// marks the bodies' ticks for mgba_bench --profile, and -DLITE_PROFILE_WALK the walk's ticks
-// through lite.
+// marks the bodies' ticks for mgba_bench --profile. (The player walking the level alone is the
+// walk bench's: walk_main.cpp.)
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -78,9 +69,8 @@ uint32_t now() { return 0; }
 
 constexpr int ticks = 200; // ten seconds at 20 Hz
 constexpr int max_runs = 4;
-constexpr int walk_ticks = 1200; // the walk's minute
 constexpr uint32_t tick_period = 16777216 / 20;
-constexpr int sample_capacity = walk_ticks > ticks * max_runs ? walk_ticks : ticks * max_runs;
+constexpr int sample_capacity = ticks * max_runs;
 
 hopbsp::hull<F> hulls_[4];
 uint32_t cycles_[sample_capacity];
@@ -111,24 +101,6 @@ uint32_t seed_ = 12345;
 int32_t next(int32_t range) { // in [-range, range)
 	seed_ = seed_ * 1103515245u + 12345u;
 	return static_cast<int32_t>((seed_ >> 8) % static_cast<uint32_t>(2 * range)) - range;
-}
-
-// The level's bound, map units: the BSP's root node, and the ground's grid.
-void bound_of(const uint8_t * blob, const map::header & h, const map::ground * g, F mins[3], F maxs[3]) {
-	map::node root;
-	memcpy(&root, blob + h.sec[map::sec_nodes].offset, sizeof root);
-	for (int i = 0; i < 3; ++i) {
-		mins[i] = F::from_int(root.mins[i] - 64);
-		maxs[i] = F::from_int(root.maxs[i] + 64);
-	}
-	if (g) {
-		const int32_t span = g->cell * g->size;
-		for (int i = 0; i < 2; ++i) {
-			mins[i] = std::min(mins[i], F::from_raw(g->corner[i]));
-			maxs[i] = std::max(maxs[i], F::from_raw(g->corner[i] + span));
-		}
-		mins[2] = std::min(mins[2], F::from_raw(g->floor_base - (64 << 16)));
-	}
 }
 
 // A point (map units) in the level's solid, or under its ground.
@@ -169,96 +141,6 @@ void stats(const char * name, const uint32_t * c, int n) {
 	say(line);
 }
 
-// The walk through lite against pmove's own world: each tick from the same state both ways,
-// then the walk through lite alone.
-void compare_walk(lite_world::level & lvl, const map::ground * g) {
-	const walk_script::start_pose s = walk_script::start_of(blob_ptr);
-	pmove::world direct { &hulls_[1], &hulls_[0], 0, g };
-	fresh_world(lvl);
-	walk_script::walk_state w = walk_script::start_at(s, g);
-	player_world through;
-	through.lite = &world_;
-	through.self = lite_player::add(world_, w.player);
-	through.level = direct;
-	int same = 0, close = 0, state_differs = 0;
-	int32_t worst = 0; // raw map units
-	for (int t = 0; t < walk_ticks; ++t) {
-		const pmove::command c = w.bot.step(w.player);
-		pmove::player p = w.player;
-		const uint32_t t0 = now();
-		pmove::tick(w.player, c, direct, config_);
-		const uint32_t t1 = now();
-#if defined(LITE_PROFILE_WALK)
-		say("PROFILE START walk");
-#endif
-		pmove::tick(p, c, through, config_);
-#if defined(LITE_PROFILE_WALK)
-		say("PROFILE STOP");
-#endif
-		cycles_[t] = t1 - t0;
-		player_cycles_[t] = now() - t1;
-		int32_t off = 0;
-		for (int i = 0; i < 3; ++i) {
-			const int32_t a = p.origin[i].raw - w.player.origin[i].raw;
-			off = std::max(off, a < 0 ? -a : a);
-		}
-		worst = std::max(worst, off);
-		same += off == 0;
-		close += off <= 1024; // 1/64 unit
-		state_differs += p.on_ground != w.player.on_ground || p.in_water != w.player.in_water ||
-		                 p.waterjump_ticks != w.player.waterjump_ticks;
-	}
-	char line[200];
-	snprintf(line,
-	         sizeof line,
-	         "LITE_PMOVE ticks %d same %d within_64th %d state_differs %d worst_milliunits %ld sunk %d",
-	         walk_ticks,
-	         same,
-	         close,
-	         state_differs,
-	         static_cast<long>((static_cast<int64_t>(worst) * 1000) >> 16),
-	         through.sunk);
-	say(line);
-	uint64_t direct_sum = 0, lite_sum = 0;
-	for (int t = 0; t < walk_ticks; ++t) {
-		direct_sum += cycles_[t];
-		lite_sum += player_cycles_[t];
-	}
-	snprintf(line,
-	         sizeof line,
-	         "LITE_PMOVE_CYCLES direct %lu lite %lu traces_x100 direct %d lite %d",
-	         static_cast<unsigned long>(direct_sum / walk_ticks),
-	         static_cast<unsigned long>(lite_sum / walk_ticks),
-	         direct.traces * 100 / walk_ticks,
-	         through.traces * 100 / walk_ticks);
-	say(line);
-
-	// The walk through lite alone, from the start.
-	w = walk_script::start_at(s, g);
-	lite_player::place(world_, through.self, w.player);
-	uint64_t h = 0xcbf29ce484222325ull;
-	int on_ground = 0, in_water = 0, lost = 0;
-	for (int t = 0; t < walk_ticks; ++t) {
-		const pmove::command c = w.bot.step(w.player);
-		pmove::tick(w.player, c, through, config_);
-		lite_player::place(world_, through.self, w.player);
-		h = walk_script::hash_player(h, w.player);
-		on_ground += w.player.on_ground;
-		in_water += w.player.in_water;
-		lost += lost_at(w.player.origin, g);
-	}
-	snprintf(line,
-	         sizeof line,
-	         "LITE_PMOVE_WALK on_ground %d in_water %d in_air %d lost %d hash %08lx%08lx",
-	         on_ground,
-	         in_water,
-	         walk_ticks - on_ground - in_water,
-	         lost,
-	         static_cast<unsigned long>(static_cast<uint32_t>(h >> 32)),
-	         static_cast<unsigned long>(static_cast<uint32_t>(h)));
-	say(line);
-}
-
 int run(int cam, const map::camera & c, lite_world::level & lvl, const map::ground * g) {
 	fresh_world(lvl);
 	const F eye[3] = { F::from_raw(c.pos[0]), F::from_raw(c.pos[1]), F::from_raw(c.pos[2]) };
@@ -287,8 +169,8 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 	walk_script::walk_state w = walk_script::start_at(pose, g);
 	player_world pw;
 	pw.lite = &world_;
+	pw.level = &lvl;
 	pw.self = player_body_ = lite_player::add(world_, w.player);
-	pw.level = pmove::world { &hulls_[1], &hulls_[0], 0, g };
 	const int bodies = world_.body_count();
 
 	hits_ = counts {};
@@ -379,9 +261,8 @@ void run_all() {
 	memcpy(&h, blob_ptr, sizeof h);
 	const map::ground * g = map::ground_of(blob_ptr);
 	F mins[3], maxs[3];
-	bound_of(blob_ptr, h, g, mins, maxs);
+	lite_world::bound_of(blob_ptr, g, mins, maxs);
 	static lite_world::level lvl(hulls_, g, mins, maxs);
-	compare_walk(lvl, g);
 	const int cams = std::min<int>(max_runs, h.sec[map::sec_cameras].count);
 	int lost = 0;
 	for (int k = 0; k < cams; ++k) {
