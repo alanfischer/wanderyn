@@ -125,9 +125,9 @@ compiling.
 ## Next steps
 
 1. ~~Count pmove's traces~~: done, in [WALK.md](WALK.md).
-2. **Connect it to hop** on the GBA: a fixed16 `hop::traceable` over these hulls, so the bodies
-   of spike 0c collide with the map, and a test that pmove's movement through it matches.
-3. **The island:** its terrain is a heightmap, not BSP, so it needs a second traceable.
+2. ~~Connect it to hop~~: done. `src/lite_world.h` makes these hulls and the island's ground one
+   `hop::lite::traceable`, and pmove's movement through it is checked against the walk's. See
+   [PHYSICS.md](PHYSICS.md).
 
 ## Build and run
 

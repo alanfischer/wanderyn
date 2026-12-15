@@ -71,6 +71,9 @@ struct command {
 // The hull the player is traced through, the point hull (hull 0) for what is where and for
 // probes, and a count of the traces. On the island, also its ground (ground_trace.h): a trace
 // stops at whichever it meets first, and below the ground's water level is water.
+//
+// The move takes any world with these: trace, probe and liquid_at as here, and traces.
+// lite_player.h's traces through a hop::lite world instead, so the player meets its bodies.
 struct world {
 	const hopbsp::hull<F> * hull = nullptr;
 	const hopbsp::hull<F> * points = nullptr;
@@ -129,7 +132,7 @@ inline void clip_velocity(const F in[3], const F normal[3], F out[3]) {
 
 // PM_CatagorizePosition: on the ground if a 2-unit drop lands on a walkable plane, and then
 // down on it.
-inline void categorize(player & p, world & w) {
+template <typename W> inline void categorize(player & p, W & w) {
 	if (p.velocity[2] > lit(180)) {
 		p.on_ground = false;
 		return;
@@ -171,7 +174,7 @@ inline void accelerate(player & p, const command & c, F wish_speed, F cap, F acc
 }
 
 // PM_FlyMove: move along velocity for dt, sliding along up to four surfaces.
-inline void fly_move(player & p, world & w, const config & k) {
+template <typename W> inline void fly_move(player & p, W & w, const config & k) {
 	constexpr int max_planes = 5;
 	F planes[max_planes][3];
 	int count = 0;
@@ -236,7 +239,7 @@ inline void fly_move(player & p, world & w, const config & k) {
 
 // PM_WalkMove: straight there if nothing is in the way; else slide, and also try the same
 // slide from a step up, and keep whichever went further.
-inline void walk_move(player & p, world & w, const config & k) {
+template <typename W> inline void walk_move(player & p, W & w, const config & k) {
 	p.velocity[2] = F {};
 	F dest[3] = { p.origin[0] + p.velocity[0] * k.dt, p.origin[1] + p.velocity[1] * k.dt, p.origin[2] };
 	hopbsp::hull_trace<F> tr = w.trace(p.origin, dest);
@@ -284,7 +287,7 @@ inline void walk_move(player & p, world & w, const config & k) {
 
 // pmove-godot's step_down: GoldSrc lets a player walking down stairs or a ramp fall off each
 // step; pmove keeps them on the ground if it is within a step below.
-inline bool step_down(player & p, world & w, const config & k) {
+template <typename W> inline bool step_down(player & p, W & w, const config & k) {
 	F below[3] = { p.origin[0], p.origin[1], p.origin[2] - k.step - lit(1.0 / 64) };
 	const hopbsp::hull_trace<F> tr = w.trace(p.origin, below);
 	if (tr.allsolid || tr.normal[2] < lit(0.7))
@@ -318,7 +321,7 @@ inline void swim(player & p, const command & c, const config & k) {
 }
 
 // pmove-godot's water_jump: swimming into a bank whose lip is below head height, launch over it.
-inline bool water_jump(player & p, const command & c, world & w, const config & k) {
+template <typename W> inline bool water_jump(player & p, const command & c, W & w, const config & k) {
 	if ((c.wish[0] == F {} && c.wish[1] == F {}) || p.velocity[2] < k.waterjump_sink_cutoff)
 		return false;
 	const F feet = p.origin[2] - F::from_int(feet_below_origin);
@@ -339,7 +342,7 @@ inline bool water_jump(player & p, const command & c, world & w, const config & 
 
 // One tick: PM_PlayerMove for a walking player, in pmove-godot's order (gravity before the
 // move, and the step down after a walk).
-inline void tick(player & p, const command & c, world & w, const config & k) {
+template <typename W> inline void tick(player & p, const command & c, W & w, const config & k) {
 	using namespace detail;
 	categorize(p, w);
 	p.in_water = w.liquid_at(p.origin);

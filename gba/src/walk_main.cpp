@@ -1,9 +1,7 @@
 // Walking the cathedral: the renderer (spike 0a), the hull trace (0b) and a player moving
 // through it (src/pmove.h), in one frame, as a game would run them.
 //
-// A scripted player wanders the map from the player start: it walks and sprints, turns when
-// something stops it, strafes and jumps now and then. The script reads only the player's own
-// state, so the same ticks come out however the frames fall. On the GBA, at boot:
+// A scripted player (walk_script.h) wanders the map from the player start. On the GBA, at boot:
 //
 //   1. The ticks back to back, each timed, with the traces it made. Ends in a hash of the
 //      player after every tick; `walk_host` runs the same ticks on the PC, and `make
@@ -25,7 +23,7 @@
 #include "hud.h"
 #include "hull_blob.h"
 #include "pmove.h"
-#include "tables.h"
+#include "walk_script.h"
 
 #if defined(__arm__)
 #include "gba.h"
@@ -49,127 +47,10 @@ const map::ground * ground_ = nullptr;
 constexpr int bench_ticks = 1200; // a minute of play
 constexpr int replay_ticks = 600; // half a minute, per view
 
-// Where the walk starts: the renderer blob's camera 0, the player start, at eye height. On the
-// island, camera 1: the start is on a steep shore at the south tip, which leads the walk into the
-// sea, while the converter puts the other cameras on its land, away from the shore.
-struct start_pose {
-	int32_t eye[3]; // Q16
-	int yaw;
-};
+using walk_script::start_pose;
+using walk_script::walk_state;
 
-start_pose start_of(const uint8_t * blob) {
-	map::header h;
-	map::camera c;
-	memcpy(&h, blob, sizeof h);
-	memcpy(&c, blob + h.sec[map::sec_cameras].offset + (h.sec[map::sec_ground].count ? sizeof c : 0), sizeof c);
-	return start_pose { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw };
-}
-
-// Facing and turning, 1024 to a turn as the renderer has it: forward is (cos, sin, 0).
-F cos_of(int yaw) { return F::from_raw(sin_q14[(yaw & 1023) + 256] * 4); }
-F sin_of(int yaw) { return F::from_raw(sin_q14[yaw & 1023] * 4); }
-
-// The input: move forward, back, or strafe in the facing, normalised on the diagonals.
-pmove::command make_command(int yaw, int forward, int side, bool jump, bool sprint) {
-	pmove::command c;
-	const F fx = cos_of(yaw), fy = sin_of(yaw); // forward
-	const F rx = fy, ry = -fx; // right
-	F x = fx * forward + rx * side, y = fy * forward + ry * side;
-	if (forward && side) {
-		const F half_root2 = pmove::lit(0.70710678);
-		x = x * half_root2;
-		y = y * half_root2;
-	}
-	c.wish[0] = x;
-	c.wish[1] = y;
-	c.jump = jump;
-	c.sprint = sprint;
-	return c;
-}
-
-// The scripted player. All integer state, seeded, and fed only the player's own state.
-struct wanderer {
-	uint32_t seed = 0x2545F491u;
-	int yaw = 0, target = 0;
-	int hold = 0; // ticks left of the current mood
-	bool sprint = true;
-	int side = 0;
-	F last[2] = {};
-	int moving_for = 0;
-	bool keep_dry = false; // on the island: the sea is all round it, so the shore turns it back
-
-	// The sea 64 units ahead, where the ground dips below the water's level.
-	bool sea_ahead(const pmove::player & p) const {
-		const F x = p.origin[0] + cos_of(yaw) * 64, y = p.origin[1] + sin_of(yaw) * 64;
-		return ground_trace::height(*ground_, x.raw, y.raw) < ground_->base;
-	}
-
-	uint32_t next() {
-		seed = seed * 1664525u + 1013904223u;
-		return seed >> 16;
-	}
-
-	pmove::command step(const pmove::player & p) {
-		const F dx = p.origin[0] - last[0], dy = p.origin[1] - last[1];
-		last[0] = p.origin[0];
-		last[1] = p.origin[1];
-		// Stopped by something, once up to speed, walking or swimming (or, on the island, wedged
-		// in a gully too steep to stand in): turn away from it, a quarter turn or more.
-		const bool stalled =
-		    (p.on_ground || p.in_water || keep_dry) && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
-		if (stalled && yaw == target) {
-			target = (yaw + 256 + static_cast<int>(next() % 512)) & 1023;
-			moving_for = 0;
-		} else if (keep_dry && yaw == target && (p.in_water || sea_ahead(p))) { // back the way it came
-			target = (yaw + 384 + static_cast<int>(next() % 256)) & 1023;
-			moving_for = 0;
-		}
-		if (--hold <= 0) { // a new mood: drift the heading, walk or run, maybe strafe
-			hold = 20 + static_cast<int>(next() % 60);
-			target = (target + static_cast<int>(next() % 257) - 128) & 1023;
-			sprint = next() % 4 != 0;
-			side = next() % 5 == 0 ? (next() % 2 ? 1 : -1) : 0;
-		}
-		int d = ((target - yaw + 512) & 1023) - 512; // turn toward the target, 32 a tick
-		if (d > 32)
-			d = 32;
-		if (d < -32)
-			d = -32;
-		yaw = (yaw + d) & 1023;
-		++moving_for;
-		const bool jump = p.on_ground && next() % 50 == 0;
-		return make_command(yaw, 1, side, jump, sprint);
-	}
-};
-
-struct walk_state {
-	pmove::player player;
-	wanderer bot;
-};
-
-walk_state start_at(const start_pose & s) {
-	walk_state w;
-	for (int i = 0; i < 3; ++i)
-		w.player.origin[i] = F::from_raw(s.eye[i]);
-	w.player.origin[2] = w.player.origin[2] - F::from_int(pmove::eye_above_origin);
-	w.bot.yaw = w.bot.target = s.yaw & 1023;
-	w.bot.keep_dry = ground_ != nullptr;
-	w.bot.last[0] = w.player.origin[0];
-	w.bot.last[1] = w.player.origin[1];
-	return w;
-}
-
-uint64_t hash_player(uint64_t h, const pmove::player & p) {
-	auto mix = [&](int32_t v) { hulls::mix(h, v); };
-	for (int i = 0; i < 3; ++i) {
-		mix(p.origin[i].raw);
-		mix(p.velocity[i].raw);
-	}
-	mix(p.on_ground);
-	mix(p.in_water);
-	mix(p.waterjump_ticks);
-	return h;
-}
+walk_state start_at(const start_pose & s) { return walk_script::start_at(s, ground_); }
 
 hopbsp::hull<F> hulls_[4] EWRAM_BSS; // read once a trace: IWRAM is the renderer's
 const pmove::config config_;
@@ -238,7 +119,7 @@ uint64_t run_ticks(const start_pose & s, bool report) {
 		pmove::tick(w.player, c, world, config_);
 		tick_cycles_[t] = cycles() - t0;
 		tick_traces_[t] = static_cast<uint32_t>(world.traces - traces_before);
-		h = hash_player(h, w.player);
+		h = walk_script::hash_player(h, w.player);
 		walking += w.player.on_ground;
 		swimming += w.player.in_water;
 		if (report && t % 100 == 99) {
@@ -459,7 +340,7 @@ int main() {
 	REG_DISPCNT = 4 | 0x400;
 
 	ground_ = map::ground_of(map_blob);
-	const start_pose start = start_of(map_blob);
+	const start_pose start = walk_script::start_of(map_blob);
 	bench(start);
 
 	// Play.
@@ -521,7 +402,7 @@ int main() {
 			prev = w.player;
 			const int before = world.traces;
 			pmove::tick(
-			    w.player, make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world, config_);
+			    w.player, walk_script::make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world, config_);
 			traces = world.traces - before;
 			acc -= tick_period;
 			++ran;
@@ -573,7 +454,7 @@ int main(int argc, char ** argv) {
 		return 1;
 	}
 	ground_ = map::ground_of(map.data());
-	run_ticks(start_of(map.data()), true);
+	run_ticks(walk_script::start_of(map.data()), true);
 	return 0;
 }
 

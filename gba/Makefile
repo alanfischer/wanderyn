@@ -295,7 +295,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = src/pmove.h src/ground_trace.h src/map.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
+WALK_HDRS = src/pmove.h src/walk_script.h src/ground_trace.h src/map.h src/screen.h $(TRACE_HDRS) $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
 
@@ -395,12 +395,13 @@ hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
 # by hop::lite against src/lite_world.h's traceable (the hulls and, on the island, the ground),
 # timed in mGBA and checked bit for bit against the PC. Needs HOP (with lite::traceable) and
 # HOP_GODOT as for the walk.
-LITE_HDRS = src/lite_world.h src/ground_trace.h src/map.h $(TRACE_HDRS) $(HOP)/include/hop/lite.h
+LITE_HDRS = src/lite_world.h src/lite_player.h src/pmove.h src/walk_script.h src/ground_trace.h src/map.h \
+	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 LITE_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 LITE_EXTRA ?=
 $(B)/lite_bench.o: src/lite_bench.cpp $(LITE_HDRS) src/gba.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -marm -O3 -g $(LITE_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
-		-ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter $(LITE_DEFS) $(TRACE_INC) -c $< -o $@
+		-ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter $(LITE_DEFS) $(TRACE_INC) -Ibuild -c $< -o $@
 .PHONY: $(B)/lite_bench.o
 
 LITE_OBJS := $(B)/crt0.o $(B)/lite_bench.o $(B)/$(WALK)data.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o
@@ -414,11 +415,12 @@ $(B)/lite_$(WALK_MAP).gba: $(B)/lite_$(WALK_MAP).elf tools/gbaheader.py
 	@$(CROSS)size $<
 
 $(B)/lite_host: src/lite_bench.cpp $(LITE_HDRS) | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -Wno-unused-parameter $(LITE_EXTRA) $(TRACE_INC) $< -o $@
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -Wno-unused-parameter $(LITE_EXTRA) $(TRACE_INC) -Ibuild $< -o $@
 
 lite-bench: $(B)/lite_$(WALK_MAP).gba $(B)/lite_host $(B)/mgba_bench
 	$(B)/mgba_bench $(B)/lite_$(WALK_MAP).gba $(B)/lite_shots 60000 | tee $(B)/lite_$(WALK_MAP)_gba.txt
 	$(B)/lite_host $(WALK_BLOB) $(WALK_HULLS) > $(B)/lite_$(WALK_MAP)_host.txt
-	@if diff <(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_gba.txt) <(grep '^LITE_RUN\|^LITE_HASH' $(B)/lite_$(WALK_MAP)_host.txt) > /dev/null; \
+	@if diff <(grep '^LITE_RUN\|^LITE_HASH\|^LITE_PMOVE \|^LITE_PMOVE_WALK' $(B)/lite_$(WALK_MAP)_gba.txt) \
+		<(grep '^LITE_RUN\|^LITE_HASH\|^LITE_PMOVE \|^LITE_PMOVE_WALK' $(B)/lite_$(WALK_MAP)_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 .PHONY: lite-bench $(B)/lite_host

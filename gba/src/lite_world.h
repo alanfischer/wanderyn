@@ -46,7 +46,9 @@ inline void to_units(const vec & m, F u[3]) {
 }
 
 // GoldSrc's hull for a box this many units across (x) and tall: hopbsp::hull_for_size, in
-// integers, so the GBA needs no floats for it.
+// integers, so the GBA needs no floats for it. trace_solid rounds the box first: a size from
+// metres is a hair off its map units (0.4 m is 15.9998 units), and a player's 32-unit box read
+// as 31.9995 took hull 0.
 inline int hull_for_size(F sx, F sz) {
 	if (sx < F::from_int(32))
 		return 0;
@@ -83,9 +85,13 @@ public:
 	void trace_solid(hop::lite::trace_hit<F> & result, const hop::lite::collider<F> & c, const hop::segment<F> & seg) override {
 		++traces;
 		result = hop::lite::trace_hit<F> {};
-		// The collider's box (half extents in map units) and the move, from its centre.
+		// The collider's box (half extents in map units) and the move, from its centre. The box
+		// to 1/256 unit: in metres a box is a hair off its units (a player's 36 is 35.9998), and
+		// the ground's sweep and hull 1 then start that hair off the walk's.
 		F e[3], a[3], b[3], d[3];
 		to_units(vec(c.half.x + c.radius, c.half.y + c.radius, c.half.z + c.radius), e);
+		for (F & x : e)
+			x = F::from_raw((x.raw + 128) & ~255);
 		to_units(seg.origin, a);
 		to_units(seg.direction, d);
 		for (int i = 0; i < 3; ++i)
@@ -98,6 +104,8 @@ public:
 private:
 	// A move into a surface it touches by less than this (map units) is along it.
 	static constexpr F along_slop = F::from_raw(256); // 1/256 unit
+	// Feet closer to the ground than this (Q16 units) touch it.
+	static constexpr int32_t ground_skin = 1024; // 1/64 unit
 
 	const hopbsp::hull<F> * hulls_;
 	const map::ground * ground_;
@@ -166,7 +174,25 @@ private:
 	// the last point clear of the ground; one that starts under it stops where it would sink
 	// further.
 	void trace_ground(hop::lite::trace_hit<F> & result, const F a[3], const F b[3], const F d[3], int32_t below) {
-		const int32_t clear = a[2].raw - below - ground_trace::height(*ground_, a[0].raw, a[1].raw);
+		int32_t dx, dy;
+		const int32_t clear = a[2].raw - below - ground_trace::height(*ground_, a[0].raw, a[1].raw, &dx, &dy);
+		if (clear < ground_skin) {
+			// Touching it, or in it, and moving along it or off it: not blocked by it (the
+			// traceable's rule), and lite drops such a hit. But reported, the touch would hide
+			// whatever the move does meet: a player standing on the fort's ground walked through
+			// its walls. (The sweep stops at its last clear sample, and the height's rounding alone
+			// makes flat ground rise by a hair.) So sweep from the feet raised to a skin above it,
+			// which finds the ground only where it truly rises ahead.
+			//
+			// Along or off, against the normal unnormalised, (-dx, -dy, 1): at least unit length,
+			// so a move it calls along is along the normal too, and no root or divide is needed.
+			// On a steep slope one just into the normal can read as into this: lite keeps that hit.
+			const F m[3] = { F::from_raw(-dx), F::from_raw(-dy), F::from_int(1) };
+			if (into(d, m) >= -along_slop) {
+				sweep_ground(result, a, b, d, below - (ground_skin - clear));
+				return;
+			}
+		}
 		if (clear < 0) {
 			F n[3];
 			ground_trace::normal(*ground_, a[0].raw, a[1].raw, n);
@@ -177,6 +203,11 @@ private:
 			result.user_id = hit_ground;
 			return;
 		}
+		sweep_ground(result, a, b, d, below);
+	}
+
+	// The ground's sweep, from feet `below` (Q16 units) under a: into result, if it comes first.
+	void sweep_ground(hop::lite::trace_hit<F> & result, const F a[3], const F b[3], const F d[3], int32_t below) {
 		const hopbsp::hull_trace<F> g = ground_trace::sweep(*ground_, a, b, below);
 		// Both at once (a body in the crease of a rock and the ground): the one the move goes
 		// into harder. lite takes that one's part of the velocity off and sweeps again, and

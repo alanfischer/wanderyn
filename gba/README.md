@@ -160,7 +160,8 @@ timing is a model.
 | `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
 | `tools/ground.py`, `src/ground.cpp`, `ground.h`, `ground_arm.s` | the island's ground: from the terrain mesh to the blob, and the column renderer (ARM loops in `ground_arm.s`): see [ISLAND.md](ISLAND.md) |
 | `src/ground_trace.h` | a sweep against the ground's heightfield, for pmove |
-| `src/pmove.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
+| `src/lite_world.h`, `lite_player.h`, `lite_bench.cpp` | the level, and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
+| `src/pmove.h`, `walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame: see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names
@@ -213,7 +214,10 @@ The ROM is 256 KB.
      on the scalar, takes 4,574 cycles a trace on average, with the same outcome and plane as
      the game's `double` trace on every one of 4,000 traces.
    - **0c, hop on the ARM7** ([PHYSICS.md](PHYSICS.md)): the full simulator takes 12% of the
-     CPU at 20 Hz on the mean, against a 20% budget. Its worst ticks still miss.
+     CPU at 20 Hz on the mean, against a 20% budget. Its worst ticks still miss. The game's path
+     is `hop::lite`, with the level as its traceable. The player is a body in it and walks
+     through it, so creatures and the player meet. Ten bodies and the player take 32% on the
+     cathedral and 41% on the island, over budget until resting bodies sleep.
 
    **All three together** ([WALK.md](WALK.md)): a player walking the cathedral through GoldSrc's
    player move takes 3.6% of the CPU, at 6.5 traces a tick. The half-rows view keeps every frame

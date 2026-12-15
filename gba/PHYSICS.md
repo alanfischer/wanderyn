@@ -229,7 +229,9 @@ among them, so they meet each other; and the level as one `hop::lite::traceable`
 the walls and the ground through the same world. `traceable` is new in hop (branch
 `claude/tender-planck-5548a0`): hop's `traceable` cut to what lite has, with `get_bound`,
 `trace_segment` and `trace_solid`. A world gets one with `HasTraceable = true`; without it the
-world is the same code as before, and the C64 demo's binaries are byte for byte as on `main`.
+world is the same code as before. A static body may be given a velocity: lite still never
+moves it, but a bounce off it sees it, and a body can't follow it in. That is a body the game
+moves itself, such as the player.
 The traceable is a static body in the world's last slot, `traceable_hit`: a hit on it is
 reported with that index, and its bounce is set as any body's,
 `set_restitution(traceable_hit, e)`.
@@ -240,7 +242,9 @@ reported with that index, and its bounce is set as any body's,
   moving 20 units a tick. Metres to map units is a multiply by 40, exact.
 - **The BSP.** A collider is its box, and the hull is GoldSrc's pick by size, as hop-godot's
   `trace_solid` picks it: under 32 units wide, hull 0 expanded by the box; else hull 1, 2 or 3.
-  A creature (24 units wide) is hull 0; a player's box is hull 1.
+  A creature (24 units wide) is hull 0; a player's box is hull 1. The box is rounded to 1/256
+  unit first. Read from metres, a box is a hair off its units: 0.4 m is 15.9998. Until this was
+  fixed, the player's box and the crates measured 31.9995 across and took hull 0.
 - **The ground.** `ground_trace::sweep`, the walk's, with the box's depth below its centre.
   Both are traced, and the earlier hit is reported; at a tie, the one the move goes into harder.
 
@@ -255,31 +259,98 @@ Three things it does that a plain hull trace doesn't, each found by a body that 
 3. **The crease.** A box in the crease of a rock and the ground touches both at time 0. Always
    reporting the rock left the ground's part of the velocity on, and the box hung there
    gathering gravity.
+4. **Standing on the ground.** The player, walking through lite, went through the fort's walls.
+   Its feet were a hair above the ground, and the ground's sweep stops at its last clear sample.
+   Rounding in the height alone makes flat ground rise by a hair, so a move along the ground
+   met it at time 0. That touch came before the wall, so the level reported it. lite then
+   dropped it, as a move along a surface, and the wall went with it. Now, when the feet are within
+   1/64 unit of the ground (or under it) and the move goes along it or off it, the ground is
+   swept from feet raised to 1/64 unit above it. It stops the move only where it truly rises
+   ahead.
 
-A fourth was in lite, and is fixed there: on a surface not along an axis, the sweep and the
+A fifth was in lite, and is fixed there: on a surface not along an axis, the sweep and the
 bounce could round "leaving" differently, and each left the body to the other. A body now
 leaves the traceable when its velocity closes slower than a thousandth of the micro collision
 threshold (`test_lite`'s slanted wall).
 
-`src/lite_bench.cpp` (`make lite-bench HOP=... WALK_MAP=cathedral|island`) throws eleven bodies
-about each of four cameras for ten seconds: four creatures (the game's 0.6 × 1.5 m capsule),
-four bolts (0.05 m spheres), two crates (0.8 m cubes) and a player's box (0.8 × 1.8 m), some of
-them started inside a pillar.
+### The player in the world
 
-| Map | Mean | Median | p90 | Worst | CPU at 20 Hz |
+`src/lite_player.h` puts the player into the lite world. pmove (`src/pmove.h`) still moves it,
+but its traces go through the world's `trace_solid`, so the player meets creatures and crates
+as well as the level. And the player is a body in the world, so they meet it.
+- **The move takes any world.** `pmove::tick` is templated on its world. `pmove::world` traces
+  the hulls directly, as the walk ROM does, and its hash is unchanged. `lite_player::world`
+  traces through lite.
+- **A static body that moves.** The player's body is static, so lite never moves it and nothing
+  pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where
+  pmove left the player, with its velocity, and a bounce off the player sees how fast it moves.
+  A static body's velocity is new in lite (above).
+- **Traces.** Each trace converts its start and move to metres, and its end back. Against the
+  level, the player gets what the level's traceable gives: hull 1, and the ground under its feet,
+  as pmove's own world has them. Against a body, it gets the exact first contact, backed off by
+  DIST_EPSILON as a hull trace backs off a plane.
+- **Starting in contact.** lite doesn't block a move that starts touching something and goes off
+  it or along it. So a trace never sets GoldSrc's `allsolid`, which stops the player dead.
+- **Probes and water.** The water jump's look for a bank, and what counts as water, use the
+  level alone, as GoldSrc's do.
+
+**Does it match?** The bench runs the walk's scripted minute (`src/walk_script.h`, the walk ROM's
+script) through both worlds. Each tick runs twice from the same state, and the two results are
+compared:
+
+| Map | Ticks the same | Within 1/64 unit | State differs | Player tick, direct | Player tick, through lite |
 |---|---|---|---|---|---|
-| Cathedral | 259,893 | 241,734 | 364,434 | 480,322 | 30% |
-| Island | 256,658 | 257,031 | 335,383 | 464,814 | 30% |
+| Cathedral | 240 | 1,195 of 1,200 | 0 ticks | 31,763 cycles | 44,734 |
+| Island | 807 | 1,175 of 1,200 | 2 ticks | 55,838 | 65,049 |
 
-Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`. None ends in the level's solid
-or under its ground; on the island all rest on the ground. The GBA and the PC agree bit for bit.
-The world is 1,960 bytes for 16 bodies and the level's static slot, the level 40, and nothing
-is on the heap.
+The rest differ only by rounding. Of the ticks further off:
+- **Two alternatives.** Most are pmove choosing between two slides that came out a hair apart.
+  In a corner of the cathedral, the plain slide and the slide from a step up ended within 0.0003
+  units of each other, and the other one won.
+- **Curved ground.** On the island, a move along the ground's curve slides on through lite where
+  pmove's own world stalls. The surface is bilinear, so it curves up off the plane pmove slides
+  along. The walk's sweep starts a hair over it and stops at once, for all four bumps. The
+  1/64-unit skin lets the player past.
 
-**Where it goes.** About 21 hull traces a tick, two a body: one meets the floor, one slides on.
-PC samples put 62% in the hull walk and 16% in `box_depth`'s depth trace; lite itself
-(broadphase, the bounce, the sweep loop) is about 15%. A body at rest still sweeps every tick:
-lite has no sleeping. Eleven awake bodies cost 30%; a resting one that slept would cost nothing.
+Through lite alone, the walk loses no tick: its centre is never in the solid or under the ground.
+
+**What it costs.** The lite path adds about 2,000 cycles a trace: 41% on the cathedral, 16% on
+the island.
+The hull walk is the same; the rest is lite's query (the swept box, the bodies, the bound),
+the player's side of the trace, and the conversions to metres.
+
+### The bench
+
+`src/lite_bench.cpp` (`make lite-bench HOP=... WALK_MAP=cathedral|island`) runs the comparison
+above, then fills a world about each of four cameras for ten seconds:
+- **The bodies.** Ten are thrown about the camera: four creatures (the game's 0.6 × 1.5 m
+  capsule), four bolts (0.05 m spheres) and two crates (0.8 m cubes). Some start inside a pillar.
+- **The player.** It walks the walk's script from the camera, through lite.
+- **Drops.** Every second, one of the ten is dropped on the player from 2 m above it, or from
+  under the ceiling if that is lower. A body put into the level's solid has no way out.
+
+| Map | Mean | Median | p90 | Worst | CPU at 20 Hz | The player's share |
+|---|---|---|---|---|---|---|
+| Cathedral | 275,957 | 281,044 | 345,980 | 510,669 | 32% | 50,612 (6%) |
+| Island | 350,812 | 325,355 | 518,625 | 813,518 | 41% | 67,251 (8%) |
+
+Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`:
+- **Nothing is lost.** No body or player ends in the level's solid or under its ground.
+- **They meet.** Across the four runs, bodies hit the player 210 times on the cathedral and 64 on
+  the island. The player was stopped by a body 263 and 121 times.
+- **The GBA and the PC agree bit for bit.**
+- **Memory.** The world is 1,960 bytes for 16 bodies and the level's static slot, and the level
+  is 40. Nothing is on the heap.
+
+**Where it goes.** About 21 hull traces a tick for the ten, two a body: one meets the floor and
+one slides on, and the player adds its own five or six. Island samples put 44% in the hull walk
+and 18% in the ground's sweep. A body at rest still sweeps every tick, because lite has no
+sleeping. A resting one that slept would cost nothing.
+
+The island costs more than before the player came in (30%). With no friction, bodies that reach
+a slope slide on: one camera's ten ended at the grid's edge, down the seabed, one of them at
+12 m/s. Before the fix to the ground, the ground's every touch caught them. Sleeping and friction
+are the cure.
 
 **Known.** Bodies slide on slopes for good: lite has no friction. In a pile, a body that another
 blocks at time 0 stops for the tick before its floor contact, and its velocity gathers gravity
@@ -289,9 +360,9 @@ until the pile moves; its position holds.
 
 1. **Fix the GJK spike** in hop, or use the plane inflation narrowphase. Then the worst ticks
    come down to about 2.5× the mean.
-2. **The simulator: lite, with the level as its traceable** (above). Next, the player's
-   pmove through lite's `trace_solid`, with the player a body in the world, so creatures hit
-   it; then sleeping for resting bodies, and friction.
+2. **The simulator: lite, with the level as its traceable, and the player in it** (above).
+   Next, sleeping for resting bodies, and friction. Then the walk ROM itself on lite, with
+   creatures: they need sprites to be seen.
 3. **Memory.** A pool allocator sized for the game's bodies, in place of the heap, and a look at
    whether 77 KB fits beside the renderer's EWRAM.
 4. **Run it on a Micro**, with the cathedral ROM. mGBA's timing is a model.
@@ -326,7 +397,8 @@ line, which shows where inside hop's large inlined functions the time goes.
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable` |
-| `src/lite_bench.cpp` | bodies in a lite world in the level, for the GBA and the PC |
+| `src/lite_player.h` | the player's pmove traced through a lite world, and its body in it |
+| `src/lite_bench.cpp` | pmove through lite against the walk's, and bodies and the player in a lite world, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |

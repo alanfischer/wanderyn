@@ -378,7 +378,9 @@ ww_chasm and 2,292 in ww_2fort. EWRAM has
    peaks at 2,524 of the renderer ROM's 4,208 bytes; a loop with its own stack would bound it.
 4. **Casting.** A projectile is one trace a tick, and a hitscan one trace. Cheap at these costs;
    what remains is the sprites to show them.
-5. **More bodies:** creatures through the same player move, against the 20% budget.
+5. **More bodies:** the player walks through a `hop::lite` world now, among its bodies
+   ([PHYSICS.md](PHYSICS.md)), in the lite bench. This ROM doesn't use it yet: its creatures
+   would need sprites.
 6. **ww_2fort**, as the plan's exit asks: `make walk-bench WALK_MAP=ww_2fort` (with fog from 400
    to 800 units; `WALK_FOG=` for none). Its route should take in the bridge.
 
