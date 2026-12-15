@@ -1,0 +1,70 @@
+// A software BSP renderer for the GBA: a front-to-back BSP walk over the PVS (with frustum and
+// occlusion culling), a per-scanline list of undrawn runs so no pixel is drawn twice, and
+// textured spans: affine for faces whose depth hardly varies, otherwise exact every 16 pixels
+// and linear between. Integer only, so the PC build draws the same pixels as the GBA.
+#pragma once
+#include <stdint.h>
+
+namespace renderer {
+
+constexpr int width = 120; // logical pixels; each is written as a pair on the GBA's 240-wide mode 4
+constexpr int max_rows = 160; // the most rows a view can have
+
+struct camera {
+	int32_t pos[3]; // Q16 map units
+	int yaw, pitch; // 1024 to a turn; pitch up is positive. On a map with ground, pitch moves
+	                // the horizon (a shear) rather than turning the view: see ground.cpp.
+};
+
+// Profile buckets: where a frame's cycles go, when profile is on.
+enum profile_bucket {
+	prof_mark, // finding the camera's leaf, marking the PVS
+	prof_walk, // the BSP walk itself: node tests, frustum culls, face marking
+	prof_face, // a face's vertices: transform, clip, project
+	prof_edge, // walking its edges into per-row bounds
+	prof_cover, // finding the rows' undrawn runs
+	prof_setup, // texture gradients, once per face that draws
+	prof_span, // filling pixels
+	prof_fill, // blacking out anything nothing covered
+	prof_ground, // the ground and sky, on a map with ground
+	prof_count
+};
+
+// Counters for the last frame. spans, segments and pixels (and the cycle buckets) are only
+// counted when profile is on, in a build with RENDER_PROFILE (`make buckets`). Elsewhere the
+// checks are compiled out: at run time they cost the hot paths about 5%.
+struct frame_stats {
+	uint32_t leaves_visible, nodes_walked, nodes_occluded;
+	uint32_t faces_tried, faces_drawn, faces_affine;
+	uint32_t spans, segments, pixels;
+	uint32_t ground_cycles; // the ground and sky's pass, timed with clock() in every build
+	uint32_t cycles[prof_count];
+};
+
+extern frame_stats stats;
+#ifdef RENDER_PROFILE
+constexpr bool profile_built = true;
+#else
+constexpr bool profile_built = false;
+#endif
+extern bool profile; // fill stats.cycles, timed with clock(): only if profile_built
+extern uint32_t (*clock)(); // a cycle counter, set by the platform
+
+// blob: the converter's output. tex_ram: where to copy the textures (fast RAM on the GBA), if
+// they fit in tex_ram_size bytes; with nullptr, or if they don't, they are read in place.
+bool init(const uint8_t * blob, uint8_t * tex_ram = nullptr, uint32_t tex_ram_size = 0);
+// The view: how many rows to draw (from the top of fb) and the vertical focal length in rows.
+// 160 rows at 120 is the full screen with square pixels; 128 at 120 leaves a 32-row status bar;
+// 80 at 60 is half the rows, for the display to show each one twice. Defaults to 160 at 120.
+void set_view(int rows, int focal);
+int view_rows();
+// fb: width x max_rows 16-bit cells, row after row. Each cell is one pixel's palette index, twice.
+void render(const camera & cam, uint16_t * fb);
+// Which leaf the camera is in (0 is the solid outside).
+int point_leaf(const int32_t pos[3]);
+
+const uint16_t * palette(); // 256 BGR555 colours
+int num_cameras();
+camera get_camera(int i);
+
+} // namespace renderer
