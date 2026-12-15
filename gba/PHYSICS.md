@@ -238,7 +238,11 @@ The traceable is a static body in the world's last slot, `traceable_hit`: a hit 
 reported with that index, and its bounce is set as any body's,
 `set_restitution(traceable_hit, e)`.
 
-`src/lite_world.h` is the level:
+The level is hop-godot's (in `extern/hop-godot`): `src/hop_bsp_lite_traceable.h` makes the
+BSP's hulls a lite traceable, `src/hop_heightfield_lite_traceable.h` the ground, and
+`src/hop_lite_level.h` the two as one. They moved there from here so Wizard Wars can have them.
+`src/lite_world.h` is only Wanderyn's wiring: the map's hulls, its ground's grids for each hull
+(`ground_trace::field_of`) and its water level, and the bound. What the level does:
 - **Units.** The world is in metres, z up, as the game has it. In map units lite's rounded-edge
   solve overflows fixed16: it squares a body's offset times its move, about 10⁶ for a body
   moving 20 units a tick. Metres to map units is a multiply by 40, exact.
@@ -291,7 +295,7 @@ meets creatures and crates as well as the level. And the player is a body in the
 meet it. The walk ROM runs this way too, with the player's body the world's only one.
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
   player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
-  BSP's hull nor the ground, and nor does `pmove_lite`: only `lite_world` does. Both moved to
+  BSP's hull nor the ground, and nor does `pmove_lite`: only the level does. Both moved to
   pmove-godot so Wizard Wars can have them; `src/walk_script.h` sets Wanderyn's speeds.
 - **A static body that moves.** The player's body is static, so lite never moves it and nothing
   pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where
@@ -413,7 +417,7 @@ line, which shows where inside hop's large inlined functions the time goes.
 |---|---|
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
-| `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable` |
+| `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`: hop-godot's traceables, given this map |
 | `src/lite_bench.cpp` | bodies and the player in a lite world, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |

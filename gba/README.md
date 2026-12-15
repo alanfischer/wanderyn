@@ -161,7 +161,7 @@ timing is a model.
 | `tools/ground.py`, `src/ground.cpp`, `ground.h`, `ground_arm.s` | the island's ground: from the terrain mesh to the blob, and the column renderer (ARM loops in `ground_arm.s`): see [ISLAND.md](ISLAND.md) |
 | `src/ground_trace.h` | a box's sweep over the ground, as hop-godot's heightfield hull, for pmove and lite |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob, with the same hull code |
-| `src/lite_world.h`, `lite_bench.cpp` | the level, and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
+| `src/lite_world.h`, `lite_bench.cpp` | the level (hop-godot's lite traceables, given this map), and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
 | `src/walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame, the move (pmove-godot's `src/pmove.h`) traced through hop::lite (its `src/pmove_lite.h`, and `lite_world.h`): see [WALK.md](WALK.md) |
 | `.clang-format` | hop's, unchanged |
 

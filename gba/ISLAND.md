@@ -145,8 +145,8 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 - **How close.** Dropped on 20,000 spots, a player's box never ends below the highest floor under
   it; it ends 0.07 units above it on average and 2.4 at worst, where two slopes meet under it.
   Hull 2's, a point a cell, ends up to 14 units above.
-- **Combining with the BSP.** The level (`src/lite_world.h`, which pmove traces through, by way of
-  hop::lite) takes the ground's hit on the grid of the hull the box picks, hull 1's for the
+- **Combining with the BSP.** The level (hop-godot's `src/hop_lite_level.h`, wired up in
+  `src/lite_world.h`; pmove traces through it by way of hop::lite) takes the ground's hit on the grid of the hull the box picks, hull 1's for the
   player and hull 0's for a probe, when it comes first. Below the water's level is water, so
   pmove swims.
 

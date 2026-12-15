@@ -93,8 +93,8 @@ library's GDScript walk, which the game runs, in integers.
 
 **It knows nothing of the level.** pmove asks a world to trace the player's box, to probe with a
 point, and whether a point is in water. The world is hop's: `pmove_lite::world`, over a
-`hop::lite` world whose traceable is the level (`src/lite_world.h`: hop-godot's hull trace, and on
-the island the ground), with the player a body in it. So creatures and crates in that world block
+`hop::lite` world whose traceable is the level (`src/lite_world.h`: hop-godot's lite traceables
+for the hulls, and on the island the ground), with the player a body in it. So creatures and crates in that world block
 the player as the walls do ([PHYSICS.md](PHYSICS.md)). In the walk ROM the player's is the only
 body. lite never reports GoldSrc's `allsolid`: a trace that starts in something and moves along or
 off it is not stopped by it, and one that moves further in stops at once with the way out as its
@@ -450,7 +450,7 @@ tick.
 | `extern/pmove-godot/src/pmove.h` | the player move, in fixed16, over any world |
 | `extern/pmove-godot/src/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
 | `src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
-| `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`, and what is water |
+| `src/lite_world.h` | the level: hop-godot's `hop::lite` traceables (hulls and ground, and what is water), given this map |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
 | `src/walkdata.S` | the map and the hulls in ROM, for the map the Makefile names |
