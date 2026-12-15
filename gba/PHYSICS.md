@@ -285,8 +285,8 @@ threshold (`test_lite`'s slanted wall).
 
 ### The player in the world
 
-pmove-godot's `fixed/pmove_lite.h` (in `extern/pmove-godot`) puts the player into the lite world,
-and is the only world pmove has. pmove (`fixed/pmove.h` there) moves the player; every trace it makes goes through the lite world, so the player
+pmove-godot's `src/pmove_lite.h` (in `extern/pmove-godot`) puts the player into the lite world,
+and is the only world pmove has. pmove (`src/pmove.h` there) moves the player; every trace it makes goes through the lite world, so the player
 meets creatures and crates as well as the level. And the player is a body in the world, so they
 meet it. The walk ROM runs this way too, with the player's body the world's only one.
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the

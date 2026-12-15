@@ -130,9 +130,9 @@ profile:
 # renderer ROM's benchmark. ISLAND_FOG is "START END" in map units, the far plane at END.
 ISLAND_BSP ?= ../assets/maps/island.bsp
 HOP_GODOT ?= ../extern/hop-godot
-# The player move in fixed16 (fixed/pmove.h) and its hop::lite world (fixed/pmove_lite.h).
+# The player move in fixed16 (src/pmove.h) and its hop::lite world (src/pmove_lite.h).
 PMOVE ?= ../extern/pmove-godot
-PMOVE_HDRS = $(PMOVE)/fixed/pmove.h $(PMOVE)/fixed/pmove_lite.h
+PMOVE_HDRS = $(PMOVE)/src/pmove.h $(PMOVE)/src/pmove_lite.h
 ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
 ISLAND_FOG ?= 1000 2000
 ISLAND_SKY ?= 150 180 205
@@ -247,7 +247,7 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 TRACE_ISA ?= arm
 TRACE_OPT ?= -O3
 TRACE_EXTRA ?=
-TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/fixed -Isrc
+TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src -Isrc
 TRACE_HDRS = src/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
 
 $(HOP_GODOT)/src/hop_bsp_hull.h:
@@ -293,7 +293,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 .PHONY: all bench buckets profile shots island island-bench island-shots clean hop-check physics-bench trace-bench walk walk-bench
 
 # Walking a map: the renderer, the hull trace and a player moving through it (pmove-godot's
-# fixed/pmove.h, its traces through a hop::lite world: fixed/pmove_lite.h), timed together. Needs
+# src/pmove.h, its traces through a hop::lite world: src/pmove_lite.h), timed together. Needs
 # HOP and HOP_GODOT as for the trace bench, and PMOVE (extern/pmove-godot by default). walk_host
 # runs the same ticks on the PC; walk-bench checks the two agree bit for bit.
 #

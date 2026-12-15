@@ -6,7 +6,7 @@ ROM:
 - the renderer (0a, [README.md](README.md));
 - the hull trace in fixed16 (0b, [TRACE.md](TRACE.md));
 - a player moved through that trace by GoldSrc's player move, ported to fixed16 (pmove-godot's
-  `fixed/pmove.h`), its traces going through a hop::lite world (its `fixed/pmove_lite.h`) whose
+  `src/pmove.h`), its traces going through a hop::lite world (its `src/pmove_lite.h`) whose
   traceable is the level
   (`src/lite_world.h`).
 
@@ -87,7 +87,7 @@ is ARM at -O3 from ROM, as in spike 0b. Only the divide and the renderer's hot l
 
 ## The player move
 
-pmove-godot's `fixed/pmove.h` (in `extern/pmove-godot`, shared with Wizard Wars) is GoldSrc's
+pmove-godot's `src/pmove.h` (in `extern/pmove-godot`, shared with Wizard Wars) is GoldSrc's
 `PM_PlayerMove` (pm_shared.c) for a player walking and in the air, in hop's `fixed16`: the
 library's GDScript walk, which the game runs, in integers.
 
@@ -447,8 +447,8 @@ tick.
 
 | Path | What |
 |---|---|
-| `extern/pmove-godot/fixed/pmove.h` | the player move, in fixed16, over any world |
-| `extern/pmove-godot/fixed/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
+| `extern/pmove-godot/src/pmove.h` | the player move, in fixed16, over any world |
+| `extern/pmove-godot/src/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
 | `src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
 | `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`, and what is water |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
