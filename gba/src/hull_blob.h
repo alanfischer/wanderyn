@@ -60,14 +60,17 @@ inline hopbsp::hull_trace<F> run(const hopbsp::hull<F> hs[4], const trace_input 
 	             : hopbsp::hull_sweep(hs[t.hull], a, b, t.blocking);
 }
 
-// FNV-1a over a result's fields, to compare the GBA's run with the PC's.
+// FNV-1a, a value's four bytes into h: the benches' hashes, to compare the GBA's run with the PC's.
+inline void mix(uint64_t & h, int32_t v) {
+	for (int k = 0; k < 4; ++k) {
+		h ^= static_cast<uint8_t>(v >> (8 * k));
+		h *= 0x100000001b3ull;
+	}
+}
+
+// FNV-1a over a result's fields.
 inline uint64_t hash_result(uint64_t h, const hopbsp::hull_trace<F> & r) {
-	auto mix = [&](int32_t v) {
-		for (int k = 0; k < 4; ++k) {
-			h ^= static_cast<uint8_t>(v >> (8 * k));
-			h *= 0x100000001b3ull;
-		}
-	};
+	auto mix = [&](int32_t v) { hulls::mix(h, v); };
 	mix(r.fraction.raw);
 	for (int i = 0; i < 3; ++i) {
 		mix(r.endpos[i].raw);

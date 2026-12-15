@@ -29,9 +29,7 @@
 
 #if defined(__arm__)
 #include "gba.h"
-#endif
 
-#if defined(__arm__)
 // A function static's destructor is registered against __dso_handle (declared here first, so
 // with C linkage); newlib's exit wants _fini. Nothing exits on a cart.
 extern "C" {
@@ -81,12 +79,7 @@ void on_hit(void *, uint8_t, uint8_t b, F, const V &) {
 		++hits_.body;
 }
 
-void mix(int32_t v) {
-	for (int k = 0; k < 4; ++k) {
-		hash_ ^= static_cast<uint8_t>(v >> (8 * k));
-		hash_ *= 0x100000001b3ull;
-	}
-}
+void mix(int32_t v) { hulls::mix(hash_, v); }
 
 // A small deterministic stream, the same on both.
 uint32_t seed_ = 12345;
@@ -95,15 +88,8 @@ int32_t next(int32_t range) { // in [-range, range)
 	return static_cast<int32_t>((seed_ >> 8) % static_cast<uint32_t>(2 * range)) - range;
 }
 
-const map::ground * ground_of(const uint8_t * blob) {
-	const map::header * h = reinterpret_cast<const map::header *>(blob);
-	return h->sec[map::sec_ground].count ? reinterpret_cast<const map::ground *>(blob + h->sec[map::sec_ground].offset) : nullptr;
-}
-
 // The level's bound, map units: the BSP's root node, and the ground's grid.
-void bound_of(const uint8_t * blob, const map::ground * g, F mins[3], F maxs[3]) {
-	map::header h;
-	memcpy(&h, blob, sizeof h);
+void bound_of(const uint8_t * blob, const map::header & h, const map::ground * g, F mins[3], F maxs[3]) {
 	map::node root;
 	memcpy(&root, blob + h.sec[map::sec_nodes].offset, sizeof root);
 	for (int i = 0; i < 3; ++i) {
@@ -123,12 +109,11 @@ void bound_of(const uint8_t * blob, const map::ground * g, F mins[3], F maxs[3])
 int run(int cam, const map::camera & c, lite_world::level & lvl, const map::ground * g) {
 	world_.~world_t();
 	new (&world_) world_t();
-	world_.gravity = V(F {}, F {}, -F::from_raw(642908)); // 9.81 m/s^2
 	world_.set_traceable(&lvl);
 	world_.set_hit_callback(on_hit, nullptr);
 	const F eye[3] = { F::from_raw(c.pos[0]), F::from_raw(c.pos[1]), F::from_raw(c.pos[2]) };
 	const V at = lite_world::to_metres(eye);
-	world_.traceable_restitution = F::from_raw(16384); // 0.25
+	world_.set_restitution(world_t::traceable_hit, F::from_raw(16384)); // the level's: 0.25
 	auto place = [&](const collider & shape, F mass, F up, F bounce) {
 		// Within 1.5 m of the camera across, `up` above its eye, thrown at up to 3 m/s.
 		// One draw a statement: the order a call's arguments are worked out in is the compiler's.
@@ -235,12 +220,12 @@ void run_all() {
 		say("LITE no hull blob");
 		return;
 	}
-	const map::ground * g = ground_of(blob_ptr);
-	F mins[3], maxs[3];
-	bound_of(blob_ptr, g, mins, maxs);
-	static lite_world::level lvl(hulls_, g, mins, maxs);
 	map::header h;
 	memcpy(&h, blob_ptr, sizeof h);
+	const map::ground * g = map::ground_of(blob_ptr);
+	F mins[3], maxs[3];
+	bound_of(blob_ptr, h, g, mins, maxs);
+	static lite_world::level lvl(hulls_, g, mins, maxs);
 	const int cams = std::min<int>(max_runs, h.sec[map::sec_cameras].count);
 	int lost = 0;
 	for (int k = 0; k < cams; ++k) {

@@ -108,6 +108,12 @@ struct ground {
 	const uint8_t * floor() const { return reinterpret_cast<const uint8_t *>(cells + size * size); }
 };
 
+// A blob's ground, or null if it has none.
+inline const ground * ground_of(const uint8_t * blob) {
+	const header * h = reinterpret_cast<const header *>(blob);
+	return h->sec[sec_ground].count ? reinterpret_cast<const ground *>(blob + h->sec[sec_ground].offset) : nullptr;
+}
+
 static_assert(sizeof(plane) == 16, "");
 static_assert(sizeof(node) == 24, "");
 static_assert(sizeof(leaf) == 24, "");

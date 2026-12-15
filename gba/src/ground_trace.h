@@ -56,6 +56,18 @@ inline int32_t height(const map::ground & g, int32_t x, int32_t y, int32_t * dx 
 	return g.floor_base + static_cast<int32_t>(((steps >> 16) * g.floor_step) >> 16);
 }
 
+// The ground's normal at (x, y), Q16 map units: up, unit length.
+inline void normal(const map::ground & g, int32_t x, int32_t y, F n[3]) {
+	int32_t dx, dy;
+	height(g, x, y, &dx, &dy);
+	n[0] = F::from_raw(-dx);
+	n[1] = F::from_raw(-dy);
+	n[2] = F::from_int(1);
+	const F len = M::length(n);
+	for (int i = 0; i < 3; ++i)
+		n[i] = n[i] / len;
+}
+
 // The water's level: the ground's lowest height, where tools/ground.py lays the water.
 inline F water_level(const map::ground & g) { return F::from_raw(g.base); }
 
@@ -105,12 +117,7 @@ inline hopbsp::hull_trace<F> sweep(const map::ground & g, const F a[3], const F 
 	tr.fraction = F::from_raw(lo);
 	for (int i = 0; i < 3; ++i)
 		tr.endpos[i] = F::from_raw(p[i]);
-	int32_t dx, dy;
-	height(g, p[0], p[1], &dx, &dy);
-	F n3[3] = { F::from_raw(-dx), F::from_raw(-dy), F::from_int(1) };
-	const F len = M::length(n3);
-	for (int i = 0; i < 3; ++i)
-		tr.normal[i] = n3[i] / len;
+	normal(g, p[0], p[1], tr.normal);
 	tr.hit = true;
 	return tr;
 }

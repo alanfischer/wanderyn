@@ -230,6 +230,9 @@ the walls and the ground through the same world. `traceable` is new in hop (bran
 `claude/tender-planck-5548a0`): hop's `traceable` cut to what lite has, with `get_bound`,
 `trace_segment` and `trace_solid`. A world gets one with `HasTraceable = true`; without it the
 world is the same code as before, and the C64 demo's binaries are byte for byte as on `main`.
+The traceable is a static body in the world's last slot, `traceable_hit`: a hit on it is
+reported with that index, and its bounce is set as any body's,
+`set_restitution(traceable_hit, e)`.
 
 `src/lite_world.h` is the level:
 - **Units.** The world is in metres, z up, as the game has it. In map units lite's rounded-edge
@@ -265,12 +268,13 @@ them started inside a pillar.
 
 | Map | Mean | Median | p90 | Worst | CPU at 20 Hz |
 |---|---|---|---|---|---|
-| Cathedral | 257,557 | 239,105 | 364,301 | 478,429 | 30% |
-| Island | 253,667 | 253,184 | 331,846 | 463,947 | 30% |
+| Cathedral | 259,893 | 241,734 | 364,434 | 480,322 | 30% |
+| Island | 256,658 | 257,031 | 335,383 | 464,814 | 30% |
 
 Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`. None ends in the level's solid
 or under its ground; on the island all rest on the ground. The GBA and the PC agree bit for bit.
-The world is 1,932 bytes for 16 bodies, the level 40, and nothing is on the heap.
+The world is 1,960 bytes for 16 bodies and the level's static slot, the level 40, and nothing
+is on the heap.
 
 **Where it goes.** About 21 hull traces a tick, two a body: one meets the floor, one slides on.
 PC samples put 62% in the hull walk and 16% in `box_depth`'s depth trace; lite itself

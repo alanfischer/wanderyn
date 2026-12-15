@@ -46,12 +46,6 @@ using F = pmove::F;
 // The map blob's ground, on the island; none elsewhere. Set once the blob is in hand.
 const map::ground * ground_ = nullptr;
 
-const map::ground * ground_of(const uint8_t * blob) {
-	const map::header * h = reinterpret_cast<const map::header *>(blob);
-	return h->sec[map::sec_ground].count ? reinterpret_cast<const map::ground *>(blob + h->sec[map::sec_ground].offset)
-	                                     : nullptr;
-}
-
 constexpr int bench_ticks = 1200; // a minute of play
 constexpr int replay_ticks = 600; // half a minute, per view
 
@@ -166,12 +160,7 @@ walk_state start_at(const start_pose & s) {
 }
 
 uint64_t hash_player(uint64_t h, const pmove::player & p) {
-	auto mix = [&](int32_t v) {
-		for (int k = 0; k < 4; ++k) {
-			h ^= static_cast<uint8_t>(v >> (8 * k));
-			h *= 0x100000001b3ull;
-		}
-	};
+	auto mix = [&](int32_t v) { hulls::mix(h, v); };
 	for (int i = 0; i < 3; ++i) {
 		mix(p.origin[i].raw);
 		mix(p.velocity[i].raw);
@@ -469,7 +458,7 @@ int main() {
 		PALETTE[i] = pal[i];
 	REG_DISPCNT = 4 | 0x400;
 
-	ground_ = ground_of(map_blob);
+	ground_ = map::ground_of(map_blob);
 	const start_pose start = start_of(map_blob);
 	bench(start);
 
@@ -583,7 +572,7 @@ int main(int argc, char ** argv) {
 		fprintf(stderr, "bad blob\n");
 		return 1;
 	}
-	ground_ = ground_of(map.data());
+	ground_ = map::ground_of(map.data());
 	run_ticks(start_of(map.data()), true);
 	return 0;
 }
