@@ -178,7 +178,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 make island                                   # build/island.gba
 make island-bench                             # the 64 positions in mGBA, all three views
 make island-shots                             # the same frames from the PC renderer
-make walk-bench WALK_MAP=island HOP=/path/to/hop   # walk in mGBA, then on the PC; compare
+make walk-bench WALK_MAP=island               # walk in mGBA, then on the PC; compare
 ```
 
 `ISLAND_FOG="START END"` and `ISLAND_SKY="R G B"` override the fog and sky.

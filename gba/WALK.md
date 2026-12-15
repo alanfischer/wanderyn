@@ -19,9 +19,9 @@ And **how many traces does a walking player really make** in a tick?
 
 ## Verdict
 
-- **The walk is cheap, on both maps.** In the cathedral a tick takes **45,687 cycles** on average
-  (2.7 ms), which is **5.4% of the CPU** at 20 ticks a second. The worst tick takes 124,603 cycles
-  (7.4 ms). In ww_chasm a tick averages 48,275 cycles (5.8%), and the worst takes 171,228.
+- **The walk is cheap, on both maps.** In the cathedral a tick takes **43,779 cycles** on average
+  (2.6 ms), which is **5.2% of the CPU** at 20 ticks a second. The worst tick takes 122,384 cycles
+  (7.3 ms). In ww_chasm a tick averages 46,674 cycles (5.6%), and the worst takes 168,755.
   - These are through hop::lite. When pmove traced the hulls directly, a tick took 29,930 in the
     cathedral (3.6%) and 30,768 in ww_chasm: lite's query, the conversions to metres and back,
     and the player's side of each trace add about half again ([PHYSICS.md](PHYSICS.md)).
@@ -413,9 +413,9 @@ ww_chasm and 2,292 in ww_2fort. EWRAM has
 
 ```sh
 cd gba
-make walk-bench HOP=/path/to/hop   # run in mGBA, run on the PC, then compare the hashes
-make walk HOP=/path/to/hop         # just build/walk.gba
-make walk-bench WALK_MAP=ww_chasm WW=/path/to/wizardwars HOP=/path/to/hop   # a Wizard Wars map
+make walk-bench   # run in mGBA, run on the PC, then compare the hashes
+make walk         # just build/walk.gba
+make walk-bench WALK_MAP=ww_chasm WW=/path/to/wizardwars   # a Wizard Wars map
 ```
 
 It needs what the trace bench needs (see [TRACE.md](TRACE.md)). `WW` defaults to

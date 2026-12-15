@@ -176,15 +176,15 @@ The bench needs a current hop checkout. It uses:
 - `HOP_THREAD_LOCAL`, for a bare-metal build.
 
 The numbers above are with hop's `main` at `2ab2b9b`, which has the changes described here.
-An older hop without `HOP_FIXED16_SQRT_RAW` needs `PHYS_FAST_SQRT=0`. The hop pinned under
-`extern/hop-godot/extern/hop` (`ae58b52`) is too old for all three, so `make physics-bench`
-takes the checkout as `HOP=`.
+An older hop without `HOP_FIXED16_SQRT_RAW` needs `PHYS_FAST_SQRT=0`. The builds take the hop
+pinned under `extern/hop-godot/extern/hop` (`git submodule update --init --recursive
+extern/hop-godot`), which has all three; `HOP=` names another checkout.
 
 ## hop's heightfield on the ARM7
 
 The game collides with the island's terrain through hop's `heightfield_traceable`
 (`hop/traceables/heightfield_traceable.h`): a player's capsule, a solid in hop, swept against
-each cell's two triangles. `src/hf_bench.cpp` (`make hf-bench HOP=...`) times that on the GBA:
+each cell's two triangles. `src/hf_bench.cpp` (`make hf-bench`) times that on the GBA:
 - **The setup.** A 64 × 64 crop of the island's ground (32-unit cells) is a heightfield on a
   static solid in `hop::simulator<fixed16>`, in metres with Y up, as the game has it.
 - **The moves.** 400 moves like a walking player's. Each box first rests on the ground; then
@@ -342,7 +342,7 @@ the player's side of the trace, and the conversions to metres.
 
 ### The bench
 
-`src/lite_bench.cpp` (`make lite-bench HOP=... WALK_MAP=cathedral|island`) fills a world about
+`src/lite_bench.cpp` (`make lite-bench WALK_MAP=cathedral|island`) fills a world about
 each of four cameras for ten seconds (the player walking alone is the walk ROM's, WALK.md):
 - **The bodies.** Ten are thrown about the camera: four creatures (the game's 0.6 × 1.5 m
   capsule), four bolts (0.05 m spheres) and two crates (0.8 m cubes). Some start inside a pillar.
@@ -352,8 +352,8 @@ each of four cameras for ten seconds (the player walking alone is the walk ROM's
 
 | Map | Mean | Median | p90 | Worst | CPU at 20 Hz | The player's share |
 |---|---|---|---|---|---|---|
-| Cathedral | 262,659 | 265,419 | 333,302 | 494,827 | 31% | 51,586 (6%) |
-| Island | 256,457 | 251,266 | 315,533 | 553,607 | 30% | 60,070 (7%) |
+| Cathedral | 261,550 | 263,664 | 331,954 | 491,007 | 31% | 51,590 (6%) |
+| Island | 259,340 | 253,874 | 319,098 | 554,722 | 30% | 60,534 (7%) |
 
 Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`:
 - **Nothing is lost.** No body or player ends in the level's solid or under its ground.
@@ -361,7 +361,7 @@ Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`:
   the island. The player was stopped by a body 263 and 142 times.
 - **The GBA and the PC agree bit for bit.**
 - **Memory.** The world is 1,960 bytes for 16 bodies and the level's static slot, and the level
-  is 40. Nothing is on the heap.
+  is 116. Nothing is on the heap.
 
 **Where it goes.** About 21 hull traces a tick for the ten, two a body: one meets the floor and
 one slides on, and the player adds its own five or six. Island samples put 44% in the hull walk
@@ -392,7 +392,7 @@ until the pile moves; its position holds.
 
 ```sh
 cd gba
-make physics-bench HOP=/path/to/hop   # GBA in mGBA, then the PC, then compare the hashes
+make physics-bench   # GBA in mGBA, then the PC, then compare the hashes (HOP= for another hop)
 ```
 
 This builds `build/physics.gba` and `build/physics_host`, runs the ROM headless with
