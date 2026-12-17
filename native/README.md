@@ -1,0 +1,34 @@
+# native: the code the GBA and fx-CG50 builds share
+
+Wanderyn's small-device engine, used by both the GBA build ([../gba](../gba/README.md)) and the
+fx-CG50 port ([../cg50](../cg50/README.md)). Neither build includes the other's files: each
+includes these, and keeps only what its own platform has (start-up, screen, keys, clock, ARM
+loops, build files). A change here reaches both builds.
+
+Everything here is portable C++ (integer only, so every build draws the same pixels and walks the
+same steps) or a PC-side tool. Nothing here builds on its own: `gba/Makefile` and
+`cg50/Makefile` (and through it `cg50/CMakeLists.txt`) compile it.
+
+| Path | What | Used by |
+|---|---|---|
+| `src/render.cpp`, `render.h`, `map.h` | the renderer and the map blob's layout | both (`RENDER_DEPTH` on the calculator) |
+| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA ROM uses `gba/src/ground_arm.s`) | both (`GROUND_SMOOTH` on the calculator) |
+| `src/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
+| `src/flight.h` | turning, looking and flying | the renderer ROM, the walk ROM, the calculator |
+| `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk ROM and its PC check, the calculator |
+| `src/walk_script.h` | the player's numbers, start and test script | the walk ROM, the lite bench, the calculator |
+| `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the benches, the calculator |
+| `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
+| `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, `--big-endian` for the calculator | both |
+| `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |
+| `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob | both |
+| `tools/gen_tables.py` | sine and reciprocal tables (`tables.h`) | both |
+| `tools/contact_sheet.py` | tiles frames into one PNG | both |
+| `pc/main.cpp` | the renderer on a PC, writing frames (`gba/`'s `make shots`, `make island-shots`) | the GBA build |
+| `pc/path_render.cpp` | frames along a path, for `gba/tools/path_gif.py` | the GBA build |
+| `maps.mk` | the maps' sources and the island's sky, fog and convert options | `gba/Makefile`, `cg50/Makefile` |
+
+The details of each piece are in the GBA build's notes, where they were worked out: the renderer
+in [../gba/README.md](../gba/README.md), the ground in [../gba/ISLAND.md](../gba/ISLAND.md), the
+traces in [../gba/TRACE.md](../gba/TRACE.md) and [../gba/PHYSICS.md](../gba/PHYSICS.md), the walk
+in [../gba/WALK.md](../gba/WALK.md).

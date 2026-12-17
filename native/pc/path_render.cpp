@@ -1,11 +1,12 @@
 // path_render MAP.bin PATH.txt OUT.raw ROWS FOCAL: the renderer on a PC, at each camera of PATH.txt
 // (one "x y z yaw pitch" a line), in the view of ROWS rows at focal length FOCAL (as set_view).
 // Writes each frame's 120 x ROWS palette indices, then the map's 256 BGR555 colours.
-// tools/path_gif.py reads it.
+// gba/tools/path_gif.py reads it.
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 
+#include "host_file.h"
 #include "render.h"
 
 int main(int argc, char ** argv) {
@@ -13,16 +14,7 @@ int main(int argc, char ** argv) {
 		fprintf(stderr, "usage: %s MAP.bin PATH.txt OUT.raw ROWS FOCAL\n", argv[0]);
 		return 1;
 	}
-	FILE * f = fopen(argv[1], "rb");
-	if (!f) {
-		perror(argv[1]);
-		return 1;
-	}
-	std::vector<uint8_t> blob;
-	int ch;
-	while ((ch = fgetc(f)) != EOF)
-		blob.push_back(static_cast<uint8_t>(ch));
-	fclose(f);
+	const std::vector<uint8_t> blob = host::read_file(argv[1]);
 	if (!renderer::init(blob.data())) {
 		fprintf(stderr, "bad map\n");
 		return 1;

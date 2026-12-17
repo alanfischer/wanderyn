@@ -8,7 +8,7 @@ ROM:
 - a player moved through that trace by GoldSrc's player move, ported to fixed16 (pmove-godot's
   `src/pmove.h`), its traces going through a hop::lite world (its `src/pmove_lite.h`) whose
   traceable is the level
-  (`src/lite_world.h`).
+  (`../native/src/lite_world.h`).
 
 The D-pad drives the player, and the frame draws what they see.
 
@@ -93,7 +93,7 @@ library's GDScript walk, which the game runs, in integers.
 
 **It knows nothing of the level.** pmove asks a world to trace the player's box, to probe with a
 point, and whether a point is in water. The world is hop's: `pmove_lite::world`, over a
-`hop::lite` world whose traceable is the level (`src/lite_world.h`: hop-godot's lite traceables
+`hop::lite` world whose traceable is the level (`../native/src/lite_world.h`: hop-godot's lite traceables
 for the hulls, and on the island the ground), with the player a body in it. So creatures and crates in that world block
 the player as the walls do ([PHYSICS.md](PHYSICS.md)). In the walk ROM the player's is the only
 body. lite never reports GoldSrc's `allsolid`: a trace that starts in something and moves along or
@@ -377,7 +377,7 @@ work freed 1,280 before that. Making room took:
 The last needs a promise from the converter:
 - Each clip plane adds at most one vertex. There were five; the far plane makes six, and the
   buffers now hold 17.
-- So `tools/convert.py` now refuses any face of more than 11 vertices (`MAX_FACE_VERTS`).
+- So `../native/tools/convert.py` now refuses any face of more than 11 vertices (`MAX_FACE_VERTS`).
 - It no longer merges two faces into one that would be larger.
 - The cathedral's largest face has 8 vertices, and its blob is byte-identical.
 
@@ -449,8 +449,10 @@ tick.
 |---|---|
 | `extern/pmove-godot/src/pmove.h` | the player move, in fixed16, over any world |
 | `extern/pmove-godot/src/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
-| `src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
-| `src/lite_world.h` | the level: hop-godot's `hop::lite` traceables (hulls and ground, and what is water), given this map |
+| `../native/src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
+| `../native/src/lite_world.h` | the level: hop-godot's `hop::lite` traceables (hulls and ground, and what is water), given this map |
+| `../native/src/walk_player.h` | the player's world and tick, the eye between ticks, the ticks due a frame: shared with the fx-CG50 port |
+| `../native/src/flight.h` | turning and looking in play, shared with the renderer ROM and the fx-CG50 port |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
 | `src/walkdata.S` | the map and the hulls in ROM, for the map the Makefile names |

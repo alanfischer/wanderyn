@@ -81,7 +81,7 @@ So the fort's BSP, at about 720K cycles a frame, is the island's next bottleneck
 
 ## How it works
 
-### The converter (`tools/convert.py --ground`, `tools/ground.py`)
+### The converter (`../native/tools/convert.py --ground`, `../native/tools/ground.py`)
 
 - **The mesh.** `ground.py` reads the terrain mesh and its texture from the glb. It samples them
   on a 256 × 256 grid over the island's ±4,064 units: cells of 31.9 units.
@@ -103,7 +103,7 @@ So the fort's BSP, at about 720K cycles a frame, is the island's next bottleneck
 
 The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 
-### The renderer (`src/ground.cpp`, `src/ground_arm.s`)
+### The renderer (`../native/src/ground.cpp`, `src/ground_arm.s`)
 
 - **BSP first.** The BSP renderer runs as before, except that it leaves its gaps at 0 rather
   than filling them with fog.
@@ -127,7 +127,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
   IWRAM. The grid is read from ROM: mGBA times a random ROM read at about one cycle more than an
   EWRAM read, so copying it buys nothing.
 
-### Walking (`src/ground_trace.h`, `src/lite_world.h`, pmove-godot's `src/pmove.h`)
+### Walking (`../native/src/ground_trace.h`, `../native/src/lite_world.h`, pmove-godot's `src/pmove.h`)
 
 - **The surface.** The walkable surface is the seabed grid, its points at the cells' centres,
   each cell two triangles split along (i, j)-(i+1, j+1). The cells are 32 units, twice a
@@ -135,7 +135,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 - **The sweep.** hop-godot's heightfield hull (`src/hop_heightfield_hull.h` there), the code the
   game traces its terrain with on the PC, in fixed16. A box is swept as its centre over its hull's
   grid: the floor grown by the hull's footprint, so the box stands on the highest floor under it
-  and never sinks into a slope. `tools/grow_ground.cpp` bakes a grid for each hull into the blob,
+  and never sinks into a slope. `../native/tools/grow_ground.cpp` bakes a grid for each hull into the blob,
   with the same header: hull 0's is the floor itself, for points; hull 1's (and 3's), a player's
   16-unit half width, two points a cell; hull 2's, 32 units, one point a cell. Heights are exact
   whole steps of the floor's step over the points a cell, 622 KB of ROM for the three.
@@ -146,7 +146,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
   it; it ends 0.07 units above it on average and 2.4 at worst, where two slopes meet under it.
   Hull 2's, a point a cell, ends up to 14 units above.
 - **Combining with the BSP.** The level (hop-godot's `src/hop_lite_level.h`, wired up in
-  `src/lite_world.h`; pmove traces through it by way of hop::lite) takes the ground's hit on the grid of the hull the box picks, hull 1's for the
+  `../native/src/lite_world.h`; pmove traces through it by way of hop::lite) takes the ground's hit on the grid of the hull the box picks, hull 1's for the
   player and hull 0's for a probe, when it comes first. Below the water's level is water, so
   pmove swims.
 

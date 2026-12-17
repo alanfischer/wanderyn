@@ -23,26 +23,13 @@
 #include <cstdlib>
 #include <vector>
 
+#include "host_file.h"
 #include "hull_blob.h"
 
 namespace {
 
 using F = hop::fixed16;
 
-std::vector<uint8_t> read_file(const char * path) {
-	FILE * f = fopen(path, "rb");
-	if (!f) {
-		fprintf(stderr, "can't read %s\n", path);
-		exit(1);
-	}
-	std::vector<uint8_t> v;
-	uint8_t buf[65536];
-	size_t n;
-	while ((n = fread(buf, 1, sizeof buf, f)) > 0)
-		v.insert(v.end(), buf, buf + n);
-	fclose(f);
-	return v;
-}
 
 uint32_t rng = 12345;
 uint32_t next() {
@@ -195,7 +182,7 @@ int main(int argc, char ** argv) {
 	}
 	// The reference: hop-godot's hulls over the BSP as it is.
 	reference ref;
-	const std::vector<uint8_t> bsp = read_file(argv[1]);
+	const std::vector<uint8_t> bsp = host::read_file(argv[1]);
 	if (!ref.map.load(bsp.data(), bsp.size())) {
 		fprintf(stderr, "%s: not a BSP hop-godot reads\n", argv[1]);
 		return 1;
@@ -207,7 +194,7 @@ int main(int argc, char ** argv) {
 		ref.mins[i] = v.models[0].mins[i], ref.maxs[i] = v.models[0].maxs[i];
 
 	// The blob: in fixed16, and its trees in double over the BSP's own planes.
-	const std::vector<uint8_t> blob = read_file(argv[2]);
+	const std::vector<uint8_t> blob = host::read_file(argv[2]);
 	hopbsp::hull<hop::fixed16> hf[4];
 	if (!hulls::load_hulls(blob.data(), hf)) {
 		fprintf(stderr, "%s: not a hull blob\n", argv[2]);

@@ -1,0 +1,24 @@
+/* The maps and their collision hulls, read in place from the add-in's ROM mapping: the island
+   (its ground trimmed to the island's own cells, --ground-trim) and the cathedral. CMakeLists.txt
+   writes this file into the build folder with the blobs' paths, all converted with --big-endian.
+   sh-elf prefixes C names with an underscore, so these are island_blob and so on to the C++. */
+    .section .rodata
+    .balign 4
+    .global _island_blob
+_island_blob:
+    .incbin "@ISLAND_BLOB@"
+
+    .balign 4
+    .global _island_hulls
+_island_hulls:
+    .incbin "@ISLAND_HULLS@"
+
+    .balign 4
+    .global _cathedral_blob
+_cathedral_blob:
+    .incbin "@CATHEDRAL_BLOB@"
+
+    .balign 4
+    .global _cathedral_hulls
+_cathedral_hulls:
+    .incbin "@CATHEDRAL_HULLS@"

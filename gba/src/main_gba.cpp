@@ -12,6 +12,7 @@
 //   Select + L / R    change the view: full screen, status bar, half the rows
 #include <stdint.h>
 
+#include "flight.h"
 #include "gba.h"
 #include "hud.h"
 #include "render.h"
@@ -225,7 +226,7 @@ int main() {
 	}
 
 	renderer::camera cam = renderer::get_camera(0);
-	int32_t yaw8 = cam.yaw << 8, pitch8 = cam.pitch << 8;
+	flight::aim aim = flight::aim::of(cam);
 	uint32_t last = cycles(), frame_cycles = cpu_hz / 15;
 	for (;;) {
 		uint16_t k = keys();
@@ -240,55 +241,22 @@ int main() {
 			last = cycles();
 			continue;
 		}
-		uint32_t dt = frame_cycles > cpu_hz / 4 ? cpu_hz / 4 : frame_cycles;
-		int32_t turn = static_cast<int32_t>(dt >> 7); // half a turn a second, in Q8 angle units
-		int32_t step = static_cast<int32_t>(dt); // 256 map units a second, in Q16
+		const uint32_t dt = frame_cycles > cpu_hz / 4 ? cpu_hz / 4 : frame_cycles;
+		const int32_t turn = flight::turn_for<cpu_hz>(dt), step = flight::step_for<cpu_hz>(dt);
 		if ((k & key_select) && (k & (key_l | key_r))) {
 			show_view((view + (k & key_r ? 1 : num_views - 1)) % num_views);
 			while (keys() & (key_l | key_r)) {
 			}
 			k &= ~(key_l | key_r);
 		}
-		if (k & key_select) {
-			if (k & key_up)
-				pitch8 += turn / 2;
-			if (k & key_down)
-				pitch8 -= turn / 2;
-			if (pitch8 > (200 << 8))
-				pitch8 = 200 << 8;
-			if (pitch8 < -(200 << 8))
-				pitch8 = -(200 << 8);
-		} else {
-			if (k & key_left)
-				yaw8 += turn;
-			if (k & key_right)
-				yaw8 -= turn;
-		}
-		cam.yaw = (yaw8 >> 8) & 1023;
-		cam.pitch = pitch8 >> 8;
-		int32_t cy = sin_q14[cam.yaw + 256], sy = sin_q14[cam.yaw];
-		int32_t cp = sin_q14[(cam.pitch & 1023) + 256], sp = sin_q14[cam.pitch & 1023];
-		int32_t fwd = 0, side = 0, up = 0;
-		if (!(k & key_select)) {
-			if (k & key_up)
-				fwd += step;
-			if (k & key_down)
-				fwd -= step;
-		}
-		if (k & key_r)
-			side += step;
-		if (k & key_l)
-			side -= step;
-		if (k & key_a)
-			up += step;
-		if (k & key_b)
-			up -= step;
-		// forward = (cy cp, sy cp, sp), right = (sy, -cy, 0)
-		cam.pos[0] += static_cast<int32_t>(
-		    (static_cast<int64_t>(fwd) * ((cy * cp) >> 14) + static_cast<int64_t>(side) * sy) >> 14);
-		cam.pos[1] += static_cast<int32_t>(
-		    (static_cast<int64_t>(fwd) * ((sy * cp) >> 14) - static_cast<int64_t>(side) * cy) >> 14);
-		cam.pos[2] += static_cast<int32_t>((static_cast<int64_t>(fwd) * sp) >> 14) + up;
+		const bool looking = (k & key_select) != 0;
+		if (looking)
+			aim.tilt(flight::axis(k & key_up, k & key_down), turn);
+		else
+			aim.turn(flight::axis(k & key_left, k & key_right), turn);
+		aim.onto(cam);
+		flight::fly(cam, step, looking ? 0 : flight::axis(k & key_up, k & key_down), flight::axis(k & key_r, k & key_l),
+		    flight::axis(k & key_a, k & key_b));
 
 		uint32_t t0 = cycles();
 		renderer::render(cam, back());

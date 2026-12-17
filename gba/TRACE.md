@@ -76,7 +76,7 @@ says how: plane records, constants, and the two products a normal enters. The `d
 the original code, with operands grouped as they were. hop-godot's `test_bsp_hull_fixed` runs
 every entry point in `fixed16` against `double`.
 
-`tools/convert_hulls.py` writes the map's four collision trees in the layout the `fixed16` side
+`../native/tools/convert_hulls.py` writes the map's four collision trees in the layout the `fixed16` side
 reads, 47 KB for the cathedral:
 
 - **Planes:** `hopbsp::fixed_plane`, distances in Q16.16.
@@ -125,7 +125,7 @@ compiling.
 ## Next steps
 
 1. ~~Count pmove's traces~~: done, in [WALK.md](WALK.md).
-2. ~~Connect it to hop~~: done. hop-godot's lite traceables (wired up in `src/lite_world.h`) make
+2. ~~Connect it to hop~~: done. hop-godot's lite traceables (wired up in `../native/src/lite_world.h`) make
    these hulls and the island's ground one `hop::lite::traceable`, and pmove's movement through it is checked against the walk's. See
    [PHYSICS.md](PHYSICS.md).
 
@@ -151,8 +151,8 @@ the physics bench.
 | Path | What |
 |---|---|
 | hop-godot's `src/hop_bsp_hull.h` | the hull trace, templated on the scalar |
-| `src/hull_blob.h` | reads the hull blob and the trace set |
+| `../native/src/hull_blob.h` | reads the hull blob and the trace set |
 | `src/trace_bench.cpp` | the bench, for the GBA and the PC |
 | `src/tracedata.s` | the hulls and the trace set in ROM |
-| `tools/convert_hulls.py` | BSP to the hull blob |
+| `../native/tools/convert_hulls.py` | BSP to the hull blob |
 | `tools/trace_check.cpp` | writes the trace set, checks the blob's trees and measures fixed16 against double |

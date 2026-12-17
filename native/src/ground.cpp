@@ -9,7 +9,14 @@
 //
 // The BSP has drawn first, and its buildings win: the ground only fills pixels still 0, the
 // index the converter keeps for "undrawn". (The buildings stand on the ground, so hardly a
-// wall goes below it.) What is still 0 above the ground at the end is sky.
+// wall goes below it.) What is still 0 above the ground at the end is sky. With RENDER_DEPTH
+// (the fx-CG50's build, C loops only), the ground also draws over a BSP pixel it is nearer than,
+// by the depth the BSP left in renderer::zbuf: hills hide the buildings behind them.
+//
+// With GROUND_SMOOTH (the fx-CG50's build, C loops only), a sample is not its cell's flat height
+// and colour: its height is blended from the four cells round it (bilinear, cell centre to cell
+// centre), and its colour is one of those four, picked by an ordered dither, laid on the ground,
+// on where the sample is between them. Colours are palette indices, so they are dithered rather than mixed.
 //
 // The view's vertical turn is a shear (the horizon moves up and down the screen) rather than a
 // rotation, as in the BSP renderer when the map has ground: only then do upright things stay
@@ -51,7 +58,7 @@ constexpr int min_dz = 4;
 #endif
 constexpr int step_div = GROUND_STEP_DIV;
 constexpr int ys_bits = 12; // a step's rows per map unit of height, fy / z, in Q12
-constexpr int grid_shift = 9; // the grid is 512 cells a side (tools/ground.py)
+constexpr int grid_shift = 9; // the GBA's grid is 512 cells a side (tools/ground.py), its margin too
 #ifndef GROUND_PAIRS_Z
 #define GROUND_PAIRS_Z 256
 #endif
@@ -60,6 +67,10 @@ constexpr int pairs_z = GROUND_PAIRS_Z; // map units: from here on, one sample p
 // State, in EWRAM: IWRAM is kept for what the per-sample loop touches.
 const map::ground * g EWRAM_BSS;
 const uint16_t * cells EWRAM_BSS;
+// The C lines' grid: shift (size = 1 << shift) and, off it, the sea (cell 0, which is sea: a
+// grid without its margin, tools/ground.py's --ground-trim for the fx-CG50, has a rim of sea).
+int shift EWRAM_BSS;
+uint32_t sea EWRAM_BSS;
 const uint8_t * base_row EWRAM_BSS; // colormap row at full light: a lit colour as it is
 const uint8_t * fogmaps EWRAM_BSS;
 int fog_levels EWRAM_BSS;
@@ -98,6 +109,106 @@ struct line_args {
 	const uint16_t * grid;
 	uint8_t * ybuf;
 };
+#if defined(RENDER_DEPTH) && defined(GROUND_ARM)
+#error "RENDER_DEPTH is in the C ground loops only"
+#endif
+
+#if defined(GROUND_SMOOTH) && defined(GROUND_ARM)
+#error "GROUND_SMOOTH is in the C ground loops only"
+#endif
+
+#ifndef GROUND_ARM
+// The grid as the C lines read it, in locals: stores to the frame and ybuf could alias the
+// globals.
+struct grid_ref {
+	const uint16_t * cells;
+	int shift;
+	unsigned size;
+	uint32_t sea;
+};
+inline grid_ref grid_now() { return { cells, shift, 1u << shift, sea }; }
+
+// The cell at col, row; off the grid, the sea.
+inline uint32_t cell_at(const grid_ref & G, int32_t col, int32_t row) {
+	return static_cast<unsigned>(col) < G.size && static_cast<unsigned>(row) < G.size ? G.cells[(row << G.shift) + col]
+	                                                                                    : G.sea;
+}
+
+#ifdef GROUND_SMOOTH
+// An 8x8 ordered dither, thresholds in 1/256 of a cell, laid on the ground itself (eight to a
+// cell each way) so that it stays put as the view moves.
+constexpr uint8_t dither[8][8] = {
+	{ 2, 130, 34, 162, 10, 138, 42, 170 },
+	{ 194, 66, 226, 98, 202, 74, 234, 106 },
+	{ 50, 178, 18, 146, 58, 186, 26, 154 },
+	{ 242, 114, 210, 82, 250, 122, 218, 90 },
+	{ 14, 142, 46, 174, 6, 134, 38, 166 },
+	{ 206, 78, 238, 110, 198, 70, 230, 102 },
+	{ 62, 190, 30, 158, 54, 182, 22, 150 },
+	{ 254, 126, 222, 94, 246, 118, 214, 86 },
+};
+#endif
+
+// The sample at u, v (cells, Q16): the row it projects to (a - h * b, Q12, as line() has them),
+// and its colour byte (a palette index before the colormap). With GROUND_SMOOTH, the height is
+// blended from the four cells round the sample and the colour dithered between them.
+inline int32_t sample(const grid_ref & G, int32_t u, int32_t v, int32_t a, int32_t b, uint32_t & colour) {
+#ifdef GROUND_SMOOTH
+	u -= 0x8000; // cell centres
+	v -= 0x8000;
+	const int32_t col = u >> 16, row = v >> 16;
+	const int32_t fu = (u >> 8) & 0xFF, fv = (v >> 8) & 0xFF;
+	uint32_t c00, c10, c01, c11;
+	if (static_cast<unsigned>(col) < G.size - 1 && static_cast<unsigned>(row) < G.size - 1) {
+		const uint16_t * p = G.cells + (row << G.shift) + col;
+		c00 = p[0];
+		c10 = p[1];
+		c01 = p[G.size];
+		c11 = p[G.size + 1];
+	} else {
+		c00 = cell_at(G, col, row);
+		c10 = cell_at(G, col + 1, row);
+		c01 = cell_at(G, col, row + 1);
+		c11 = cell_at(G, col + 1, row + 1);
+	}
+	// Bilinear, in 1/256 of a height step each way: Q16, then Q4.
+	const int32_t h00 = static_cast<int32_t>(c00 >> 8), h01 = static_cast<int32_t>(c01 >> 8);
+	const int32_t h0 = (h00 << 8) + (static_cast<int32_t>(c10 >> 8) - h00) * fu;
+	const int32_t h1 = (h01 << 8) + (static_cast<int32_t>(c11 >> 8) - h01) * fu;
+	const int32_t h4 = ((h0 << 8) + (h1 - h0) * fv) >> 12;
+	const int du = (u >> 13) & 7, dv = (v >> 13) & 7;
+	const bool right = fu > dither[dv][du];
+	const bool down = fv > dither[du ^ 5][dv ^ 3];
+	colour = (down ? (right ? c11 : c01) : (right ? c10 : c00)) & 0xFF;
+	return (a - ((h4 * b) >> 4)) >> ys_bits;
+#else
+	const uint32_t cell = cell_at(G, u >> 16, v >> 16);
+	colour = cell & 0xFF;
+	return (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+#endif
+}
+#endif
+
+#ifdef RENDER_DEPTH
+uint16_t line_depth; // this line's depth, renderer::depth_k / z
+
+// A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's (the ground
+// only draws on maps with ground, where the BSP keeps depth). The ground draws if it is undrawn
+// or the ground is nearer (depth, this line's), and then keeps its own depth, for a later pair of
+// columns that comes back over it.
+inline void put(uint16_t * fb, uint16_t * p, uint16_t c, uint16_t depth) {
+	if (*p == 0) {
+		*p = c;
+	} else {
+		uint16_t & d = renderer::zbuf[p - fb];
+		if (d < depth) {
+			*p = c;
+			d = depth;
+		}
+	}
+}
+#endif
+
 extern "C" void ground_line_arm(const line_args * L);
 extern "C" void ground_pairs_arm(const line_args * L);
 
@@ -106,22 +217,29 @@ extern "C" void ground_pairs_arm(const line_args * L);
 // Q16; du, dv a column's step. a - h * b is the row of height byte h, Q12.
 LINE_CODE void line(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
-	const uint16_t * grid = cells;
+	const grid_ref G = grid_now();
+#ifdef RENDER_DEPTH
+	const uint16_t depth = line_depth;
+#endif
 	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
-		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
-		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+		uint32_t colour;
+		int32_t y = sample(G, u, v, a, b, colour);
 		int top = ybuf[x];
 		if (y >= top)
 			continue;
 		if (y < 0)
 			y = 0;
-		uint32_t c = cmap[cell & 0xFF];
+		uint32_t c = cmap[colour];
 		c |= c << 8;
 		uint16_t * p = fb + top * renderer::width + x;
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width;
+#ifdef RENDER_DEPTH
+			put(fb, p, static_cast<uint16_t>(c), depth);
+#else
 			if (*p == 0)
 				*p = static_cast<uint16_t>(c);
+#endif
 		}
 		ybuf[x] = static_cast<uint8_t>(y);
 	}
@@ -134,19 +252,45 @@ LINE_CODE void line(
 typedef uint32_t __attribute__((may_alias)) word_alias;
 LINE_CODE void line_pairs(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
-	const uint16_t * grid = cells;
+	const grid_ref G = grid_now();
+#ifdef RENDER_DEPTH
+	const uint16_t depth = line_depth;
+#endif
 	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
-		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
-		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+		uint32_t colour;
+		int32_t y = sample(G, u, v, a, b, colour);
 		int t0 = ybuf[x], t1 = ybuf[x + 1];
 		int top = t0 > t1 ? t0 : t1;
 		if (y >= top)
 			continue;
 		if (y < 0)
 			y = 0;
-		uint32_t c = cmap[cell & 0xFF];
+		uint32_t c = cmap[colour];
 		c |= c << 8;
 		c |= c << 16;
+#ifdef RENDER_DEPTH
+		// Rows [lo, top) are ground already in the column whose top is lo: only the other column
+		// draws there. Rows [y, lo) are open in both.
+		const int lo = t0 < t1 ? t0 : t1;
+		const uint16_t c16 = static_cast<uint16_t>(c);
+		if (t0 != t1) {
+			uint16_t * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
+			for (int n = top - (y > lo ? y : lo); n > 0; n--) {
+				q -= renderer::width;
+				put(fb, q, c16, depth);
+			}
+		}
+		uint16_t * q = fb + lo * renderer::width + x;
+		for (int n = lo - y; n > 0; n--) {
+			q -= renderer::width;
+			if (*reinterpret_cast<word_alias *>(q) == 0) {
+				*reinterpret_cast<word_alias *>(q) = c;
+			} else {
+				put(fb, q, c16, depth);
+				put(fb, q + 1, c16, depth);
+			}
+		}
+#else
 		word_alias * p = reinterpret_cast<word_alias *>(fb + top * renderer::width + x);
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width / 2;
@@ -158,6 +302,7 @@ LINE_CODE void line_pairs(
 			else if ((w >> 16) == 0)
 				*p = w | (c & 0xFFFF0000);
 		}
+#endif
 		if (y < t0)
 			ybuf[x] = static_cast<uint8_t>(y);
 		if (y < t1)
@@ -178,6 +323,10 @@ IWRAM_CODE void sky(uint16_t * fb, uint32_t c, int top) {
 	}
 }
 
+// The water round the island's 256 cells a side (tools/ground.py): 128 cells on the GBA's grid,
+// none on a grid trimmed for the fx-CG50.
+inline int margin_cells() { return g->size > 256 ? (g->size - 256) / 2 : 0; }
+
 inline int32_t mul_shift(int32_t a, int32_t b, int s) {
 	return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> s);
 }
@@ -189,9 +338,16 @@ COLD bool init(const map::header * hdr, const uint8_t * blob) {
 	if (!hdr->sec[map::sec_ground].count)
 		return true;
 	g = reinterpret_cast<const map::ground *>(blob + hdr->sec[map::sec_ground].offset);
+#ifdef GROUND_ARM
 	if (g->size != 1 << grid_shift || g->shift != grid_shift)
+		return false; // ground_arm.s reads a 512-cell grid, its margin taking every ray
+#else
+	if (g->shift > 15 || g->size != 1 << g->shift)
 		return false;
+#endif
 	cells = g->cells;
+	shift = g->shift;
+	sea = cells[0];
 	base_row = blob + hdr->sec[map::sec_colormap].offset + (map::light_levels - 1) * 256;
 	fog_end = 0;
 	fog_levels = 0;
@@ -217,9 +373,10 @@ COLD void set_view(int rows, int focal) {
 	fy = focal;
 	if (!g)
 		return;
-	// Without fog, as far as the margin of water lets a ray go.
-	int32_t margin = (g->cell >> 16) * ((g->size - 256) / 2);
-	int32_t far = fog_end ? fog_end : margin * 2 / 3;
+	// Without fog, as far as the margin of water lets a ray go; with no margin (off the grid is
+	// the sea), as far as the grid is wide.
+	int32_t margin = (g->cell >> 16) * margin_cells();
+	int32_t far = fog_end ? fog_end : (margin ? margin : (g->cell >> 16) * g->size) * 2 / 3;
 	int n = 0;
 	for (int32_t z = first_z; z < far && n < max_steps; n++) {
 		int level = fog_level_at(z);
@@ -245,7 +402,7 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	int32_t rx = fyw, ry = -fx; // right, as render.cpp's camera
 	// The camera in cells, Q16, kept over the island (inside the margin of water), where every
 	// ray to the far plane stays on the grid.
-	const int32_t lo = (g->size / 4) << 16, hi = (g->size * 3 / 4) << 16;
+	const int32_t lo = margin_cells() << 16, hi = (g->size - margin_cells()) << 16;
 	int32_t cu = static_cast<int32_t>((static_cast<int64_t>(cam[0] - g->corner[0]) * g->inv_cell) >> 24);
 	int32_t cv = static_cast<int32_t>((static_cast<int64_t>(cam[1] - g->corner[1]) * g->inv_cell) >> 24);
 	cu = cu < lo ? lo : cu > hi ? hi : cu;
@@ -262,6 +419,9 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 		int32_t u = cu + mul_shift(z * (fx - rx), ic, 22) + du / 2;
 		int32_t v = cv + mul_shift(z * (fyw - ry), ic, 22) + dv / 2;
 		int32_t a = (cy << ys_bits) + eye * ys;
+#ifdef RENDER_DEPTH
+		line_depth = static_cast<uint16_t>(renderer::depth_k / z);
+#endif
 #ifdef GROUND_ARM
 		line_args L = { fb, u, v, du, dv, a, hstep * ys, step_cmap[i], cells, ybuf };
 		if (z < pairs_z)

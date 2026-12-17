@@ -1,4 +1,4 @@
-// The map blob written by gba/tools/convert.py, read in place from ROM. Keep in step with it.
+// The map blob written by native/tools/convert.py, read in place from ROM. Keep in step with it.
 #pragma once
 #include <stdint.h>
 

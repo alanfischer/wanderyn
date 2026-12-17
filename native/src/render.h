@@ -63,6 +63,16 @@ void render(const camera & cam, uint16_t * fb);
 // Which leaf the camera is in (0 is the solid outside).
 int point_leaf(const int32_t pos[3]);
 
+#ifdef RENDER_DEPTH
+// Depth testing between the BSP and the ground (the fx-CG50's build; the GBA has no room for it).
+// On a map with ground, each pixel the BSP draws also gets its depth in zbuf, as depth_k / z
+// (z in map units, so nearer is larger), and the ground draws over a BSP pixel it is nearer
+// than: hills hide buildings behind them, and the ground hides faces below it. Without
+// RENDER_DEPTH the BSP always wins, as on the GBA. zbuf is read only where this frame drew.
+constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
+extern uint16_t zbuf[width * max_rows];
+#endif
+
 const uint16_t * palette(); // 256 BGR555 colours
 int num_cameras();
 camera get_camera(int i);

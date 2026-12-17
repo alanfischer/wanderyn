@@ -1,7 +1,7 @@
-// The walk's scripted player, shared by the walk ROM (walk_main.cpp) and the lite bench
-// (lite_bench.cpp): where it starts, and a wanderer that walks and sprints from there, turns when
-// something stops it, strafes and jumps now and then. The script reads only the player's own
-// state, so the same ticks come out however the frames fall.
+// The walk's scripted player, shared by the walk ROM (gba/src/walk_main.cpp), the lite bench
+// (gba/src/lite_bench.cpp) and the calculator: where it starts, and a wanderer that walks and
+// sprints from there, turns when something stops it, strafes and jumps now and then. The script
+// reads only the player's own state, so the same ticks come out however the frames fall.
 //
 // Integer arithmetic throughout, so the GBA and the PC take the same steps bit for bit.
 #pragma once
@@ -135,12 +135,19 @@ struct walk_state {
 	wanderer bot;
 };
 
+// A player standing still with its eye at eye (Q16 map units).
+inline pmove::player player_at(const int32_t eye[3]) {
+	pmove::player p;
+	for (int i = 0; i < 3; ++i)
+		p.origin[i] = F::from_raw(eye[i]);
+	p.origin[2] = p.origin[2] - F::from_int(pmove::eye_above_origin);
+	return p;
+}
+
 // ground: the island's, or null.
 inline walk_state start_at(const start_pose & s, const map::ground * ground) {
 	walk_state w;
-	for (int i = 0; i < 3; ++i)
-		w.player.origin[i] = F::from_raw(s.eye[i]);
-	w.player.origin[2] = w.player.origin[2] - F::from_int(pmove::eye_above_origin);
+	w.player = player_at(s.eye);
 	w.bot.yaw = w.bot.target = s.yaw & 1023;
 	w.bot.ground = ground;
 	w.bot.last[0] = w.player.origin[0];

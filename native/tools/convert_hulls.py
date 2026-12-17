@@ -3,8 +3,9 @@
 
     convert_hulls.py assets/maps/cathedral.bsp -o gba/build/cathedral_hulls.bin
 
-Every number is little-endian and rounded to nearest. Distances are hop's fixed16 (Q16.16);
-normals are Q2.30, for the precision of the plane distance n.p (see hop_bsp_hull.h).
+Every number is little-endian (big-endian with --big-endian, for the fx-CG50) and rounded to
+nearest. Distances are hop's fixed16 (Q16.16); normals are Q2.30, for the precision of the plane
+distance n.p (see hop_bsp_hull.h).
 
     header   'HUL1', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
     planes   plane_count x { int32 normal[3] (Q2.30), int32 dist (Q16.16), int32 type }
@@ -35,7 +36,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bsp")
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--big-endian", action="store_true",
+                    help="write the blob big-endian, for the fx-CG50 (cg50/)")
     args = ap.parse_args()
+    o = ">" if args.big_endian else "<"
 
     data = open(args.bsp, "rb").read()
     version, = struct.unpack_from("<i", data, 0)
@@ -65,13 +69,13 @@ def main():
     trees += [[(c[0], c[1], c[2]) for c in clipnodes]] * 3
     counts = [len(t) for t in trees]
 
-    head_fmt = "<4s i 4i 4i i 4i"
+    head_fmt = o + "4s i 4i 4i i 4i"
     head_size = struct.calcsize(head_fmt)
     planes_offset = head_size
-    plane_bytes = b"".join(struct.pack("<5i", q30(p[0]), q30(p[1]), q30(p[2]), q16(p[3]), p[4]) for p in planes)
+    plane_bytes = b"".join(struct.pack(o + "5i", q30(p[0]), q30(p[1]), q30(p[2]), q16(p[3]), p[4]) for p in planes)
     # Hulls 1..3 are one array; their offsets are the same.
-    tree0 = b"".join(struct.pack("<i2h", *n) for n in trees[0])
-    tree1 = b"".join(struct.pack("<i2h", *n) for n in trees[1])
+    tree0 = b"".join(struct.pack(o + "i2h", *n) for n in trees[0])
+    tree1 = b"".join(struct.pack(o + "i2h", *n) for n in trees[1])
     nodes0_offset = planes_offset + len(plane_bytes)
     clip_offset = nodes0_offset + len(tree0)
     header = struct.pack(head_fmt, b"HUL1", len(planes), *counts, *heads, planes_offset,
