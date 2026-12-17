@@ -48,7 +48,7 @@ namespace renderer {
 
 #ifdef RENDER_DEPTH
 uint16_t zbuf[width * max_rows];
-bool depth_on;
+static bool depth_on; // this frame: the map has ground, so the BSP keeps depth
 #endif
 
 frame_stats stats;

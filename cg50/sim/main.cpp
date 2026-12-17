@@ -19,7 +19,7 @@
 
 namespace {
 
-uint16_t screen[platform::screen_w * platform::screen_h];
+alignas(4) uint16_t screen[platform::screen_w * platform::screen_h]; // word aligned, as gint's VRAM
 uint32_t clock_us = 0, held = 0;
 int frame_no = 0;
 int entered = -1; // the frame the cathedral was entered

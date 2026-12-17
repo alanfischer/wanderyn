@@ -92,10 +92,8 @@ void start_pose(int32_t eye[3], int & yaw) {
 	yaw = s.yaw;
 }
 
-int tick(int yaw, int forward, int side, bool jump, bool sprint) {
-	const int before = world_->traces;
+void tick(int yaw, int forward, int side, bool jump, bool sprint) {
 	tick_with(walk_script::make_command(yaw, forward, side, jump, sprint));
-	return world_->traces - before;
 }
 
 void eye_between(int32_t a, int32_t eye[3]) {
@@ -111,8 +109,6 @@ void origin(int32_t o[3]) {
 		o[i] = player_.origin[i].raw;
 }
 
-bool on_ground() { return player_.on_ground; }
-bool in_water() { return player_.in_water; }
 
 uint64_t script_hash(int n) {
 	walk_script::walk_state w = walk_script::start_at(walk_script::start_of(map_), ground_);

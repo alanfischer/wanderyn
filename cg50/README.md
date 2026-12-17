@@ -28,7 +28,7 @@ and terrain" and "Smoothing the terrain" below.
 | Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,783,224-byte add-in (of the 2 MB an add-in may be), using 231,536 bytes of static RAM |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,782,536-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -147,10 +147,10 @@ and 240 over that must be a whole even number (the renderer's `ky`), which leave
 
 ## Memory
 
-From the SH4 build: 1,754,548 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
+From the SH4 build: 1,753,860 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
 code, the island's 1,310,992-byte blob and its 122,980 bytes of hulls, and the cathedral's
 175,088-byte blob and its 46,716 bytes of hulls, all read in place. That leaves about 340 KB for
-the full port's code and data before blobs have to move out to files. Static RAM is 231,536
+the full port's code and data before blobs have to move out to files. Static RAM is 232,048
 bytes (the renderer's buffers, the 38 KB frame, the 38 KB depth buffer, the walk's few KB) of
 gint's 491 KB; the second map adds none, because only one is loaded at a time.
 

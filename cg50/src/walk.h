@@ -25,17 +25,14 @@ bool place_eye(const int32_t eye[3]);
 // The map's player start, as an eye and a facing (1024 to a turn).
 void start_pose(int32_t eye[3], int & yaw);
 
-// One tick: forward and side are -1, 0 or 1, yaw 1024 to a turn. Returns the traces it made.
-int tick(int yaw, int forward, int side, bool jump, bool sprint);
+// One tick: forward and side are -1, 0 or 1, yaw 1024 to a turn.
+void tick(int yaw, int forward, int side, bool jump, bool sprint);
 
 // The eye between the last two ticks, a (Q16) of the way from the one before to the last.
 void eye_between(int32_t a, int32_t eye[3]);
 
 // The player's origin, the centre of its box (Q16 map units).
 void origin(int32_t o[3]);
-
-bool on_ground();
-bool in_water();
 
 // The GBA walk's check (walk_main.cpp's run_ticks): its scripted player from the map's start for
 // n ticks, and a hash of the player after each. The GBA, the PC and the calculator give the same

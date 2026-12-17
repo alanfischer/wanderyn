@@ -117,6 +117,23 @@ struct line_args {
 #error "GROUND_SMOOTH is in the C ground loops only"
 #endif
 
+#ifndef GROUND_ARM
+// The grid as the C lines read it, in locals: stores to the frame and ybuf could alias the
+// globals.
+struct grid_ref {
+	const uint16_t * cells;
+	int shift;
+	unsigned size;
+	uint32_t sea;
+};
+inline grid_ref grid_now() { return { cells, shift, 1u << shift, sea }; }
+
+// The cell at col, row; off the grid, the sea.
+inline uint32_t cell_at(const grid_ref & G, int32_t col, int32_t row) {
+	return static_cast<unsigned>(col) < G.size && static_cast<unsigned>(row) < G.size ? G.cells[(row << G.shift) + col]
+	                                                                                    : G.sea;
+}
+
 #ifdef GROUND_SMOOTH
 // An 8x8 ordered dither, thresholds in 1/256 of a cell, laid on the ground itself (eight to a
 // cell each way) so that it stays put as the view moves.
@@ -130,45 +147,63 @@ constexpr uint8_t dither[8][8] = {
 	{ 62, 190, 30, 158, 54, 182, 22, 150 },
 	{ 254, 126, 222, 94, 246, 118, 214, 86 },
 };
+#endif
 
-inline uint32_t cell_at(int32_t col, int32_t row) {
-	const unsigned size = 1u << shift;
-	return static_cast<unsigned>(col) < size && static_cast<unsigned>(row) < size ? cells[(row << shift) + col] : sea;
-}
-
-// The sample at u, v (cells, Q16): its height in Q4 height steps, and its colour
-// byte (a palette index before the colormap).
-inline uint32_t smooth(int32_t u, int32_t v, int32_t & h4) {
+// The sample at u, v (cells, Q16): the row it projects to (a - h * b, Q12, as line() has them),
+// and its colour byte (a palette index before the colormap). With GROUND_SMOOTH, the height is
+// blended from the four cells round the sample and the colour dithered between them.
+inline int32_t sample(const grid_ref & G, int32_t u, int32_t v, int32_t a, int32_t b, uint32_t & colour) {
+#ifdef GROUND_SMOOTH
 	u -= 0x8000; // cell centres
 	v -= 0x8000;
 	const int32_t col = u >> 16, row = v >> 16;
 	const int32_t fu = (u >> 8) & 0xFF, fv = (v >> 8) & 0xFF;
-	const uint32_t c00 = cell_at(col, row), c10 = cell_at(col + 1, row);
-	const uint32_t c01 = cell_at(col, row + 1), c11 = cell_at(col + 1, row + 1);
-	const int32_t h0 = static_cast<int32_t>(c00 >> 8) * (256 - fu) + static_cast<int32_t>(c10 >> 8) * fu;
-	const int32_t h1 = static_cast<int32_t>(c01 >> 8) * (256 - fu) + static_cast<int32_t>(c11 >> 8) * fu;
-	h4 = (h0 * (256 - fv) + h1 * fv) >> 12;
+	uint32_t c00, c10, c01, c11;
+	if (static_cast<unsigned>(col) < G.size - 1 && static_cast<unsigned>(row) < G.size - 1) {
+		const uint16_t * p = G.cells + (row << G.shift) + col;
+		c00 = p[0];
+		c10 = p[1];
+		c01 = p[G.size];
+		c11 = p[G.size + 1];
+	} else {
+		c00 = cell_at(G, col, row);
+		c10 = cell_at(G, col + 1, row);
+		c01 = cell_at(G, col, row + 1);
+		c11 = cell_at(G, col + 1, row + 1);
+	}
+	// Bilinear, in 1/256 of a height step each way: Q16, then Q4.
+	const int32_t h00 = static_cast<int32_t>(c00 >> 8), h01 = static_cast<int32_t>(c01 >> 8);
+	const int32_t h0 = (h00 << 8) + (static_cast<int32_t>(c10 >> 8) - h00) * fu;
+	const int32_t h1 = (h01 << 8) + (static_cast<int32_t>(c11 >> 8) - h01) * fu;
+	const int32_t h4 = ((h0 << 8) + (h1 - h0) * fv) >> 12;
 	const int du = (u >> 13) & 7, dv = (v >> 13) & 7;
 	const bool right = fu > dither[dv][du];
 	const bool down = fv > dither[du ^ 5][dv ^ 3];
-	return (down ? (right ? c11 : c01) : (right ? c10 : c00)) & 0xFF;
+	colour = (down ? (right ? c11 : c01) : (right ? c10 : c00)) & 0xFF;
+	return (a - ((h4 * b) >> 4)) >> ys_bits;
+#else
+	const uint32_t cell = cell_at(G, u >> 16, v >> 16);
+	colour = cell & 0xFF;
+	return (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
+#endif
 }
 #endif
 
 #ifdef RENDER_DEPTH
 uint16_t line_depth; // this line's depth, renderer::depth_k / z
 
-// A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's. The
-// ground draws if it is undrawn or the ground is nearer, and then keeps its own depth, for a
-// later pair of columns that comes back over it.
-inline void put(uint16_t * fb, uint16_t * p, uint16_t c) {
+// A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's (the ground
+// only draws on maps with ground, where the BSP keeps depth). The ground draws if it is undrawn
+// or the ground is nearer (depth, this line's), and then keeps its own depth, for a later pair of
+// columns that comes back over it.
+inline void put(uint16_t * fb, uint16_t * p, uint16_t c, uint16_t depth) {
 	if (*p == 0) {
 		*p = c;
-	} else if (renderer::depth_on) {
+	} else {
 		uint16_t & d = renderer::zbuf[p - fb];
-		if (d < line_depth) {
+		if (d < depth) {
 			*p = c;
-			d = line_depth;
+			d = depth;
 		}
 	}
 }
@@ -182,19 +217,13 @@ extern "C" void ground_pairs_arm(const line_args * L);
 // Q16; du, dv a column's step. a - h * b is the row of height byte h, Q12.
 LINE_CODE void line(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
-	[[maybe_unused]] const uint16_t * grid = cells;
-	[[maybe_unused]] const unsigned size = 1u << shift;
-	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
-#ifdef GROUND_SMOOTH
-		int32_t h4;
-		const uint32_t colour = smooth(u, v, h4);
-		int32_t y = (a - ((h4 * b) >> 4)) >> ys_bits;
-#else
-		const unsigned col = static_cast<unsigned>(u >> 16), row = static_cast<unsigned>(v >> 16);
-		uint32_t cell = col < size && row < size ? grid[(row << shift) + col] : sea;
-		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
-		const uint32_t colour = cell & 0xFF;
+	const grid_ref G = grid_now();
+#ifdef RENDER_DEPTH
+	const uint16_t depth = line_depth;
 #endif
+	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
+		uint32_t colour;
+		int32_t y = sample(G, u, v, a, b, colour);
 		int top = ybuf[x];
 		if (y >= top)
 			continue;
@@ -206,7 +235,7 @@ LINE_CODE void line(
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width;
 #ifdef RENDER_DEPTH
-			put(fb, p, static_cast<uint16_t>(c));
+			put(fb, p, static_cast<uint16_t>(c), depth);
 #else
 			if (*p == 0)
 				*p = static_cast<uint16_t>(c);
@@ -223,19 +252,13 @@ LINE_CODE void line(
 typedef uint32_t __attribute__((may_alias)) word_alias;
 LINE_CODE void line_pairs(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
-	[[maybe_unused]] const uint16_t * grid = cells;
-	[[maybe_unused]] const unsigned size = 1u << shift;
-	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
-#ifdef GROUND_SMOOTH
-		int32_t h4;
-		const uint32_t colour = smooth(u, v, h4);
-		int32_t y = (a - ((h4 * b) >> 4)) >> ys_bits;
-#else
-		const unsigned col = static_cast<unsigned>(u >> 16), row = static_cast<unsigned>(v >> 16);
-		uint32_t cell = col < size && row < size ? grid[(row << shift) + col] : sea;
-		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
-		const uint32_t colour = cell & 0xFF;
+	const grid_ref G = grid_now();
+#ifdef RENDER_DEPTH
+	const uint16_t depth = line_depth;
 #endif
+	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
+		uint32_t colour;
+		int32_t y = sample(G, u, v, a, b, colour);
 		int t0 = ybuf[x], t1 = ybuf[x + 1];
 		int top = t0 > t1 ? t0 : t1;
 		if (y >= top)
@@ -246,35 +269,28 @@ LINE_CODE void line_pairs(
 		c |= c << 8;
 		c |= c << 16;
 #ifdef RENDER_DEPTH
-		if (renderer::depth_on) {
-			// Rows [lo, top) are ground already in the column whose top is lo: only the other
-			// column draws there. Rows [y, lo) are open in both.
-			const int lo = t0 < t1 ? t0 : t1;
-			const uint16_t c16 = static_cast<uint16_t>(c);
-			if (t0 != t1) {
-				uint16_t * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
-				for (int n = top - (y > lo ? y : lo); n > 0; n--) {
-					q -= renderer::width;
-					put(fb, q, c16);
-				}
-			}
-			uint16_t * q = fb + lo * renderer::width + x;
-			for (int n = lo - y; n > 0; n--) {
+		// Rows [lo, top) are ground already in the column whose top is lo: only the other column
+		// draws there. Rows [y, lo) are open in both.
+		const int lo = t0 < t1 ? t0 : t1;
+		const uint16_t c16 = static_cast<uint16_t>(c);
+		if (t0 != t1) {
+			uint16_t * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
+			for (int n = top - (y > lo ? y : lo); n > 0; n--) {
 				q -= renderer::width;
-				if (*reinterpret_cast<word_alias *>(q) == 0) {
-					*reinterpret_cast<word_alias *>(q) = c;
-				} else {
-					put(fb, q, c16);
-					put(fb, q + 1, c16);
-				}
+				put(fb, q, c16, depth);
 			}
-			if (y < t0)
-				ybuf[x] = static_cast<uint8_t>(y);
-			if (y < t1)
-				ybuf[x + 1] = static_cast<uint8_t>(y);
-			continue;
 		}
-#endif
+		uint16_t * q = fb + lo * renderer::width + x;
+		for (int n = lo - y; n > 0; n--) {
+			q -= renderer::width;
+			if (*reinterpret_cast<word_alias *>(q) == 0) {
+				*reinterpret_cast<word_alias *>(q) = c;
+			} else {
+				put(fb, q, c16, depth);
+				put(fb, q + 1, c16, depth);
+			}
+		}
+#else
 		word_alias * p = reinterpret_cast<word_alias *>(fb + top * renderer::width + x);
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width / 2;
@@ -286,6 +302,7 @@ LINE_CODE void line_pairs(
 			else if ((w >> 16) == 0)
 				*p = w | (c & 0xFFFF0000);
 		}
+#endif
 		if (y < t0)
 			ybuf[x] = static_cast<uint8_t>(y);
 		if (y < t1)

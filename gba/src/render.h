@@ -71,7 +71,6 @@ int point_leaf(const int32_t pos[3]);
 // RENDER_DEPTH the BSP always wins, as on the GBA. zbuf is read only where this frame drew.
 constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
 extern uint16_t zbuf[width * max_rows];
-extern bool depth_on; // this frame: the map has ground
 #endif
 
 const uint16_t * palette(); // 256 BGR555 colours

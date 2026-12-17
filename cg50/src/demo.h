@@ -24,7 +24,6 @@ inline constexpr view views[] = {
 	{ 160, 120, 2, 2, "GBA" }, // 240 x 160: the GBA's full view, pixel for pixel
 	{ 74, 60, 3, 6, "FAST" }, // 360 x 222 in 3 x 3 blocks: a quarter of BIG's pixels
 };
-inline constexpr int num_views = sizeof views / sizeof views[0];
 
 // A map: its blob, converted with --big-endian for the calculator (its SH4 runs add-ins
 // big-endian), or as is on the PC; and its collision hulls (convert_hulls.py), the same way.
@@ -40,29 +39,16 @@ bool init(const level & island_level, const level & cathedral_level);
 // camera 0. False if its blob is rejected.
 bool enter(int l);
 int current_level();
-// Where the island's way into the cathedral is (Q16 map units), and how near the player has to
-// come (map units): island.map's wanderyn_story LoadLevel2, and the game's 2 m. Walking, the
-// player's origin; flying, the camera.
-void exit_point(int32_t p[3]);
-inline constexpr int32_t exit_reach = 80;
 // One frame: read the keys, move, render, scale onto vram() and present(). False once EXIT is
 // pressed.
 bool frame();
 
 void set_view(int v);
-int current_view();
 // The camera at eye (Q16 map units) facing yaw (1024 to a turn), level; walking, the player
 // stands there if it fits, else at the map's start.
 void place(const int32_t eye[3], int yaw);
 // The camera at benchmark camera i of the map it's in (the converter samples 64 around a map);
 // walking, the player stands there.
 void jump_to(int i);
-
-struct frame_info {
-	uint32_t frame_us, render_us, blit_us;
-	uint32_t tick_us; // the player's tick, walking (the last frame's mean)
-	int traces; // the traces a tick made
-};
-frame_info last_frame();
 
 } // namespace demo

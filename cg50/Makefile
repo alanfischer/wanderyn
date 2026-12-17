@@ -48,23 +48,21 @@ $(B)/tables.h: $(GBA)/tools/gen_tables.py | $(B)
 $(B)/grow_ground: $(GBA)/tools/grow_ground.cpp $(GBA)/src/map.h | $(B)
 	$(HOSTCXX) -O2 -std=c++17 -I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(GBA)/src $< -o $@
 
-$(B)/cathedral_le.bin: $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) -o $@
+# Each map little-endian (_le, for the PC) and big-endian (_be): $(BE_le) or $(BE_be).
+BE_le :=
+BE_be := --big-endian
 
-$(B)/cathedral_be.bin: $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) --big-endian -o $@
+$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) | $(B)
+	$(PYTHON) $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) $(BE_$*) -o $@
 
-$(B)/island_le.bin: $(GBA)/tools/convert.py $(GBA)/tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
-	$(PYTHON) $(GBA)/tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
+$(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(GBA)/tools/convert.py $(GBA)/tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
+	$(PYTHON) $(GBA)/tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) $(BE_$*) -o $@
 
-$(B)/island_be.bin: $(GBA)/tools/convert.py $(GBA)/tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
-	$(PYTHON) $(GBA)/tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --big-endian -o $@
+$(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(GBA)/tools/convert_hulls.py $(CATHEDRAL_BSP) | $(B)
+	$(PYTHON) $< $(CATHEDRAL_BSP) $(BE_$*) -o $@
 
-$(B)/%_hulls_le.bin: $(GBA)/tools/convert_hulls.py ../assets/maps/%.bsp | $(B)
-	$(PYTHON) $< ../assets/maps/$*.bsp -o $@
-
-$(B)/%_hulls_be.bin: $(GBA)/tools/convert_hulls.py ../assets/maps/%.bsp | $(B)
-	$(PYTHON) $< ../assets/maps/$*.bsp --big-endian -o $@
+$(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(GBA)/tools/convert_hulls.py $(ISLAND_BSP) | $(B)
+	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
 
 $(B)/cg50_sim: $(SRCS) $(HDRS)
 	$(HOSTCXX) $(FLAGS) $(SRCS) -o $@
