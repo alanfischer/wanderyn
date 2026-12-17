@@ -27,7 +27,7 @@ extends EditorScenePostImport
 ## Square: the source mesh lies half a turn about y from the island. The turn is made here, on the
 ## grid, so the island's scene places the terrain unturned, and its HeightMapShape3D stands square
 ## to the world. Hop traces a box over a square heightmap as a point over a grown grid, which is
-## far cheaper than its triangles. The GBA's ground grid (gba/tools/ground.py) is square to its
+## far cheaper than its triangles. The GBA's ground grid (native/tools/ground.py) is square to its
 ## map the same way.
 
 ## Times the detail tiles across the terrain, each way.

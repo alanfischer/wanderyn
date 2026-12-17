@@ -1,6 +1,6 @@
-// See demo.h. The flight is the GBA ROM's (gba/src/flight.h), timed in microseconds rather than
-// GBA cycles. The walk is the GBA walk's (gba/src/walk_player.h), through walk.h: the player ticks
-// at 20 Hz and the camera is drawn between the last two ticks.
+// See demo.h. The flight is the one the GBA ROM flies (native/src/flight.h), timed in microseconds
+// rather than GBA cycles. The walk is the shared player (native/src/walk_player.h), through walk.h:
+// the player ticks at 20 Hz and the camera is drawn between the last two ticks.
 #include "demo.h"
 
 #include <string.h>

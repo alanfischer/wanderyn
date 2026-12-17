@@ -190,7 +190,7 @@ each cell's two triangles. `src/hf_bench.cpp` (`make hf-bench`) times that on th
 - **The moves.** 400 moves like a walking player's. Each box first rests on the ground; then
   it steps up to 20 units and drops 0 to 10, or makes the ground check's 2-unit drop.
 - **The comparison.** Each move goes through `simulator::trace_solid`, the query the game's
-  `test_motion` makes, and through `src/ground_trace.h`'s point sweep, the walk's.
+  `test_motion` makes, and through `../native/src/ground_trace.h`'s point sweep, the walk's.
 
 | Sweep | Mean | Median | p90 | Worst |
 |---|---|---|---|---|
@@ -241,7 +241,7 @@ reported with that index, and its bounce is set as any body's,
 The level is hop-godot's (in `extern/hop-godot`): `src/hop_bsp_lite_traceable.h` makes the
 BSP's hulls a lite traceable, `src/hop_heightfield_lite_traceable.h` the ground, and
 `src/hop_lite_level.h` the two as one. They moved there from here so Wizard Wars can have them.
-`src/lite_world.h` is only Wanderyn's wiring: the map's hulls, its ground's grids for each hull
+`../native/src/lite_world.h` is only Wanderyn's wiring: the map's hulls, its ground's grids for each hull
 (`ground_trace::field_of`) and its water level, and the bound. What the level does:
 - **Units.** The world is in metres, z up, as the game has it. In map units lite's rounded-edge
   solve overflows fixed16: it squares a body's offset times its move, about 10⁶ for a body
@@ -296,7 +296,7 @@ meet it. The walk ROM runs this way too, with the player's body the world's only
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
   player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
   BSP's hull nor the ground, and nor does `pmove_lite`: only the level does. Both moved to
-  pmove-godot so Wizard Wars can have them; `src/walk_script.h` sets Wanderyn's speeds.
+  pmove-godot so Wizard Wars can have them; `../native/src/walk_script.h` sets Wanderyn's speeds.
 - **A static body that moves.** The player's body is static, so lite never moves it and nothing
   pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where
   pmove left the player, with its velocity, and a bounce off the player sees how fast it moves.
@@ -313,7 +313,7 @@ meet it. The walk ROM runs this way too, with the player's body the world's only
   (`lite_world::level::liquid_at`): the BSP's contents, and the ground's water level.
 
 **Does it match?** Until the direct path was removed, the bench ran the walk's scripted minute
-(`src/walk_script.h`) through pmove's own world, which traced the hulls and the ground directly,
+(`../native/src/walk_script.h`) through pmove's own world, which traced the hulls and the ground directly,
 and through lite. Each tick ran twice from the same state, and the two results were compared:
 
 | Map | Ticks the same | Within 1/64 unit | State differs | Player tick, direct | Player tick, through lite |
@@ -417,7 +417,7 @@ line, which shows where inside hop's large inlined functions the time goes.
 |---|---|
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
-| `src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`: hop-godot's traceables, given this map |
+| `../native/src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`: hop-godot's traceables, given this map |
 | `src/lite_bench.cpp` | bodies and the player in a lite world, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |

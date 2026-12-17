@@ -14,7 +14,7 @@
 #                   the three together: a player walking a map, timed in mGBA and checked bit
 #                   for bit against the PC (WALK.md)
 #   make lite-bench HOP=<hop checkout with lite::traceable> [WALK_MAP=island]
-#                   bodies in a hop::lite world against the level (src/lite_world.h), timed in
+#                   bodies in a hop::lite world against the level (../native/src/lite_world.h), timed in
 #                   mGBA and checked bit for bit against the PC (PHYSICS.md)
 #
 # Needs: arm-none-eabi-gcc (devkitARM's or a distribution's), python3 with numpy and Pillow,
@@ -31,14 +31,19 @@ HOSTCC   ?= gcc
 PYTHON   ?= python3
 GBAFIX   := $(shell command -v gbafix 2>/dev/null)
 
-include maps.mk
+# The code and tools the GBA shares with the fx-CG50 port: ../native (see its README.md).
+NATIVE   := ../native
+NS       := $(NATIVE)/src
+NT       := $(NATIVE)/tools
+NP       := $(NATIVE)/pc
+include $(NATIVE)/maps.mk
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
 # RENDER_EXTRA: more flags for the ROM's own code, e.g. -DPROFILE_VIEW=2 (see `make profile`).
 RENDER_EXTRA ?=
 CXXFLAGS := $(ARCH) -O2 -g $(RENDER_EXTRA) -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
             -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
-            -Isrc -Ibuild
+            -Isrc -I$(NS) -Ibuild
 LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections \
             -Wl,-Map,build/wanderyn.map -Wl,--no-warn-rwx-segments
 
@@ -51,21 +56,24 @@ all: $(B)/wanderyn.gba $(B)/native
 $(B):
 	mkdir -p $@
 
-$(B)/tables.h: tools/gen_tables.py | $(B)
+$(B)/tables.h: $(NT)/gen_tables.py | $(B)
 	$(PYTHON) $< $@
 
-$(B)/cathedral.bin: tools/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) tools/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
+$(B)/cathedral.bin: $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
 
 # The renderer is ARM code (it runs from IWRAM's 32-bit bus); everything else is Thumb in ROM.
-$(B)/render.o: src/render.cpp src/render.h src/ground.h src/map.h $(B)/tables.h
+$(B)/render.o: $(NS)/render.cpp $(NS)/render.h $(NS)/ground.h $(NS)/map.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
 
 # The ground: ARM too, its hot loops in IWRAM (.iwram), the rest in ROM.
-$(B)/ground.o: src/ground.cpp src/ground.h src/render.h src/map.h $(B)/tables.h
+$(B)/ground.o: $(NS)/ground.cpp $(NS)/ground.h $(NS)/render.h $(NS)/map.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
 
-$(B)/%.o: src/%.cpp src/*.h $(B)/tables.h
+$(B)/%.o: src/%.cpp src/*.h $(NS)/*.h $(B)/tables.h
+	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
+
+$(B)/%.o: $(NS)/%.cpp src/*.h $(NS)/*.h $(B)/tables.h
 	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
 
 $(B)/crt0.o: src/crt0.s | $(B)
@@ -91,12 +99,14 @@ ifneq ($(GBAFIX),)
 endif
 	@$(CROSS)size $<
 
-$(B)/native: src/render.cpp src/ground.cpp src/hud.cpp native/main.cpp src/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Isrc -Ibuild src/render.cpp src/ground.cpp src/hud.cpp native/main.cpp -o $@
+$(B)/native: $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp src/*.h $(NS)/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -g -std=c++20 -Wall -Isrc -I$(NS) -Ibuild \
+		$(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp -o $@
 
 # Frames along a path of cameras, for tools/path_gif.py.
-$(B)/path_render: native/path_render.cpp src/render.cpp src/ground.cpp src/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Isrc -Ibuild native/path_render.cpp src/render.cpp src/ground.cpp -o $@
+$(B)/path_render: $(NP)/path_render.cpp $(NS)/render.cpp $(NS)/ground.cpp src/*.h $(NS)/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Isrc -I$(NS) -Ibuild \
+		$(NP)/path_render.cpp $(NS)/render.cpp $(NS)/ground.cpp -o $@
 
 $(B)/mgba_bench: harness/mgba_bench.c
 	$(HOSTCC) -O2 -Wall $< -o $@ -lmgba
@@ -125,7 +135,7 @@ profile:
 	$(PYTHON) tools/profile_lines.py $(B)/wanderyn.elf $(B)/profile/profile_render.txt 60
 	rm -f $(B)/*.o
 
-# The island: its BSP (the buildings) and its ground (tools/ground.py, src/ground.cpp), in the
+# The island: its BSP (the buildings) and its ground (../native/tools/ground.py, ../native/src/ground.cpp), in the
 # renderer ROM's benchmark. Its sources and settings are in maps.mk.
 HOP_GODOT ?= ../extern/hop-godot
 # The player move in fixed16 (src/pmove.h) and its hop::lite world (src/pmove_lite.h).
@@ -133,13 +143,14 @@ PMOVE ?= ../extern/pmove-godot
 PMOVE_HDRS = $(PMOVE)/src/pmove.h $(PMOVE)/src/pmove_lite.h
 
 # The floor each hull walks on (map::ground_hull), grown by hop-godot's heightfield hull: the
-# code src/ground_trace.h traces it with.
+# code ../native/src/ground_trace.h traces it with.
 GROW_HOP = $(HOP)
-$(B)/grow_ground: tools/grow_ground.cpp src/map.h $(HOP_GODOT)/src/hop_heightfield_hull.h $(HOP_GODOT)/src/hop_bsp_hull.h | $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(GROW_HOP)/include -I$(HOP_GODOT)/src -Isrc $< -o $@
+$(B)/grow_ground: $(NT)/grow_ground.cpp $(NS)/map.h $(HOP_GODOT)/src/hop_heightfield_hull.h \
+		$(HOP_GODOT)/src/hop_bsp_hull.h | $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(GROW_HOP)/include -I$(HOP_GODOT)/src -Isrc -I$(NS) $< -o $@
 
-$(B)/island.bin: tools/convert.py tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
-	$(PYTHON) tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
+$(B)/island.bin: $(NT)/convert.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
 
 $(B)/islanddata.o: src/mapdata.S $(B)/island.bin
 	$(CC) $(ARCH) -DMAP_BLOB='"$(B)/island.bin"' -c $< -o $@
@@ -169,7 +180,7 @@ island-shots: $(B)/native $(B)/island.bin
 shots: $(B)/native $(B)/cathedral.bin
 	mkdir -p $(B)/shots
 	$(B)/native $(B)/cathedral.bin $(B)/shots > $(B)/shots/stats.txt
-	$(PYTHON) tools/contact_sheet.py $(B)/shots.png 8 $(B)/shots/cam*.ppm
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/shots.png 8 $(B)/shots/cam*.ppm
 
 clean:
 	rm -rf $(B)
@@ -208,7 +219,7 @@ hop-check:
 $(B)/physics_bench.o: src/physics_bench.cpp src/gba.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -m$(PHYS_ISA) $(PHYS_OPT) -g $(PHYS_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
 		-ffunction-sections -fdata-sections -Wall -Wno-unused-local-typedefs $(PHYS_DEFS) $(PHYS_GBA_DEFS) \
-		$(PHYS_INC) -Isrc -c $< -o $@
+		$(PHYS_INC) -Isrc -I$(NS) -c $< -o $@
 
 $(B)/fixed16_gba.o: src/fixed16_gba.cpp src/fixed16_gba.h src/fixed16_sqrt.h | $(B)
 	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
@@ -243,17 +254,17 @@ physics-bench: $(B)/physics.gba $(B)/physics_host $(B)/mgba_bench
 TRACE_ISA ?= arm
 TRACE_OPT ?= -O3
 TRACE_EXTRA ?=
-TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src -Isrc
-TRACE_HDRS = src/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
-# The level hop::lite traces against: hop-godot's lite traceables, which src/lite_world.h wires up.
+TRACE_INC = -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src -Isrc -I$(NS)
+TRACE_HDRS = $(NS)/hull_blob.h $(HOP_GODOT)/src/hop_bsp_hull.h
+# The level hop::lite traces against: hop-godot's lite traceables, which ../native/src/lite_world.h wires up.
 LEVEL_HDRS = $(HOP_GODOT)/src/hop_lite_level.h $(HOP_GODOT)/src/hop_bsp_lite_traceable.h \
 	$(HOP_GODOT)/src/hop_heightfield_lite_traceable.h $(HOP_GODOT)/src/hop_heightfield_hull.h
 
 $(HOP_GODOT)/src/hop_bsp_hull.h:
 	@echo "set HOP_GODOT to a hop-godot checkout with src/hop_bsp_hull.h (the hull trace templated on the scalar)"; exit 1
 
-$(B)/cathedral_hulls.bin: tools/convert_hulls.py $(MAP_BSP) | $(B)
-	$(PYTHON) tools/convert_hulls.py $(MAP_BSP) -o $@
+$(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
+	$(PYTHON) $(NT)/convert_hulls.py $(MAP_BSP) -o $@
 
 $(B)/trace_check: tools/trace_check.cpp $(TRACE_HDRS) | hop-check $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs $(TRACE_INC) $< -o $@
@@ -296,7 +307,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # HOP and HOP_GODOT as for the trace bench, and PMOVE (extern/pmove-godot by default). walk_host
 # runs the same ticks on the PC; walk-bench checks the two agree bit for bit.
 #
-# WALK_MAP picks the map: the cathedral by default, the island (its ground too: src/ground_trace.h),
+# WALK_MAP picks the map: the cathedral by default, the island (its ground too: ../native/src/ground_trace.h),
 # or a Wizard Wars map by name (ww_chasm),
 # read from the checkout WW names. Its textures come from WW's two WADs, its sky colour from WW's
 # skybox, and its benchmark cameras from its baked bot waypoints if it has them.
@@ -304,7 +315,8 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = $(PMOVE_HDRS) src/walk_player.h src/flight.h src/lite_world.h $(LEVEL_HDRS) src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
+WALK_HDRS = $(PMOVE_HDRS) $(NS)/walk_player.h $(NS)/flight.h $(NS)/lite_world.h $(LEVEL_HDRS) \
+	$(NS)/walk_script.h $(NS)/ground_trace.h $(NS)/map.h src/screen.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars
@@ -318,8 +330,8 @@ WALK := walk_island
 WALK_BLOB := $(B)/island.bin
 WALK_HULLS := $(B)/island_hulls.bin
 
-$(WALK_HULLS): tools/convert_hulls.py $(ISLAND_BSP) | $(B)
-	$(PYTHON) tools/convert_hulls.py $(ISLAND_BSP) -o $@
+$(WALK_HULLS): $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
+	$(PYTHON) $(NT)/convert_hulls.py $(ISLAND_BSP) -o $@
 else
 WALK := walk_$(WALK_MAP)
 WALK_BLOB := $(B)/$(WALK_MAP).bin
@@ -329,15 +341,15 @@ ifeq ($(WALK_MAP),ww_2fort)
 WALK_FOG ?= 400 800
 endif
 
-$(WALK_BLOB): tools/convert.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
-	$(PYTHON) tools/convert.py $(WW)/maps/$(WALK_MAP).bsp $(WW)/ww_wad.wad $(WW)/ww_base.wad \
+$(WALK_BLOB): $(NT)/convert.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
+	$(PYTHON) $(NT)/convert.py $(WW)/maps/$(WALK_MAP).bsp $(WW)/ww_wad.wad $(WW)/ww_base.wad \
 		--sky $(WW)/sky $(if $(WW_WPT),--waypoints $(WW_WPT)) $(if $(WALK_FOG),--fog $(WALK_FOG)) -o $@
 
-$(WALK_HULLS): tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
-	$(PYTHON) tools/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp -o $@
+$(WALK_HULLS): $(NT)/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
+	$(PYTHON) $(NT)/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp -o $@
 endif
 
-$(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h src/render.h src/fixed16_gba.h | hop-check $(B)
+$(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h $(NS)/render.h src/fixed16_gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -m$(WALK_ISA) $(WALK_OPT) -g -std=c++17 -fno-exceptions -fno-rtti \
 		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
 		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -Ibuild -c $< -o $@
@@ -359,8 +371,8 @@ ifneq ($(GBAFIX),)
 endif
 	@$(CROSS)size $<
 
-$(B)/walk_host: src/walk_main.cpp src/hud.cpp $(WALK_HDRS) src/map.h | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(TRACE_INC) -Ibuild $< src/hud.cpp -o $@
+$(B)/walk_host: src/walk_main.cpp $(NS)/hud.cpp $(WALK_HDRS) $(NS)/map.h | hop-check $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(TRACE_INC) -Ibuild $< $(NS)/hud.cpp -o $@
 
 walk: $(B)/$(WALK).gba
 
@@ -370,13 +382,13 @@ walk-bench: $(B)/$(WALK).gba $(B)/walk_host $(B)/mgba_bench
 	@if diff <(grep '^WALK_HASH' $(B)/$(WALK)_gba.txt) <(grep '^WALK_HASH' $(B)/$(WALK)_host.txt) > /dev/null; \
 		then echo "GBA and PC agree bit for bit"; else echo "GBA and PC DIFFER"; exit 1; fi
 
-# Spike: hop's heightfield_traceable on the ARM7, against src/ground_trace.h (src/hf_bench.cpp).
+# Spike: hop's heightfield_traceable on the ARM7, against ../native/src/ground_trace.h (src/hf_bench.cpp).
 # A player's box swept over a crop of the island's ground by hop's simulator, and the same moves
 # through ground_trace's point sweep; cycles, heap, and how often the two agree.
 HF_DEFS := -DHOP_THREAD_LOCAL=static -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 \
 	-DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 HF_EXTRA ?=
-$(B)/hf_bench.o: src/hf_bench.cpp src/ground_trace.h src/map.h src/gba.h | hop-check $(B)
+$(B)/hf_bench.o: src/hf_bench.cpp $(NS)/ground_trace.h $(NS)/map.h src/gba.h | hop-check $(B)
 	$(CXX) $(ARCH) -marm -O3 -g $(HF_EXTRA) -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
 		-ffunction-sections -fdata-sections -Wall -Wno-unused-local-typedefs $(HF_DEFS) $(TRACE_INC) -c $< -o $@
 .PHONY: $(B)/hf_bench.o
@@ -391,7 +403,7 @@ $(B)/hf.gba: $(B)/hf.elf tools/gbaheader.py
 	$(PYTHON) tools/gbaheader.py $@ WANDERYNHF
 	@$(CROSS)size $<
 
-$(B)/hf_host: src/hf_bench.cpp src/ground_trace.h src/map.h | hop-check $(B)
+$(B)/hf_host: src/hf_bench.cpp $(NS)/ground_trace.h $(NS)/map.h | hop-check $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wno-unused-local-typedefs -DHOP_THREAD_LOCAL=static $(HF_EXTRA) $(TRACE_INC) $< -o $@
 
 hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
@@ -402,10 +414,10 @@ hf-bench: $(B)/hf.gba $(B)/hf_host $(B)/mgba_bench $(B)/island.bin
 .PHONY: hf-bench $(B)/hf_host
 
 # hop::lite in the level (src/lite_bench.cpp): bodies thrown about each camera of WALK_MAP, swept
-# by hop::lite against the level (src/lite_world.h: the hulls and, on the island, the ground),
+# by hop::lite against the level (../native/src/lite_world.h: the hulls and, on the island, the ground),
 # timed in mGBA and checked bit for bit against the PC. Needs HOP (with lite::traceable) and
 # HOP_GODOT as for the walk.
-LITE_HDRS = src/lite_world.h $(LEVEL_HDRS) $(PMOVE_HDRS) src/walk_script.h src/ground_trace.h src/map.h \
+LITE_HDRS = $(NS)/lite_world.h $(LEVEL_HDRS) $(PMOVE_HDRS) $(NS)/walk_script.h $(NS)/ground_trace.h $(NS)/map.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 LITE_DEFS := -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 -DHOP_FIXED16_SQRT_RAW=gba_sqrt16
 LITE_EXTRA ?=

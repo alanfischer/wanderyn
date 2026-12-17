@@ -1,11 +1,11 @@
 # Wanderyn on the Casio fx-CG50: the island and cathedral demo
 
-A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Graph 90+E): the GBA
-spike's software renderer, unchanged, on the calculator's colour screen, and the GBA walk's
-player in it: pmove's movement with hop::lite collision against the map's BSP hulls and the
-island's ground, so you run, jump, climb stairs and slide along walls. F4 switches to flying
-through walls. The renderer's 120-column frame is scaled up to fill most of the 396 × 224
-display.
+A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Graph 90+E): the
+software renderer the GBA uses ([../native](../native/README.md)) on the calculator's colour
+screen, and the GBA walk's player in it: pmove's movement with hop::lite collision against the
+map's BSP hulls and the island's ground, so you run, jump, climb stairs and slide along walls. F4
+switches to flying through walls. The renderer's 120-column frame is scaled up to fill most of the
+396 × 224 display.
 
 The demo starts as the game does, on the island at the lifeboat (the game's player start, the
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
@@ -33,8 +33,8 @@ and terrain" and "Smoothing the terrain" below.
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
 need of a new CPU is the blobs in that CPU's byte order. The SH4 runs add-ins **big-endian**; the
-GBA and the PC are little-endian. `gba/tools/convert.py --big-endian` and
-`gba/tools/convert_hulls.py --big-endian` write them for it, and `make sim-be` is the check that
+GBA and the PC are little-endian. `native/tools/convert.py --big-endian` and
+`native/tools/convert_hulls.py --big-endian` write them for it, and `make sim-be` is the check that
 nothing depends on byte order: the frames and the walk match bit for bit.
 
 ## Why the fxSDK and gint
@@ -78,7 +78,7 @@ fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
 ```
 
 The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
-so the maps' sources and the island's sky and fog are the GBA build's, from `gba/maps.mk`),
+so the maps' sources and the island's sky and fog are the GBA build's, from `native/maps.mk`),
 generates the renderer's tables, and links the four blobs into the add-in, where they are read in
 place. The island's ground is converted with `--ground-trim` (below), which needs a host C++
 compiler for `grow_ground` (`HOSTCXX`, default `g++`).
@@ -125,7 +125,7 @@ make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
-The walk is the GBA walk's player (`gba/src/walk_player.h`), Wanderyn's numbers: run 10 m/s,
+The walk is the GBA walk's player (`native/src/walk_player.h`), Wanderyn's numbers: run 10 m/s,
 walk 5, jump 6, gravity 1.5 g, 40 map units to the metre. It ticks 20 times a second, as on the
 GBA, and the camera is drawn between the last two ticks, so the frame rate isn't tied to the
 tick rate.
@@ -159,7 +159,7 @@ gint's 491 KB; the second map adds none, because only one is loaded at a time.
 
 The renderer draws the BSP first, each pixel once, and the terrain fills what it left. On the
 GBA the BSP always wins, so a building behind a hill shows through it (`gba/ISLAND.md`, Limits).
-This build compiles the renderer with `RENDER_DEPTH` (`gba/src/render.h`): on a map with terrain,
+This build compiles the renderer with `RENDER_DEPTH` (`native/src/render.h`): on a map with terrain,
 each BSP pixel also stores its depth (as 262,140 / z, 16 bits) in a 38 KB buffer, and the
 terrain draws over a BSP pixel where it is nearer. The cathedral has no terrain, so it skips the
 buffer. Over the GBA benchmark's 64 island cameras this changes 10,350 pixels in 34 of them.
@@ -176,7 +176,7 @@ draws exactly as before.
 
 The terrain's grid has a cell every 0.8 m (32 map units), each one height and one colour. Drawn
 as it is, as on the GBA, each cell is a flat block with a step at its edge, which reads as big
-voxels up close. This build compiles the ground with `GROUND_SMOOTH` (`gba/src/ground.cpp`):
+voxels up close. This build compiles the ground with `GROUND_SMOOTH` (`native/src/ground.cpp`):
 each sample's height is blended from the four cells round it, from cell centre to cell centre,
 so slopes are smooth, and its colour is one of those four cells' colours, picked by an 8×8
 ordered dither. The colours are palette indices, so they can't be mixed, only dithered. The
@@ -191,18 +191,12 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 ## Shared with the GBA build
 
-The calculator keeps no copies of the GBA code: what both need is in `gba/`, and a change there
-reaches both builds.
-
-| Shared | Where | Used by |
-|---|---|---|
-| The renderer, ground, HUD font and tables | `gba/src/render.cpp`, `ground.cpp`, `hud.cpp`, `tools/gen_tables.py` | both, unchanged but for the calculator-only `RENDER_DEPTH` and `GROUND_SMOOTH` |
-| Turning, looking and flying | `gba/src/flight.h` | the renderer ROM, the walk ROM, the calculator |
-| The player's world: level, tick, the eye between ticks, ticks due a frame | `gba/src/walk_player.h` | the walk ROM and its PC check, the calculator |
-| The player's numbers, start and test script | `gba/src/walk_script.h` | the walk ROM, the calculator |
-| The frame-rate text ("12.3") | `hud::tenths` in `gba/src/hud.cpp` | both |
-| The maps' sources and the island's settings | `gba/maps.mk` | `gba/Makefile`, `cg50/Makefile` and through it CMake |
-| Reading a file on the PC | `gba/src/host_file.h` | the simulator, the GBA's PC renderers, walk check and map tools |
+The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
+both need is in [../native](../native/README.md), and a change there reaches both builds. That is
+the renderer, ground and HUD, the free camera (`flight.h`), the player's world and its numbers
+(`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
+the PC renderers. The renderer and ground differ here only by two calculator-only switches,
+`RENDER_DEPTH` and `GROUND_SMOOTH`.
 
 What stays here is what only the calculator has: its screen (scaling 120 columns to 396 × 224,
 RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMake build.
@@ -212,7 +206,7 @@ RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMa
 | Path | What |
 |---|---|
 | `src/demo.cpp`, `demo.h` | the demo: the island and the cathedral and the way between them, walk and flight, views, scaling onto the screen, HUD |
-| `src/walk.cpp`, `walk.h` | the player between frames, on the GBA walk's world (`gba/src/walk_player.h`) |
+| `src/walk.cpp`, `walk.h` | the player between frames, on the shared player's world (`native/src/walk_player.h`) |
 | `src/platform.h` | what the demo needs of a platform: screen, keys, clock |
 | `src/platform_gint.cpp` | the calculator's, on gint; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |

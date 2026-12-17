@@ -3,8 +3,8 @@
 #   fxsdk build-cg        -> build-cg/Wanderyn.g3a
 #
 # It needs the fxSDK, sh-elf-gcc (with C++) and gint, all from GiteaPC (see README.md), and
-# python3 with numpy and Pillow for the map converter. The renderer is the GBA spike's
-# (../gba/src), unchanged: integer only, so the calculator draws the GBA's pixels.
+# python3 with numpy and Pillow for the map converter. The engine is the one the GBA build uses
+# (../native/src): integer only, so the calculator draws the GBA's pixels.
 
 cmake_minimum_required(VERSION 3.15)
 project(WanderynCG LANGUAGES C CXX ASM)
@@ -13,18 +13,18 @@ include(GenerateG3A)
 find_package(Gint 2.9 REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(GBA ${CMAKE_CURRENT_SOURCE_DIR}/../gba)
+set(NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/../native)
 set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/../extern)
 set(TABLES ${CMAKE_CURRENT_BINARY_DIR}/tables.h)
 
 # The sine and reciprocal tables the renderer reads (tables.h).
 add_custom_command(OUTPUT ${TABLES}
-  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/gen_tables.py ${TABLES}
-  DEPENDS ${GBA}/tools/gen_tables.py)
+  COMMAND ${Python3_EXECUTABLE} ${NATIVE}/tools/gen_tables.py ${TABLES}
+  DEPENDS ${NATIVE}/tools/gen_tables.py)
 
 # The maps and their collision hulls, big-endian: the SH4 runs add-ins big-endian and the renderer
 # reads a blob in place. cg50/Makefile converts them (`make maps-be`), with the settings the GBA
-# build uses (gba/maps.mk), so they are written down once; make itself decides what is stale.
+# build uses (native/maps.mk), so they are written down once; make itself decides what is stale.
 find_program(GNU_MAKE NAMES make gmake REQUIRED)
 set(MAPS ${CMAKE_CURRENT_SOURCE_DIR}/build)
 set(ISLAND_BLOB ${MAPS}/island_be.bin)
@@ -44,9 +44,9 @@ set(SOURCES
   src/demo.cpp
   src/walk.cpp
   src/platform_gint.cpp
-  ${GBA}/src/render.cpp
-  ${GBA}/src/ground.cpp
-  ${GBA}/src/hud.cpp
+  ${NATIVE}/src/render.cpp
+  ${NATIVE}/src/ground.cpp
+  ${NATIVE}/src/hud.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/mapdata.S
   ${TABLES}
 )
@@ -55,15 +55,15 @@ add_executable(wanderyn ${SOURCES})
 add_dependencies(wanderyn maps)
 # The walk's physics: hop (hop::lite), hop-godot's BSP and heightfield traces, and pmove-godot's
 # player move, all header only (the git submodules under extern/).
-target_include_directories(wanderyn PRIVATE src ${GBA}/src ${CMAKE_CURRENT_BINARY_DIR}
+target_include_directories(wanderyn PRIVATE src ${NATIVE}/src ${CMAKE_CURRENT_BINARY_DIR}
   ${EXTERN}/hop-godot/extern/hop/include ${EXTERN}/hop-godot/src ${EXTERN}/pmove-godot/src)
 # -O2, not the template's -Os: the renderer is the hot path. No exceptions, RTTI or guarded
 # statics, as on the GBA: hop and pmove need libstdc++'s headers (sh-elf-gcc builds them once fxlibc
 # is in), but none of its code.
 target_compile_options(wanderyn PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 -g
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics>)
-# Depth between the buildings and the ground (gba/src/render.h), and the ground smoothed
-# (gba/src/ground.cpp): the calculator has the RAM and the time.
+# Depth between the buildings and the ground (native/src/render.h), and the ground smoothed
+# (native/src/ground.cpp): the calculator has the RAM and the time.
 target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH GROUND_SMOOTH)
 target_link_libraries(wanderyn Gint::Gint)
 

@@ -22,21 +22,22 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 
 | Piece | Fate |
 |---|---|
-| `gba/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
-| `gba/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop is unchanged |
+| `native/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
+| `native/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop is unchanged |
 | pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the demo's walk (`src/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
-| `tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
-| `tools/convert_hulls.py` | **Done:** `--big-endian` |
-| `tools/gen_tables.py` | As is (it writes C source, which has no byte order) |
+| `native/tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
+| `native/tools/convert_hulls.py` | **Done:** `--big-endian` |
+| `native/tools/gen_tables.py` | As is (it writes C source, which has no byte order) |
 | The ground's hulls (hop-godot's `grow_ground`) | **Done:** they're in the map blob, and `--big-endian` swaps them |
 | The trace bench's blob (`tracedata.s`) | Needs big-endian output, like the map and hull blobs |
 | `crt0.s`, `gba.ld`, `gba.h`, `main_gba.cpp` | GBA only. Their jobs belong to gint and a new `platform_gint.cpp` |
-| `flight.h`, `walk_player.h`, `hud::tenths`, `maps.mk`, `host_file.h` | **Shared:** moved out of the GBA ROMs and the demo so both builds use one copy |
+| `flight.h`, `walk_player.h`, `hud::tenths`, `maps.mk`, `host_file.h` | **Shared:** in `native/`, so both builds use one copy |
 
-One codebase, not two: anything both builds need lives in `gba/` and both use it; `cg50/` keeps
-only what the calculator alone has (its screen, keys, clock and CMake build). A GBA-only file
-that the full port needs is split the same way when the port gets to it, rather than copied.
+One codebase, not two: anything both builds need lives in `native/` and both use it; `gba/` and
+`cg50/` keep only what their own platform has (on the calculator its screen, keys, clock and CMake
+build), and neither includes the other. A GBA-only file that the full port needs moves to
+`native/` when the port gets to it, rather than being copied.
 
 ## The platform layer
 
@@ -54,7 +55,7 @@ PC first, and big-endian under qemu (`make sim-be`).
 ## Order of work
 
 1. **Run the demo on the calculator:** done for the flying demo.
-2. **Walk the cathedral:** done. The GBA walk's player (`gba/src/walk_player.h`, shared with `walk_main.cpp`) on `platform.h`, the hulls
+2. **Walk the cathedral:** done. The GBA walk's player (`native/src/walk_player.h`, shared with `walk_main.cpp`) on `platform.h`, the hulls
    big-endian, and `make sim-be` checks the walk bit for bit as well as the frames. Next on the
    calculator: read the HUD's R and T for each view, at 116 MHz and at the F4 overclock. Those
    decide the default view and whether the tick needs a faster divide.

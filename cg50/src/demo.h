@@ -1,4 +1,4 @@
-// The fx-CG50 demo: the GBA spike's renderer (gba/src/render.cpp) on the island and then in the
+// The fx-CG50 demo: the renderer the GBA uses (native/src/render.cpp) on the island and then in the
 // cathedral, its 120-column frame scaled up onto the calculator's 396 x 224 screen. The player
 // walks with the GBA walk's physics and collision (walk.h), or flies. As in the game, the player
 // starts on the island and goes down into the cathedral at the island's way in (the game's

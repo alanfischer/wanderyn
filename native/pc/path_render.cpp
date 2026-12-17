@@ -1,7 +1,7 @@
 // path_render MAP.bin PATH.txt OUT.raw ROWS FOCAL: the renderer on a PC, at each camera of PATH.txt
 // (one "x y z yaw pitch" a line), in the view of ROWS rows at focal length FOCAL (as set_view).
 // Writes each frame's 120 x ROWS palette indices, then the map's 256 BGR555 colours.
-// tools/path_gif.py reads it.
+// gba/tools/path_gif.py reads it.
 #include <cstdio>
 #include <cstdlib>
 #include <vector>

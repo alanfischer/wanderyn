@@ -1,4 +1,4 @@
-// See walk.h. The player's world is the GBA walk's (gba/src/walk_player.h), kept in this file's
+// See walk.h. The player's world is the shared one (native/src/walk_player.h), kept in this file's
 // memory; this file only holds the player between frames.
 #include "walk.h"
 

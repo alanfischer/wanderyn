@@ -72,7 +72,7 @@ face's texture fit goes through, which moves about 0.2% of pixels by a texel.
 
 ## How it works
 
-**Converter** (`tools/convert.py`, Python with numpy and Pillow). It takes the BSP and its WAD and
+**Converter** (`../native/tools/convert.py`, Python with numpy and Pillow). It takes the BSP and its WAD and
 writes one 177 KB blob that the ROM reads in place:
 
 - planes, nodes, leaves and vertices as the BSP has them
@@ -85,7 +85,7 @@ writes one 177 KB blob that the ROM reads in place:
 - the 64 benchmark cameras
 - with `--fog START END`, a far plane and 16 fogged colormaps (see [WALK.md](WALK.md))
 
-**Renderer** (`src/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
+**Renderer** (`../native/src/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
 pixels. On the GBA its hot code is ARM in IWRAM.
 
 1. Find the camera's leaf and mark the leaves its PVS row sees.
@@ -142,31 +142,24 @@ timing is a model.
 
 ## Files
 
+The renderer, the ground, the HUD, the player's world, the map converters and the PC renderers
+are shared with the fx-CG50 port and live in [../native](../native/README.md). What is here is the
+GBA's own:
+
 | Path | What |
 |---|---|
-| `tools/convert.py` | BSP + WAD to the map blob |
-| `tools/gen_tables.py` | sine and reciprocal tables |
-| `tools/gbaheader.py` | header title and checksum, for emulators |
-| `tools/contact_sheet.py` | tiles frames into one PNG |
-| `tools/path_gif.py`, `native/path_render.cpp` | a GIF of walking a line through a map, at the frame rate mGBA times for each frame |
-| `src/render.cpp`, `render.h`, `map.h` | the renderer and the blob's layout |
-| `src/span_arm.s` | the perspective span in ARM (the C in render.cpp draws the same, on the PC) |
-| `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight (`flight.h`), text |
-| `src/crt0.s`, `gba.ld`, `mapdata.S` | start-up, memory map, the blob in ROM |
-| `native/main.cpp` | the renderer on a PC, writing frames |
+| `src/crt0.s`, `gba.ld`, `gba.h` | start-up, memory map, registers, timers, mGBA's log and the stack check |
+| `src/main_gba.cpp`, `mapdata.S` | the renderer ROM (benchmark, flight, text) and the blob in ROM |
+| `src/span_arm.s` | the perspective span in ARM (the C in `render.cpp` draws the same, on the PC) |
+| `src/ground_arm.s` | the island's ground columns in ARM: see [ISLAND.md](ISLAND.md) |
+| `src/walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame, the move (pmove-godot's `src/pmove.h`) traced through hop::lite: see [WALK.md](WALK.md) |
+| `src/physics_bench.cpp`, `fixed16_gba.*`, `fixed16_sqrt.h` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
+| `src/trace_bench.cpp`, `tracedata.s`, `tools/trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
+| `src/lite_bench.cpp`, `hf_bench.cpp` | the player in a `hop::lite` world, and hop's heightfield: see [PHYSICS.md](PHYSICS.md) |
 | `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log, frames and PC samples |
-| `src/gba.h` | registers, timers, mGBA's log and the stack check |
-| `src/physics_bench.cpp`, `fixed16_gba.*` | spike 0c, hop on the ARM7: see [PHYSICS.md](PHYSICS.md) |
-| `src/hull_blob.h`, `trace_bench.cpp`, `tools/convert_hulls.py`, `trace_check.cpp` | spike 0b, the BSP hull trace in fixed point: see [TRACE.md](TRACE.md) |
-| `tools/ground.py`, `src/ground.cpp`, `ground.h`, `ground_arm.s` | the island's ground: from the terrain mesh to the blob, and the column renderer (ARM loops in `ground_arm.s`): see [ISLAND.md](ISLAND.md) |
-| `src/ground_trace.h` | a box's sweep over the ground, as hop-godot's heightfield hull, for pmove and lite |
-| `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob, with the same hull code |
-| `src/lite_world.h`, `lite_bench.cpp` | the level (hop-godot's lite traceables, given this map), and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
-| `src/walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame, the move (pmove-godot's `src/pmove.h`) traced through hop::lite (its `src/pmove_lite.h`, and `lite_world.h`): see [WALK.md](WALK.md) |
-| `src/flight.h` | turning, looking and flying, shared by the renderer ROM, the walk ROM and the fx-CG50 port (`../cg50`) |
-| `src/walk_player.h` | the player's world (level, lite world, tick, the eye between ticks), shared by the walk ROM, `walk_host` and the fx-CG50 port |
-| `src/host_file.h` | reading a file on the PC, for the native renderers, `walk_host`, the map tools and the fx-CG50 simulator |
-| `maps.mk` | the maps' sources and the island's sky, fog and convert options, included here and by `../cg50/Makefile` |
+| `tools/gbaheader.py` | header title and checksum, for emulators |
+| `tools/path_gif.py` | a GIF of walking a line through a map, from `path_render`, at the frame rate mGBA times for each frame |
+| `tools/profile.py`, `profile_lines.py` | the ROM's PC samples by function and by line |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names

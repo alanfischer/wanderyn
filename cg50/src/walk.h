@@ -1,9 +1,9 @@
-// Walking: the GBA walk's player on the calculator, through the same code (gba/src/walk_player.h,
-// as gba/src/walk_main.cpp uses it). pmove-godot's player move (pmove.h) in fixed16, its traces
-// through a hop::lite world whose traceable is the level: the map's BSP hulls (gba/src/hull_blob.h,
-// the --big-endian blob on the calculator) and, on the island, its ground (gba/src/lite_world.h).
+// Walking: the GBA walk's player on the calculator, through the same code (native/src/walk_player.h,
+// which gba/src/walk_main.cpp uses too). pmove-godot's player move (pmove.h) in fixed16, its traces
+// through a hop::lite world whose traceable is the level: the map's BSP hulls (native/src/hull_blob.h,
+// the --big-endian blob on the calculator) and, on the island, its ground (native/src/lite_world.h).
 // Gravity, stairs, slopes, water and jumping are pmove's; the numbers are Wanderyn's player
-// (gba/src/walk_script.h). Platform free.
+// (native/src/walk_script.h). Platform free.
 #pragma once
 #include <stdint.h>
 

@@ -38,7 +38,7 @@ What goes in, and how it changes on the way:
              floors are mostly mountain tops). Each has a random yaw. Seeded, so the same map
              always gives the same samples.
 
-The layout is described by `HEADER` below and mirrored by gba/src/map.h. Every array starts on a
+The layout is described by `HEADER` below and mirrored by native/src/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
 """
 
