@@ -1,7 +1,7 @@
 // Walking the cathedral: the renderer (spike 0a), the hull trace (0b) and a player moving
 // through it (pmove-godot's src/pmove.h), in one frame, as a game would run them. The player's
-// traces go through hop: a hop::lite world (pmove_lite.h) whose traceable is the level
-// (lite_world.h), with the player's body its only one.
+// traces go through hop: a hop::lite world (pmove_lite.h), or full hop with PHYSICS=hop
+// (pmove_hop.h), whose level is lite_world.h's, with the player's body its only one.
 //
 // A scripted player (walk_script.h) wanders the map from the player start. On the GBA, at boot:
 //
@@ -59,17 +59,17 @@ walk_state start_at(const start_pose & s) { return walk_script::start_at(s, grou
 
 hopbsp::hull<F> hulls_[4] EWRAM_BSS; // read once a trace: IWRAM is the renderer's
 
-// The level as hop sees it, set once the blobs are in hand, and the lite world the player walks
+// The level as hop sees it, set once the blobs are in hand, and the simulator the player walks
 // in: the level, and the player's body (walk_player.h).
 using walk_player::player_world;
 alignas(lite_world::level) uint8_t level_mem_[sizeof(lite_world::level)] EWRAM_BSS;
-alignas(walk_player::lite_t) uint8_t lite_mem_[sizeof(walk_player::lite_t)] EWRAM_BSS;
+walk_player::sim_slot sim_ EWRAM_BSS;
 lite_world::level * level_ EWRAM_BSS;
 
 void set_level(const uint8_t * blob) { level_ = walk_player::make_level(level_mem_, blob, ground_, hulls_); }
 
 // pmove's world, fresh, with the player's body where p is.
-player_world world_for(const pmove::player & p) { return walk_player::world_for(lite_mem_, level_, p); }
+player_world world_for(const pmove::player & p) { return walk_player::world_for(sim_, level_, p); }
 
 // One tick of the player, and its body after it.
 void tick(walk_state & w, const pmove::command & c, player_world & world) { walk_player::tick(w.player, c, world); }
