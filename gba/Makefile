@@ -31,8 +31,7 @@ HOSTCC   ?= gcc
 PYTHON   ?= python3
 GBAFIX   := $(shell command -v gbafix 2>/dev/null)
 
-MAP_BSP  ?= ../assets/maps/cathedral.bsp
-MAP_WAD  ?= ../assets/maps/textures.wad
+include maps.mk
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
 # RENDER_EXTRA: more flags for the ROM's own code, e.g. -DPROFILE_VIEW=2 (see `make profile`).
@@ -127,15 +126,11 @@ profile:
 	rm -f $(B)/*.o
 
 # The island: its BSP (the buildings) and its ground (tools/ground.py, src/ground.cpp), in the
-# renderer ROM's benchmark. ISLAND_FOG is "START END" in map units, the far plane at END.
-ISLAND_BSP ?= ../assets/maps/island.bsp
+# renderer ROM's benchmark. Its sources and settings are in maps.mk.
 HOP_GODOT ?= ../extern/hop-godot
 # The player move in fixed16 (src/pmove.h) and its hop::lite world (src/pmove_lite.h).
 PMOVE ?= ../extern/pmove-godot
 PMOVE_HDRS = $(PMOVE)/src/pmove.h $(PMOVE)/src/pmove_lite.h
-ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
-ISLAND_FOG ?= 1000 2000
-ISLAND_SKY ?= 150 180 205
 
 # The floor each hull walks on (map::ground_hull), grown by hop-godot's heightfield hull: the
 # code src/ground_trace.h traces it with.
@@ -144,8 +139,7 @@ $(B)/grow_ground: tools/grow_ground.cpp src/map.h $(HOP_GODOT)/src/hop_heightfie
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(GROW_HOP)/include -I$(HOP_GODOT)/src -Isrc $< -o $@
 
 $(B)/island.bin: tools/convert.py tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
-	$(PYTHON) tools/convert.py $(ISLAND_BSP) $(MAP_WAD) --ground $(ISLAND_GROUND) --sky-rgb $(ISLAND_SKY) \
-		--fog $(ISLAND_FOG) --grow-ground $(B)/grow_ground -o $@
+	$(PYTHON) tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
 
 $(B)/islanddata.o: src/mapdata.S $(B)/island.bin
 	$(CC) $(ARCH) -DMAP_BLOB='"$(B)/island.bin"' -c $< -o $@
@@ -310,7 +304,7 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # has it by default (its bridge sees most of the map); empty for none.
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
-WALK_HDRS = $(PMOVE_HDRS) src/lite_world.h $(LEVEL_HDRS) src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
+WALK_HDRS = $(PMOVE_HDRS) src/walk_player.h src/flight.h src/lite_world.h $(LEVEL_HDRS) src/walk_script.h src/ground_trace.h src/map.h src/screen.h \
 	$(TRACE_HDRS) $(HOP)/include/hop/lite.h $(B)/tables.h
 WALK_MAP ?= cathedral
 WW ?= ../../wizardwars

@@ -22,17 +22,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <new>
-
 #include "hud.h"
-#include "hull_blob.h"
-#include "lite_world.h"
-#include "walk_script.h"
-
-#include <pmove.h>
-#include <pmove_lite.h>
+#include "walk_player.h"
 
 #if defined(__arm__)
+#include "flight.h"
 #include "gba.h"
 #include "render.h"
 #include "screen.h"
@@ -43,8 +37,7 @@ extern "C" const uint8_t map_blob[], hull_blob[];
 void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned) noexcept {}
 #else
-#include <vector>
-
+#include "host_file.h"
 #include "map.h"
 #define EWRAM_BSS
 #endif
@@ -65,40 +58,21 @@ using walk_script::walk_state;
 walk_state start_at(const start_pose & s) { return walk_script::start_at(s, ground_); }
 
 hopbsp::hull<F> hulls_[4] EWRAM_BSS; // read once a trace: IWRAM is the renderer's
-constexpr pmove::config config_ = walk_script::player_config();
 
 // The level as hop sees it, set once the blobs are in hand, and the lite world the player walks
-// in: the level, and the player's body. Built in place: as globals, their destructors would be
-// registered to run at exit, which brings newlib's atexit into IWRAM, and nothing exits on a cart.
-using lite_t = hop::lite::world<F, 1, 1, true>;
-using player_world = pmove_lite::world<lite_t, lite_world::level>;
+// in: the level, and the player's body (walk_player.h).
+using walk_player::player_world;
 alignas(lite_world::level) uint8_t level_mem_[sizeof(lite_world::level)] EWRAM_BSS;
-alignas(lite_t) uint8_t lite_mem_[sizeof(lite_t)] EWRAM_BSS;
+alignas(walk_player::lite_t) uint8_t lite_mem_[sizeof(walk_player::lite_t)] EWRAM_BSS;
 lite_world::level * level_ EWRAM_BSS;
-lite_t * lite_ EWRAM_BSS;
 
-void set_level(const uint8_t * blob) {
-	F mins[3], maxs[3];
-	lite_world::bound_of(blob, ground_, mins, maxs);
-	level_ = new (level_mem_) lite_world::level(hulls_, ground_, mins, maxs);
-}
+void set_level(const uint8_t * blob) { level_ = walk_player::make_level(level_mem_, blob, ground_, hulls_); }
 
 // pmove's world, fresh, with the player's body where p is.
-player_world world_for(const pmove::player & p) {
-	lite_ = new (lite_mem_) lite_t();
-	lite_->set_traceable(level_);
-	player_world w;
-	w.lite = lite_;
-	w.level = level_;
-	w.add(p);
-	return w;
-}
+player_world world_for(const pmove::player & p) { return walk_player::world_for(lite_mem_, level_, p); }
 
 // One tick of the player, and its body after it.
-void tick(walk_state & w, const pmove::command & c, player_world & world) {
-	pmove::tick(w.player, c, world, config_);
-	world.place(w.player);
-}
+void tick(walk_state & w, const pmove::command & c, player_world & world) { walk_player::tick(w.player, c, world); }
 
 uint32_t tick_cycles_[bench_ticks] EWRAM_BSS;
 uint32_t tick_traces_[bench_ticks] EWRAM_BSS;
@@ -251,19 +225,13 @@ uint32_t frame_period_[max_frames] EWRAM_BSS;
 // The camera between the last two ticks: a of the way from p to q, Q16.
 renderer::camera camera_between(const pmove::player & p, const pmove::player & q, int32_t a, int yaw, int pitch) {
 	renderer::camera c;
-	for (int i = 0; i < 3; ++i) {
-		const int32_t d = q.origin[i].raw - p.origin[i].raw;
-		c.pos[i] = p.origin[i].raw + static_cast<int32_t>((static_cast<int64_t>(d) * a) >> 16);
-	}
-	c.pos[2] += pmove::eye_above_origin << 16;
+	walk_player::eye_between(p, q, a, c.pos);
 	c.yaw = yaw & 1023;
 	c.pitch = pitch;
 	return c;
 }
 
-int32_t fraction_of_tick(uint32_t acc) {
-	return static_cast<int32_t>((static_cast<uint64_t>(acc) << 16) / tick_period);
-}
+int32_t fraction_of_tick(uint32_t acc) { return walk_player::fraction_of(acc, tick_period); }
 
 // Phase 2, for one view: the script in real time.
 void replay(const start_pose & s, int v) {
@@ -396,7 +364,7 @@ int main() {
 	walk_state w = start_at(start);
 	pmove::player prev = w.player;
 	player_world world = world_for(w.player);
-	int yaw8 = w.bot.yaw << 8, pitch8 = 0;
+	flight::aim aim { w.bot.yaw << 8, 0 };
 	uint32_t acc = 0, last = cycles(), frame_mark = last, frame_cycles = tick_period, tick_cycles = 0;
 	int traces = 0;
 	for (;;) {
@@ -423,42 +391,25 @@ int main() {
 		const uint32_t dt = now - last;
 		acc += dt;
 		last = now;
-		const int32_t turn = static_cast<int32_t>((dt > gba::cpu_hz / 4 ? gba::cpu_hz / 4 : dt) >> 7);
-		if (k & key_select) {
-			if (k & key_up)
-				pitch8 += turn / 2;
-			if (k & key_down)
-				pitch8 -= turn / 2;
-			if (pitch8 > (200 << 8))
-				pitch8 = 200 << 8;
-			if (pitch8 < -(200 << 8))
-				pitch8 = -(200 << 8);
-		} else {
-			if (k & key_left)
-				yaw8 += turn;
-			if (k & key_right)
-				yaw8 -= turn;
-		}
-		const int forward = (k & key_select) ? 0 : ((k & key_up) ? 1 : 0) - ((k & key_down) ? 1 : 0);
-		const int side = ((k & key_r) ? 1 : 0) - ((k & key_l) ? 1 : 0);
+		const int32_t turn = flight::turn_for<gba::cpu_hz>(dt > gba::cpu_hz / 4 ? gba::cpu_hz / 4 : dt);
+		const bool looking = (k & key_select) != 0;
+		if (looking)
+			aim.tilt(flight::axis(k & key_up, k & key_down), turn);
+		else
+			aim.turn(flight::axis(k & key_left, k & key_right), turn);
+		const int forward = looking ? 0 : flight::axis(k & key_up, k & key_down);
+		const int side = flight::axis(k & key_r, k & key_l);
 		const uint32_t t0 = cycles();
-		int ran = 0;
-		while (acc >= tick_period) {
-			if (ran == max_ticks_per_frame) {
-				acc %= tick_period;
-				break;
-			}
+		const int ran = walk_player::run_due(acc, tick_period, max_ticks_per_frame, [&] {
 			prev = w.player;
 			const int before = world.traces;
-			tick(w, walk_script::make_command(yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world);
+			tick(w, walk_script::make_command(aim.yaw8 >> 8, forward, side, (k & key_a) != 0, !(k & key_b)), world);
 			traces = world.traces - before;
-			acc -= tick_period;
-			++ran;
-		}
+		});
 		if (ran)
 			tick_cycles = (cycles() - t0) / ran;
 		const uint32_t t1 = cycles();
-		renderer::render(camera_between(prev, w.player, fraction_of_tick(acc), yaw8 >> 8, pitch8 >> 8), back());
+		renderer::render(camera_between(prev, w.player, fraction_of_tick(acc), aim.yaw8 >> 8, aim.pitch()), back());
 		const uint32_t render_cycles = cycles() - t1;
 		char * p = hud::cat(line, fps_text(frame_cycles, num));
 		p = hud::cat(p, " FPS R");
@@ -479,24 +430,13 @@ int main() {
 #else
 
 // The PC: phase 1's ticks, from the same start, for the hash. Reads the two blobs.
-static std::vector<uint8_t> read_file(const char * path) {
-	std::vector<uint8_t> b;
-	FILE * f = fopen(path, "rb");
-	if (!f)
-		return b;
-	int ch;
-	while ((ch = fgetc(f)) != EOF)
-		b.push_back(static_cast<uint8_t>(ch));
-	fclose(f);
-	return b;
-}
 
 int main(int argc, char ** argv) {
 	if (argc < 3) {
 		fprintf(stderr, "usage: %s MAP.bin HULLS.bin\n", argv[0]);
 		return 1;
 	}
-	std::vector<uint8_t> map = read_file(argv[1]), hull = read_file(argv[2]);
+	std::vector<uint8_t> map = host::read_file(argv[1]), hull = host::read_file(argv[2]);
 	if (map.size() < 8 || !hulls::load_hulls(hull.data(), hulls_)) {
 		fprintf(stderr, "bad blob\n");
 		return 1;

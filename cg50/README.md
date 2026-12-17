@@ -28,7 +28,7 @@ and terrain" and "Smoothing the terrain" below.
 | Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,782,536-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,782,504-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -77,10 +77,11 @@ cd cg50
 fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
 ```
 
-The build converts both maps and their hulls with `--big-endian`, generates the renderer's
-tables, and links the four blobs into the add-in, where they are read in place. The island's
-ground is converted with `--ground-trim` (below), which needs a host C++ compiler for
-`grow_ground` (`HOST_CXX`, default `c++`).
+The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
+so the maps' sources and the island's sky and fog are the GBA build's, from `gba/maps.mk`),
+generates the renderer's tables, and links the four blobs into the add-in, where they are read in
+place. The island's ground is converted with `--ground-trim` (below), which needs a host C++
+compiler for `grow_ground` (`HOSTCXX`, default `g++`).
 
 ### Fitting the island
 
@@ -124,7 +125,7 @@ make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
-The walk is the GBA walk's player (`gba/src/walk_main.cpp`), Wanderyn's numbers: run 10 m/s,
+The walk is the GBA walk's player (`gba/src/walk_player.h`), Wanderyn's numbers: run 10 m/s,
 walk 5, jump 6, gravity 1.5 g, 40 map units to the metre. It ticks 20 times a second, as on the
 GBA, and the camera is drawn between the last two ticks, so the frame rate isn't tied to the
 tick rate.
@@ -147,7 +148,7 @@ and 240 over that must be a whole even number (the renderer's `ky`), which leave
 
 ## Memory
 
-From the SH4 build: 1,753,860 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
+From the SH4 build: 1,753,828 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
 code, the island's 1,310,992-byte blob and its 122,980 bytes of hulls, and the cathedral's
 175,088-byte blob and its 46,716 bytes of hulls, all read in place. That leaves about 340 KB for
 the full port's code and data before blobs have to move out to files. Static RAM is 232,048
@@ -188,17 +189,35 @@ of the frame (an estimate: the HUD's R shows it on the calculator). The walk sti
 hulls, so where the drawn ground is between two cells' heights the feet can be a few centimetres
 off it. Only the C loops have it, and the GBA build draws exactly as before.
 
+## Shared with the GBA build
+
+The calculator keeps no copies of the GBA code: what both need is in `gba/`, and a change there
+reaches both builds.
+
+| Shared | Where | Used by |
+|---|---|---|
+| The renderer, ground, HUD font and tables | `gba/src/render.cpp`, `ground.cpp`, `hud.cpp`, `tools/gen_tables.py` | both, unchanged but for the calculator-only `RENDER_DEPTH` and `GROUND_SMOOTH` |
+| Turning, looking and flying | `gba/src/flight.h` | the renderer ROM, the walk ROM, the calculator |
+| The player's world: level, tick, the eye between ticks, ticks due a frame | `gba/src/walk_player.h` | the walk ROM and its PC check, the calculator |
+| The player's numbers, start and test script | `gba/src/walk_script.h` | the walk ROM, the calculator |
+| The frame-rate text ("12.3") | `hud::tenths` in `gba/src/hud.cpp` | both |
+| The maps' sources and the island's settings | `gba/maps.mk` | `gba/Makefile`, `cg50/Makefile` and through it CMake |
+| Reading a file on the PC | `gba/src/host_file.h` | the simulator, the GBA's PC renderers, walk check and map tools |
+
+What stays here is what only the calculator has: its screen (scaling 120 columns to 396 × 224,
+RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMake build.
+
 ## Files
 
 | Path | What |
 |---|---|
 | `src/demo.cpp`, `demo.h` | the demo: the island and the cathedral and the way between them, walk and flight, views, scaling onto the screen, HUD |
-| `src/walk.cpp`, `walk.h` | the player: pmove's move through a hop::lite world on the map's hulls (the GBA walk's, via `gba/src/lite_world.h`, `hull_blob.h`, `walk_script.h`) |
+| `src/walk.cpp`, `walk.h` | the player between frames, on the GBA walk's world (`gba/src/walk_player.h`) |
 | `src/platform.h` | what the demo needs of a platform: screen, keys, clock |
 | `src/platform_gint.cpp` | the calculator's, on gint; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |
 | `sim/main.cpp` | the PC's: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
 | `CMakeLists.txt` | the fxSDK build |
-| `Makefile` | the simulator, the big-endian check, `make g3a` |
+| `Makefile` | the simulator, the big-endian check, the big-endian maps (`make maps-be`, which CMake runs), `make g3a` |
 | `assets-cg/` | the menu icons, 92 × 64, from a render of the nave |
 | `PLAN.md` | from this demo to the full port, and Wizard Wars |

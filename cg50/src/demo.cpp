@@ -1,16 +1,16 @@
-// See demo.h. The flight is the GBA ROM's (gba/src/main_gba.cpp), timed in microseconds
-// rather than GBA cycles: half a turn a second, 256 map units a second. The walk is the GBA walk's
-// (gba/src/walk_main.cpp), through walk.h: the player ticks at 20 Hz and the camera is drawn
-// between the last two ticks.
+// See demo.h. The flight is the GBA ROM's (gba/src/flight.h), timed in microseconds rather than
+// GBA cycles. The walk is the GBA walk's (gba/src/walk_player.h), through walk.h: the player ticks
+// at 20 Hz and the camera is drawn between the last two ticks.
 #include "demo.h"
 
 #include <string.h>
 
+#include "flight.h"
 #include "hud.h"
 #include "platform.h"
 #include "render.h"
-#include "tables.h"
 #include "walk.h"
+#include "walk_player.h"
 
 namespace demo {
 namespace {
@@ -34,7 +34,7 @@ uint32_t banner_us = 0;
 
 int view_index = 0;
 renderer::camera cam;
-int32_t yaw8, pitch8; // Q8 angles, 1024 to a turn
+flight::aim aim; // finer than cam's yaw and pitch
 // In the cathedral, EXE steps through these benchmark cameras (its busiest views), then the rest.
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
@@ -61,7 +61,8 @@ struct placement {
 	int x0, y0, w, h;
 };
 static_assert(renderer::width % 2 == 0 && platform::screen_w % 2 == 0 &&
-                  (platform::screen_w - renderer::width * 3) / 2 % 2 == 0 && (platform::screen_w - renderer::width * 2) / 2 % 2 == 0,
+                  (platform::screen_w - renderer::width * 3) / 2 % 2 == 0 &&
+                  (platform::screen_w - renderer::width * 2) / 2 % 2 == 0,
     "blit writes words: each view's left edge must be even");
 placement place(const view & v) {
 	int w = renderer::width * v.xscale, h = v.rows * v.yscale2 / 2;
@@ -113,99 +114,49 @@ void blit(uint16_t * vram) {
 	}
 }
 
-// "23.4"
-char * fps_text(uint32_t tenths, char * out) {
-	char * p = hud::utoa(tenths / 10, out);
-	while (*p)
-		p++;
-	*p++ = '.';
-	*p++ = static_cast<char>('0' + tenths % 10);
-	*p = 0;
-	return out;
-}
-
-// Turning and looking, in either mode: half a turn a second in Q8 angle units (512 << 8 a
-// second). dt_us here and below is the frame's time, at most a quarter of a second.
+// The arrows, shift held: looking up and down. Unlike the GBA, which has fewer keys, turning
+// still works while looking. dt_us here and below is the frame's time, at most a quarter second.
 void look(uint32_t k, uint32_t dt_us) {
-	int32_t turn = static_cast<int32_t>((static_cast<uint64_t>(dt_us) * (512 << 8)) / 1000000);
 	using namespace platform;
-	if (k & key_shift) {
-		if (k & key_up)
-			pitch8 += turn / 2;
-		if (k & key_down)
-			pitch8 -= turn / 2;
-		if (pitch8 > (200 << 8))
-			pitch8 = 200 << 8;
-		if (pitch8 < -(200 << 8))
-			pitch8 = -(200 << 8);
-	}
-	if (k & key_left)
-		yaw8 += turn;
-	if (k & key_right)
-		yaw8 -= turn;
-	cam.yaw = (yaw8 >> 8) & 1023;
-	cam.pitch = pitch8 >> 8;
+	const int32_t turn = flight::turn_for<1000000>(dt_us);
+	if (k & key_shift)
+		aim.tilt(flight::axis(k & key_up, k & key_down), turn);
+	aim.turn(flight::axis(k & key_left, k & key_right), turn);
+	aim.onto(cam);
 }
 
-// Flying: 256 map units a second in Q16, through walls.
+// Forward and back on the arrows unless shift is held for looking.
+int forward_of(uint32_t k) {
+	using namespace platform;
+	return (k & key_shift) ? 0 : flight::axis(k & key_up, k & key_down);
+}
+
 void fly(uint32_t k, uint32_t dt_us) {
-	int32_t step = static_cast<int32_t>((static_cast<uint64_t>(dt_us) * (256 << 16)) / 1000000);
 	using namespace platform;
-	int32_t cy = sin_q14[cam.yaw + 256], sy = sin_q14[cam.yaw];
-	int32_t cp = sin_q14[(cam.pitch & 1023) + 256], sp = sin_q14[cam.pitch & 1023];
-	int32_t fwd = 0, side = 0, up = 0;
-	if (!(k & key_shift)) {
-		if (k & key_up)
-			fwd += step;
-		if (k & key_down)
-			fwd -= step;
-	}
-	if (k & key_strafe_r)
-		side += step;
-	if (k & key_strafe_l)
-		side -= step;
-	if (k & key_rise)
-		up += step;
-	if (k & key_sink)
-		up -= step;
-	// forward = (cy cp, sy cp, sp), right = (sy, -cy, 0)
-	cam.pos[0] += static_cast<int32_t>(
-	    (static_cast<int64_t>(fwd) * ((cy * cp) >> 14) + static_cast<int64_t>(side) * sy) >> 14);
-	cam.pos[1] += static_cast<int32_t>(
-	    (static_cast<int64_t>(fwd) * ((sy * cp) >> 14) - static_cast<int64_t>(side) * cy) >> 14);
-	cam.pos[2] += static_cast<int32_t>((static_cast<int64_t>(fwd) * sp) >> 14) + up;
+	flight::fly(cam, flight::step_for<1000000>(dt_us), forward_of(k), flight::axis(k & key_strafe_r, k & key_strafe_l),
+	    flight::axis(k & key_rise, k & key_sink));
 }
 
-// Walking: the player's ticks due since the last frame (three at most; past that the game slows
-// rather than the frame), then the camera between the last two.
+// Walking: the player's ticks due since the last frame (three at most, as on the GBA), then the
+// camera between the last two.
 void walk_frame(uint32_t k, uint32_t dt_us) {
 	using namespace platform;
 	tick_acc_us += dt_us;
-	const int forward = (k & key_shift) ? 0 : ((k & key_up) ? 1 : 0) - ((k & key_down) ? 1 : 0);
-	const int side = ((k & key_strafe_r) ? 1 : 0) - ((k & key_strafe_l) ? 1 : 0);
+	const int forward = forward_of(k), side = flight::axis(k & key_strafe_r, k & key_strafe_l);
 	const uint32_t t0 = ticks();
-	int ran = 0;
-	while (tick_acc_us >= walk::tick_us) {
-		if (ran == 3) {
-			tick_acc_us %= walk::tick_us;
-			break;
-		}
-		walk::tick(cam.yaw, forward, side, (k & key_rise) != 0, !(k & key_walk));
-		tick_acc_us -= walk::tick_us;
-		++ran;
-	}
+	const int ran = walk_player::run_due(tick_acc_us, walk::tick_us, 3,
+	    [&] { walk::tick(cam.yaw, forward, side, (k & key_rise) != 0, !(k & key_walk)); });
 	if (ran)
 		info.tick_us = ticks_to_us(ticks() - t0) / ran;
-	const int32_t a = static_cast<int32_t>((static_cast<uint64_t>(tick_acc_us) << 16) / walk::tick_us);
-	walk::eye_between(a, cam.pos);
+	walk::eye_between(walk_player::fraction_of(tick_acc_us, walk::tick_us), cam.pos);
 }
 
 // "0.8"
-char * ms_text(uint32_t us, char * out) { return fps_text((us + 50) / 100, out); }
+char * ms_text(uint32_t us, char * out) { return hud::tenths((us + 50) / 100, out); }
 
 void draw_hud() {
 	char line[64], num[16];
-	char * p = hud::cat(line, fps_text(shown_fps10, num));
+	char * p = hud::cat(line, hud::tenths(shown_fps10, num));
 	p = hud::cat(p, " FPS R");
 	p = hud::cat(p, hud::utoa((info.render_us + 500) / 1000, num));
 	if (!flying) {
@@ -232,10 +183,8 @@ void land() {
 		int yaw;
 		walk::start_pose(cam.pos, yaw);
 		walk::place_eye(cam.pos);
-		yaw8 = yaw << 8;
-		pitch8 = 0;
-		cam.yaw = yaw & 1023;
-		cam.pitch = 0;
+		aim = flight::aim { yaw << 8, 0 };
+		aim.onto(cam);
 	}
 	tick_acc_us = 0;
 }
@@ -306,18 +255,15 @@ void set_view(int v) {
 
 void place(const int32_t eye[3], int yaw) {
 	memcpy(cam.pos, eye, sizeof cam.pos);
-	cam.yaw = yaw & 1023;
-	cam.pitch = 0;
-	yaw8 = cam.yaw << 8;
-	pitch8 = 0;
+	aim = flight::aim { (yaw & 1023) << 8, 0 };
+	aim.onto(cam);
 	if (!flying)
 		land();
 }
 
 void jump_to(int i) {
 	cam = renderer::get_camera(i % renderer::num_cameras());
-	yaw8 = cam.yaw << 8;
-	pitch8 = cam.pitch << 8;
+	aim = flight::aim::of(cam);
 	if (!flying)
 		land();
 }

@@ -151,7 +151,7 @@ timing is a model.
 | `tools/path_gif.py`, `native/path_render.cpp` | a GIF of walking a line through a map, at the frame rate mGBA times for each frame |
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the blob's layout |
 | `src/span_arm.s` | the perspective span in ARM (the C in render.cpp draws the same, on the PC) |
-| `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight, text |
+| `src/main_gba.cpp`, `hud.cpp` | the ROM: benchmark, flight (`flight.h`), text |
 | `src/crt0.s`, `gba.ld`, `mapdata.S` | start-up, memory map, the blob in ROM |
 | `native/main.cpp` | the renderer on a PC, writing frames |
 | `harness/mgba_bench.c` | runs the ROM in libmgba and collects its log, frames and PC samples |
@@ -163,6 +163,10 @@ timing is a model.
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob, with the same hull code |
 | `src/lite_world.h`, `lite_bench.cpp` | the level (hop-godot's lite traceables, given this map), and the player, in a `hop::lite` world: see [PHYSICS.md](PHYSICS.md) |
 | `src/walk_script.h`, `walk_main.cpp`, `screen.h`, `walkdata.S` | walking a map (the cathedral, or a Wizard Wars map): renderer, trace and player move in one frame, the move (pmove-godot's `src/pmove.h`) traced through hop::lite (its `src/pmove_lite.h`, and `lite_world.h`): see [WALK.md](WALK.md) |
+| `src/flight.h` | turning, looking and flying, shared by the renderer ROM, the walk ROM and the fx-CG50 port (`../cg50`) |
+| `src/walk_player.h` | the player's world (level, lite world, tick, the eye between ticks), shared by the walk ROM, `walk_host` and the fx-CG50 port |
+| `src/host_file.h` | reading a file on the PC, for the native renderers, `walk_host`, the map tools and the fx-CG50 simulator |
+| `maps.mk` | the maps' sources and the island's sky, fog and convert options, included here and by `../cg50/Makefile` |
 | `.clang-format` | hop's, unchanged |
 
 Style: the C++ follows [hop](https://github.com/alanfischer/hop)'s conventions: lowercase names

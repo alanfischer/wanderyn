@@ -73,6 +73,17 @@ char * utoa(uint32_t v, char * buf) {
 	return buf;
 }
 
+char * tenths(uint32_t v, char * buf) {
+	char * p = buf;
+	utoa(v / 10, p);
+	while (*p)
+		p++;
+	*p++ = '.';
+	*p++ = static_cast<char>('0' + v % 10);
+	*p = 0;
+	return buf;
+}
+
 char * cat(char * dst, const char * src) {
 	while (*src)
 		*dst++ = *src++;

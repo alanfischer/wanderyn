@@ -451,6 +451,8 @@ tick.
 | `extern/pmove-godot/src/pmove_lite.h` | pmove's world: its traces through a `hop::lite` world, and the player's body in it |
 | `src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
 | `src/lite_world.h` | the level: hop-godot's `hop::lite` traceables (hulls and ground, and what is water), given this map |
+| `src/walk_player.h` | the player's world and tick, the eye between ticks, the ticks due a frame: shared with the fx-CG50 port |
+| `src/flight.h` | turning and looking in play, shared with the renderer ROM and the fx-CG50 port |
 | `src/walk_main.cpp` | the ROM and `walk_host`: the script, the timings, the replay, play |
 | `src/screen.h` | keys, page flips and views, shared with the renderer ROM |
 | `src/walkdata.S` | the map and the hulls in ROM, for the map the Makefile names |

@@ -18,6 +18,7 @@
 
 #include <hop_heightfield_hull.h>
 
+#include "host_file.h"
 #include "map.h"
 
 static_assert(sizeof(map::ground_hull) == 44, "the record ground.py's blob holds");
@@ -26,18 +27,6 @@ namespace {
 
 // hopbsp::HULL_SIZES' half widths, by hull: the point, a player, a large monster.
 const int hull_half[map::ground_hull_count] = { 0, 16, 32 };
-
-std::vector<unsigned char> read_file(const char * path) {
-	std::vector<unsigned char> b;
-	FILE * f = fopen(path, "rb");
-	if (!f)
-		return b;
-	int ch;
-	while ((ch = fgetc(f)) != EOF)
-		b.push_back(static_cast<unsigned char>(ch));
-	fclose(f);
-	return b;
-}
 
 int fail(const char * what) {
 	fprintf(stderr, "grow_ground: %s\n", what);
@@ -49,7 +38,7 @@ int fail(const char * what) {
 int main(int argc, char ** argv) {
 	if (argc != 3)
 		return fail("usage: grow_ground GROUND.bin HULLS.bin");
-	const std::vector<unsigned char> in = read_file(argv[1]);
+	const std::vector<uint8_t> in = host::read_file(argv[1]);
 	if (in.size() < sizeof(map::ground))
 		return fail("no ground section");
 	map::ground g;

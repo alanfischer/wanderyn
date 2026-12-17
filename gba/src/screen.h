@@ -41,15 +41,7 @@ inline void flip() {
 
 // "12.3" from cycles per frame.
 inline char * fps_text(uint32_t cyc, char * out) {
-	uint32_t tenths = cyc ? (gba::cpu_hz * 10u + cyc / 2) / cyc : 0;
-	char * p = out;
-	hud::utoa(tenths / 10, p);
-	while (*p)
-		p++;
-	*p++ = '.';
-	*p++ = static_cast<char>('0' + tenths % 10);
-	*p = 0;
-	return out;
+	return hud::tenths(cyc ? (gba::cpu_hz * 10u + cyc / 2) / cyc : 0, out);
 }
 
 struct view_config {

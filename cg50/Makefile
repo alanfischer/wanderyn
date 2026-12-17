@@ -8,6 +8,7 @@
 #                  blobs the calculator gets, checked pixel for pixel and hash for hash against
 #                  `make sim`
 #   make g3a       fxsdk build-cg: cg50/Wanderyn.g3a (needs the fxSDK, gint and sh-elf-gcc)
+#   make maps-be   the big-endian maps alone, as the add-in has them; CMakeLists.txt runs this
 #
 # Needs python3 with numpy and Pillow and a host C++ compiler; sim-be also needs
 # powerpc-linux-gnu-g++ and qemu-ppc (Debian and Ubuntu: g++-powerpc-linux-gnu, qemu-user). The
@@ -19,13 +20,10 @@ PYTHON  ?= python3
 HOSTCXX ?= g++
 BECXX   ?= powerpc-linux-gnu-g++
 QEMU    ?= qemu-ppc
-CATHEDRAL_BSP ?= ../assets/maps/cathedral.bsp
-ISLAND_BSP ?= ../assets/maps/island.bsp
-ISLAND_GROUND ?= ../assets/models/maps/terrain.glb
-MAP_WAD ?= ../assets/maps/textures.wad
-# The island as CMakeLists.txt converts it for the add-in: the GBA's sky and fog, the ground
-# trimmed to the island's own cells.
-ISLAND_ARGS = --ground $(ISLAND_GROUND) --sky-rgb 150 180 205 --fog 1000 2000 --grow-ground $(B)/grow_ground --ground-trim
+# The maps and the island's settings, the GBA's (../gba/maps.mk). The add-in's island has its
+# ground trimmed to the island's own cells (--ground-trim): the GBA's margin of water would take it
+# past gint's 2 MB.
+include $(GBA)/maps.mk
 
 B := build
 EXT  := ../extern
@@ -52,14 +50,14 @@ $(B)/grow_ground: $(GBA)/tools/grow_ground.cpp $(GBA)/src/map.h | $(B)
 BE_le :=
 BE_be := --big-endian
 
-$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(GBA)/tools/convert.py $(CATHEDRAL_BSP) $(MAP_WAD) $(BE_$*) -o $@
+$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(GBA)/tools/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
+	$(PYTHON) $(GBA)/tools/convert.py $(MAP_BSP) $(MAP_WAD) $(BE_$*) -o $@
 
 $(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(GBA)/tools/convert.py $(GBA)/tools/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
-	$(PYTHON) $(GBA)/tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) $(BE_$*) -o $@
+	$(PYTHON) $(GBA)/tools/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim $(BE_$*) -o $@
 
-$(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(GBA)/tools/convert_hulls.py $(CATHEDRAL_BSP) | $(B)
-	$(PYTHON) $< $(CATHEDRAL_BSP) $(BE_$*) -o $@
+$(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(GBA)/tools/convert_hulls.py $(MAP_BSP) | $(B)
+	$(PYTHON) $< $(MAP_BSP) $(BE_$*) -o $@
 
 $(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(GBA)/tools/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
@@ -74,6 +72,8 @@ sim: $(B)/cg50_sim $(MAPS_LE)
 	rm -rf $(B)/sim && mkdir -p $(B)/sim
 	$(B)/cg50_sim $(MAPS_LE) $(B)/sim | tee $(B)/sim.txt
 	$(PYTHON) $(GBA)/tools/contact_sheet.py $(B)/sim.png 2 $(B)/sim/frame*.ppm
+
+maps-be: $(MAPS_BE)
 
 sim-be: sim $(B)/cg50_sim_be $(MAPS_BE)
 	rm -rf $(B)/sim_be && mkdir -p $(B)/sim_be
@@ -90,4 +90,4 @@ g3a:
 clean:
 	rm -rf $(B) build-cg
 
-.PHONY: all sim sim-be g3a clean
+.PHONY: all sim sim-be maps-be g3a clean

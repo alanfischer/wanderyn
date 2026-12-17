@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "demo.h"
+#include "host_file.h"
 #include "platform.h"
 #include "walk.h"
 
@@ -110,28 +111,14 @@ uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 } // namespace platform
 
-std::vector<uint8_t> read_file(const char * path) {
-	std::vector<uint8_t> b;
-	FILE * f = fopen(path, "rb");
-	if (!f) {
-		perror(path);
-		exit(1);
-	}
-	int ch;
-	while ((ch = fgetc(f)) != EOF)
-		b.push_back(static_cast<uint8_t>(ch));
-	fclose(f);
-	return b;
-}
-
 int main(int argc, char ** argv) {
 	if (argc < 6) {
 		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin OUTDIR\n", argv[0]);
 		return 2;
 	}
 	out_dir = argv[5];
-	std::vector<uint8_t> island = read_file(argv[1]), island_hulls = read_file(argv[2]);
-	std::vector<uint8_t> cathedral = read_file(argv[3]), cathedral_hulls = read_file(argv[4]);
+	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
+	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() })) {
 		fprintf(stderr, "a map or hull blob rejected (the wrong byte order for this CPU?)\n");
 		return 1;
