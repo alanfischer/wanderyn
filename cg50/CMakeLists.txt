@@ -85,8 +85,9 @@ target_include_directories(wanderyn PRIVATE src ${GBA}/src ${CMAKE_CURRENT_BINAR
 # is in), but none of its code.
 target_compile_options(wanderyn PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 -g
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics>)
-# Depth between the buildings and the ground (gba/src/render.h): the calculator has the RAM.
-target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH)
+# Depth between the buildings and the ground (gba/src/render.h), and the ground smoothed
+# (gba/src/ground.cpp): the calculator has the RAM and the time.
+target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH GROUND_SMOOTH)
 target_link_libraries(wanderyn Gint::Gint)
 
 if("${FXSDK_PLATFORM_LONG}" STREQUAL fxCG50)

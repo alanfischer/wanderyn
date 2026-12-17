@@ -63,6 +63,9 @@ PC first, and big-endian under qemu (`make sim-be`).
    hide buildings. On the GBA it would cost an estimated 3 to 4% of the frame and doesn't fit
    as is: the 38 KB buffer is more than the walk ROM's 15 KB of free EWRAM (unless textures
    move to ROM), and the span loop's IWRAM has 20 bytes left.
+   The terrain is smoothed (`GROUND_SMOOTH`, calculator only): heights blend between cells and
+   colours are dithered between them, so the 0.8 m cells no longer show as blocks. Finer cells
+   (0.4 m, about 590 KB more) would need the ground loaded from a file.
 5. **The full Wanderyn port:** game logic on top, using the extra RAM for what the GBA couldn't
    hold, and the keypad for what the D-pad couldn't reach.
 

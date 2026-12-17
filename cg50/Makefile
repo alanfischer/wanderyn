@@ -31,7 +31,7 @@ B := build
 EXT  := ../extern
 SRCS := src/demo.cpp src/walk.cpp $(GBA)/src/render.cpp $(GBA)/src/ground.cpp $(GBA)/src/hud.cpp sim/main.cpp
 HDRS := src/*.h $(GBA)/src/*.h $(B)/tables.h
-FLAGS := -DRENDER_DEPTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(GBA)/src -I$(B) \
+FLAGS := -DRENDER_DEPTH -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(GBA)/src -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
 MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
