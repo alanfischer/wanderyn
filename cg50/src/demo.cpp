@@ -1,5 +1,7 @@
 // See demo.h. The flight is the GBA ROM's (gba/src/main_gba.cpp), timed in microseconds
-// rather than GBA cycles: half a turn a second, 256 map units a second.
+// rather than GBA cycles: half a turn a second, 256 map units a second. The walk is the GBA walk's
+// (gba/src/walk_main.cpp), through walk.h: the player ticks at 20 Hz and the camera is drawn
+// between the last two ticks.
 #include "demo.h"
 
 #include <string.h>
@@ -8,6 +10,7 @@
 #include "platform.h"
 #include "render.h"
 #include "tables.h"
+#include "walk.h"
 
 namespace demo {
 namespace {
@@ -32,6 +35,8 @@ uint32_t help_us = 4000000; // the key help shows this long at the start
 uint32_t held_before; // keys held last frame, for presses
 frame_info info;
 uint32_t fps_frames, fps_us, shown_fps10 = 0; // fps averaged over half a second
+bool flying = false; // walking by default; F4 toggles
+uint32_t tick_acc_us; // time not yet ticked
 
 // The map's BGR555 (the GBA's) to RGB565.
 uint16_t to_rgb565(uint16_t c) {
@@ -99,12 +104,12 @@ char * fps_text(uint32_t tenths, char * out) {
 	return out;
 }
 
-void move(uint32_t k, uint32_t dt_us) {
+// Turning and looking, in either mode: half a turn a second in Q8 angle units (512 << 8 a
+// second).
+void look(uint32_t k, uint32_t dt_us) {
 	if (dt_us > 250000)
 		dt_us = 250000;
-	// Half a turn a second in Q8 angle units (512 << 8 a second), 256 map units a second in Q16.
 	int32_t turn = static_cast<int32_t>((static_cast<uint64_t>(dt_us) * (512 << 8)) / 1000000);
-	int32_t step = static_cast<int32_t>((static_cast<uint64_t>(dt_us) * (256 << 16)) / 1000000);
 	using namespace platform;
 	if (k & key_shift) {
 		if (k & key_up)
@@ -122,6 +127,14 @@ void move(uint32_t k, uint32_t dt_us) {
 		yaw8 -= turn;
 	cam.yaw = (yaw8 >> 8) & 1023;
 	cam.pitch = pitch8 >> 8;
+}
+
+// Flying: 256 map units a second in Q16, through walls.
+void fly(uint32_t k, uint32_t dt_us) {
+	if (dt_us > 250000)
+		dt_us = 250000;
+	int32_t step = static_cast<int32_t>((static_cast<uint64_t>(dt_us) * (256 << 16)) / 1000000);
+	using namespace platform;
 	int32_t cy = sin_q14[cam.yaw + 256], sy = sin_q14[cam.yaw];
 	int32_t cp = sin_q14[(cam.pitch & 1023) + 256], sp = sin_q14[cam.pitch & 1023];
 	int32_t fwd = 0, side = 0, up = 0;
@@ -147,33 +160,87 @@ void move(uint32_t k, uint32_t dt_us) {
 	cam.pos[2] += static_cast<int32_t>((static_cast<int64_t>(fwd) * sp) >> 14) + up;
 }
 
+// Walking: the player's ticks due since the last frame (three at most; past that the game slows
+// rather than the frame), then the camera between the last two.
+void walk_frame(uint32_t k, uint32_t dt_us) {
+	using namespace platform;
+	tick_acc_us += dt_us > 250000 ? 250000 : dt_us;
+	const int forward = (k & key_shift) ? 0 : ((k & key_up) ? 1 : 0) - ((k & key_down) ? 1 : 0);
+	const int side = ((k & key_strafe_r) ? 1 : 0) - ((k & key_strafe_l) ? 1 : 0);
+	const uint32_t t0 = ticks();
+	int ran = 0, traces = 0;
+	while (tick_acc_us >= walk::tick_us) {
+		if (ran == 3) {
+			tick_acc_us %= walk::tick_us;
+			break;
+		}
+		traces += walk::tick(cam.yaw, forward, side, (k & key_rise) != 0, !(k & key_walk));
+		tick_acc_us -= walk::tick_us;
+		++ran;
+	}
+	if (ran) {
+		info.tick_us = ticks_to_us(ticks() - t0) / ran;
+		info.traces = traces / ran;
+	}
+	const int32_t a = static_cast<int32_t>((static_cast<uint64_t>(tick_acc_us) << 16) / walk::tick_us);
+	walk::eye_between(a, cam.pos);
+}
+
+// "0.8"
+char * ms_text(uint32_t us, char * out) { return fps_text((us + 50) / 100, out); }
+
 void draw_hud() {
 	char line[64], num[16];
 	char * p = hud::cat(line, fps_text(shown_fps10, num));
-	p = hud::cat(p, " FPS ");
+	p = hud::cat(p, " FPS R");
 	p = hud::cat(p, hud::utoa((info.render_us + 500) / 1000, num));
+	if (!flying) {
+		p = hud::cat(p, " T");
+		p = hud::cat(p, ms_text(info.tick_us, num));
+	}
 	p = hud::cat(p, "MS ");
-	hud::cat(p, views[view_index].label);
+	p = hud::cat(p, views[view_index].label);
+	hud::cat(p, flying ? " FLY" : " WALK");
 	hud::text(fb, 2, 2, line);
 	if (help_us) {
 		int y = renderer::view_rows() - 36;
 		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK");
-		hud::text(fb, 2, y + 12, "4 6 STRAFE  8 2 UP DOWN");
-		hud::text(fb, 2, y + 24, "F1-F3 VIEW EXE NEXT");
+		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK");
+		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT");
 	}
+}
+
+// Walking from where the camera is; from the player start if the player doesn't fit there.
+void land() {
+	if (!walk::place_eye(cam.pos)) {
+		int yaw;
+		walk::start_pose(cam.pos, yaw);
+		walk::place_eye(cam.pos);
+		yaw8 = yaw << 8;
+		pitch8 = 0;
+		cam.yaw = yaw & 1023;
+		cam.pitch = 0;
+	}
+	tick_acc_us = 0;
+}
+
+void set_flying(bool f) {
+	flying = f;
+	if (!flying)
+		land();
 }
 
 } // namespace
 
-bool init(const uint8_t * blob) {
-	if (!renderer::init(blob))
+bool init(const uint8_t * blob, const uint8_t * hulls) {
+	if (!renderer::init(blob) || !walk::init(blob, hulls))
 		return false;
 	const uint16_t * pal = renderer::palette();
 	for (int i = 0; i < 256; i++)
 		rgb[i] = to_rgb565(pal[i]);
 	set_view(0);
 	tour_pos = -1;
-	next_camera();
+	jump_to(0); // the player start; EXE then tours the busiest views
 	last_ticks = platform::ticks();
 	return true;
 }
@@ -189,6 +256,8 @@ void jump_to(int i) {
 	cam = renderer::get_camera(i % renderer::num_cameras());
 	yaw8 = cam.yaw << 8;
 	pitch8 = cam.pitch << 8;
+	if (!flying)
+		land();
 }
 
 namespace {
@@ -226,9 +295,15 @@ bool frame() {
 		set_view(1);
 	if (pressed & key_view3)
 		set_view(2);
+	if (pressed & key_mode)
+		set_flying(!flying);
 	if (pressed & key_next)
 		next_camera();
-	move(k, info.frame_us);
+	look(k, info.frame_us);
+	if (flying)
+		fly(k, info.frame_us);
+	else
+		walk_frame(k, info.frame_us);
 
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);

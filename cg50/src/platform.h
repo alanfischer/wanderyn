@@ -15,13 +15,15 @@ enum key_bits : uint32_t {
 	key_shift = 1u << 4, // held: the arrows look up and down
 	key_strafe_l = 1u << 5, // 4
 	key_strafe_r = 1u << 6, // 6
-	key_rise = 1u << 7, // 8
-	key_sink = 1u << 8, // 2
+	key_rise = 1u << 7, // 8: jump, walking; up, flying
+	key_sink = 1u << 8, // 2: down, flying
 	key_view1 = 1u << 9, // F1: big
 	key_view2 = 1u << 10, // F2: the GBA's frame, 1:1
 	key_view3 = 1u << 11, // F3: chunky and fast
 	key_next = 1u << 12, // EXE: jump to the next benchmark camera
 	key_exit = 1u << 13, // EXIT: leave the add-in
+	key_mode = 1u << 14, // F4: walk or fly
+	key_walk = 1u << 15, // ALPHA, held: walk, not run
 };
 
 uint16_t * vram(); // screen_w x screen_h RGB565 cells, row after row: the frame present() shows next

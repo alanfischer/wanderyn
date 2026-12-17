@@ -24,11 +24,12 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 |---|---|
 | `gba/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
 | `gba/src/ground.cpp` | Builds as is; its hulls need a big-endian converter (below) |
-| pmove (`src/pmove.h`, `src/pmove_lite.h`) | Should build as is: fixed16, header-only |
-| hop::lite and `lite_world.h` | Should build as is. The ARM paths in `fixed16_gba` are swapped for the portable ones |
+| pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the demo's walk (`src/walk.cpp`) |
+| hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
 | `tools/convert.py` | **Done:** `--big-endian` |
+| `tools/convert_hulls.py` | **Done:** `--big-endian` |
 | `tools/gen_tables.py` | As is (it writes C source, which has no byte order) |
-| Hull and trace blobs (`hull_blob.h`, `tracedata.s`, the ground's hulls from hop-godot's `grow_ground`) | Need big-endian output, like the map blob |
+| The trace bench's blob (`tracedata.s`) and the ground's hulls (hop-godot's `grow_ground`) | Need big-endian output, like the map and hull blobs |
 | `crt0.s`, `gba.ld`, `gba.h`, `main_gba.cpp` | GBA only. Their jobs belong to gint and a new `platform_gint.cpp` |
 
 ## The platform layer
@@ -46,13 +47,12 @@ PC first, and big-endian under qemu (`make sim-be`).
 
 ## Order of work
 
-1. **Run the demo on the calculator** and read the HUD: frames a second and renderer
-   milliseconds for each view, at 116 MHz and at the F4 overclock. These are the first real
-   numbers, and they decide the default view.
-2. **Big-endian blobs for the rest:** `--big-endian` for the hull and trace blobs and the
-   ground. Extend `make sim-be` to compare traces and the walk, as it compares frames now.
-3. **Walk the cathedral:** port `walk_main.cpp` onto `platform.h` (renderer, trace and pmove
-   in one frame), with the gint and PC builds side by side.
+1. **Run the demo on the calculator:** done for the flying demo.
+2. **Walk the cathedral:** done. `walk_main.cpp`'s player on `platform.h`, the hulls
+   big-endian, and `make sim-be` checks the walk bit for bit as well as the frames. Next on the
+   calculator: read the HUD's R and T for each view, at 116 MHz and at the F4 overclock. Those
+   decide the default view and whether the tick needs a faster divide.
+3. **Big-endian blobs for the rest:** the trace bench's blob and the ground's hulls.
 4. **The island:** the ground renderer and its hulls, on the larger screen.
 5. **The full Wanderyn port:** game logic on top, using the extra RAM for what the GBA couldn't
    hold, and the keypad for what the D-pad couldn't reach.
@@ -75,13 +75,13 @@ first half. What the calculator changes in that plan:
 
 ## Risks
 
-- **Not yet run on hardware.** The demo builds for the SH4 with no warnings and is checked on a
-  PC and big-endian under qemu, but nothing has run it on a calculator yet.
+- **The walk hasn't run on hardware yet.** The flying demo runs on a calculator. The walk builds
+  for the SH4 with no warnings and is checked on a PC and big-endian under qemu.
 - **The cost of a full-screen update.** gint sends the 396 × 224 VRAM (177 KB) to the display
   every frame. The demo times the blit separately from the render (`demo::last_frame()`), so
   the first run tells how much of the frame it takes.
-- **Byte order everywhere a blob is read in place.** The map blob is done and proven; every
-  other blob needs the same treatment and the same bit-for-bit check.
+- **Byte order everywhere a blob is read in place.** The map and hull blobs are done and proven;
+  every other blob needs the same treatment and the same bit-for-bit check.
 - **hop's heap use** (`shared_ptr`, growing scratch space): roomier than the GBA's EWRAM, but
   the same fix applies: build each scene once at map load and cap capacities.
 - **Memory access speed.** The GBA keeps the renderer's hot code and buffers in fast IWRAM.

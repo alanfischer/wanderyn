@@ -8,7 +8,7 @@
 #include "demo.h"
 #include "platform.h"
 
-extern "C" const uint8_t map_blob[]; // mapdata.S: the cathedral, converted --big-endian
+extern "C" const uint8_t map_blob[], hull_blob[]; // mapdata.S: the cathedral and its hulls, --big-endian
 
 namespace platform {
 
@@ -47,6 +47,10 @@ uint32_t keys() {
 		k |= key_next;
 	if (keydown(KEY_EXIT))
 		k |= key_exit;
+	if (keydown(KEY_F4))
+		k |= key_mode;
+	if (keydown(KEY_ALPHA))
+		k |= key_walk;
 	if (keydown(KEY_MENU)) {
 		gint_osmenu(); // the calculator's main menu; the demo carries on when it comes back
 		clearevents();
@@ -68,7 +72,7 @@ uint32_t ticks_to_us(uint32_t t) {
 
 int main() {
 	prof_init();
-	if (!demo::init(map_blob)) {
+	if (!demo::init(map_blob, hull_blob)) {
 		dclear(C_BLACK);
 		dtext(4, 4, C_WHITE, "Wanderyn: the map blob was rejected.");
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");

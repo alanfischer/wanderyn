@@ -1,15 +1,17 @@
-// The demo on a PC: platform.h with a 396 x 224 VRAM in memory, a scripted flight for the keys and
-// a clock that moves 1/30 s a frame. It writes the frames the script marks as PPM files, so the
-// calculator's screen can be checked without the calculator. Built big-endian too (Makefile's
-// `sim-be`, under qemu), to check the --big-endian blob draws the same pixels.
+// The demo on a PC: platform.h with a 396 x 224 VRAM in memory, a scripted walk and flight for the
+// keys and a clock that moves 1/30 s a frame. It writes the frames the script marks as PPM files,
+// so the calculator's screen can be checked without the calculator, and then the walk's check
+// (walk::script_hash, the GBA walk's WALK_HASH). Built big-endian too (Makefile's `sim-be`, under
+// qemu), to check the --big-endian blobs draw the same pixels and walk the same steps.
 //
-//   cg50_sim MAP.bin OUTDIR
+//   cg50_sim MAP.bin HULLS.bin OUTDIR
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
 
 #include "demo.h"
 #include "platform.h"
+#include "walk.h"
 
 namespace {
 
@@ -34,29 +36,32 @@ void write_ppm(const char * path) {
 	fclose(f);
 }
 
-// The flight: which keys are held over which frames, and which frames to save.
+// The walk, then the flight: which keys are held over which frames, and which frames to save.
 struct step {
 	int from, to;
 	uint32_t keys;
 };
 using namespace platform;
 const step script[] = {
-	{ 0, 20, 0 }, // the start, in the nave, with the key help
-	{ 20, 40, key_left },
-	{ 40, 55, key_up },
-	{ 55, 65, key_shift | key_up }, // look up
-	{ 65, 66, key_view3 },
-	{ 66, 80, key_right | key_strafe_l },
-	{ 80, 81, key_view2 },
-	{ 81, 95, key_shift | key_down },
-	{ 95, 96, key_view1 },
-	{ 96, 97, key_next },
-	{ 97, 125, key_left },
-	{ 125, 126, key_next },
-	{ 126, 145, key_up | key_rise },
-	{ 145, 146, key_exit },
+	{ 0, 10, 0 }, // the player start, standing, with the key help
+	{ 10, 23, key_left }, // face the corridor
+	{ 23, 56, key_up }, // run up it, sliding along its wall
+	{ 56, 60, key_up | key_rise }, // jump
+	{ 60, 80, key_up },
+	{ 80, 100, key_right | key_walk | key_up }, // turn and walk
+	{ 100, 101, key_mode }, // fly
+	{ 101, 115, key_up | key_rise },
+	{ 115, 116, key_view3 },
+	{ 116, 130, key_right | key_strafe_l },
+	{ 130, 131, key_view2 },
+	{ 131, 145, key_shift | key_down },
+	{ 145, 146, key_view1 },
+	{ 146, 147, key_mode }, // walk again: the camera is outside the map, so from the start
+	{ 147, 161, key_left },
+	{ 161, 175, key_up },
+	{ 175, 176, key_exit },
 };
-const int saves[] = { 19, 39, 54, 64, 79, 94, 124, 144 };
+const int saves[] = { 9, 40, 59, 79, 99, 114, 129, 144, 160, 174 };
 
 } // namespace
 
@@ -83,28 +88,36 @@ uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 } // namespace platform
 
-int main(int argc, char ** argv) {
-	if (argc < 3) {
-		fprintf(stderr, "usage: %s MAP.bin OUTDIR\n", argv[0]);
-		return 2;
-	}
-	out_dir = argv[2];
-	FILE * f = fopen(argv[1], "rb");
+std::vector<uint8_t> read_file(const char * path) {
+	std::vector<uint8_t> b;
+	FILE * f = fopen(path, "rb");
 	if (!f) {
-		perror(argv[1]);
-		return 1;
+		perror(path);
+		exit(1);
 	}
-	std::vector<uint8_t> blob;
 	int ch;
 	while ((ch = fgetc(f)) != EOF)
-		blob.push_back(static_cast<uint8_t>(ch));
+		b.push_back(static_cast<uint8_t>(ch));
 	fclose(f);
-	if (!demo::init(blob.data())) {
-		fprintf(stderr, "map blob rejected (the wrong byte order for this CPU?)\n");
+	return b;
+}
+
+int main(int argc, char ** argv) {
+	if (argc < 4) {
+		fprintf(stderr, "usage: %s MAP.bin HULLS.bin OUTDIR\n", argv[0]);
+		return 2;
+	}
+	out_dir = argv[3];
+	std::vector<uint8_t> blob = read_file(argv[1]), hulls = read_file(argv[2]);
+	if (!demo::init(blob.data(), hulls.data())) {
+		fprintf(stderr, "map or hull blob rejected (the wrong byte order for this CPU?)\n");
 		return 1;
 	}
 	while (demo::frame()) {
 	}
 	printf("%d frames\n", frame_no);
+	// The GBA walk's check: its scripted player, 1200 ticks from the start.
+	const uint64_t h = walk::script_hash(1200);
+	printf("WALK_HASH %016llx\n", static_cast<unsigned long long>(h));
 	return 0;
 }

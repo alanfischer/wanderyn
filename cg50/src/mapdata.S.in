@@ -1,8 +1,14 @@
-/* The map blob, read in place from the add-in's ROM mapping. CMakeLists.txt writes this file
-   into the build folder with the blob's path: the cathedral, converted with --big-endian.
-   sh-elf prefixes C names with an underscore, so this is map_blob to the C++. */
+/* The map blob and its collision hulls, read in place from the add-in's ROM mapping.
+   CMakeLists.txt writes this file into the build folder with the blobs' paths: the cathedral,
+   converted with --big-endian. sh-elf prefixes C names with an underscore, so these are map_blob
+   and hull_blob to the C++. */
     .section .rodata
     .balign 4
     .global _map_blob
 _map_blob:
     .incbin "@MAP_BLOB@"
+
+    .balign 4
+    .global _hull_blob
+_hull_blob:
+    .incbin "@HULL_BLOB@"
