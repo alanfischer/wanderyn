@@ -71,6 +71,9 @@ NUM_CAMERAS = 64
 ANGLES = 1024         # a full turn, in the GBA's angle units
 
 MAGIC = 0x31424157    # 'WAB1'
+# The blob's byte order: "<" for the GBA and the PC, ">" (--big-endian) for the fx-CG50's SH4, which
+# runs add-ins big-endian. The renderer reads the blob in place, so it must be in the CPU's order.
+OUT = "<"
 VERSION = 4
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
@@ -255,7 +258,7 @@ def fog_params(start, end, index):
     for b in range(FOG_BINS + 1):
         z = 1 / (1 / end + b / scale)
         levels.append(max(0, min(FOG_LEVELS, round(FOG_LEVELS * (z - start) / (end - start)))))
-    head = struct.pack("<5iBBBB", q16(start), q16(end), round(g), round(g / end), round(g / 7680),
+    head = struct.pack(OUT + "5iBBBB", q16(start), q16(end), round(g), round(g / end), round(g / 7680),
                        index, FOG_LEVELS, FOG_BINS, FOG_BIN_BITS)
     body = bytes(levels)
     return head + body + bytes(-len(body) % 4)
@@ -467,9 +470,16 @@ def main():
     ap.add_argument("--ground-scale", type=float, default=3.8, help="the scene's stretch of its heights")
     ap.add_argument("--ground-lift", type=float, default=2.8, help="the scene's lift of it, metres")
     ap.add_argument("--water", type=float, default=-5.0, help="the water's level, metres")
+    ap.add_argument("--big-endian", action="store_true",
+                    help="write the blob big-endian, for the fx-CG50 (cg50/)")
     ap.add_argument("--grow-ground", metavar="TOOL",
                     help="tools/grow_ground.cpp, built: bakes the floor each hull walks on")
     args = ap.parse_args()
+    global OUT
+    if args.big_endian:
+        if args.ground:
+            sys.exit("--big-endian takes no --ground yet: the ground's hulls come from grow_ground, little-endian")
+        OUT = ">"
 
     bsp = Bsp(args.bsp)
     planes = bsp.rows("planes")
@@ -674,28 +684,28 @@ def main():
     # --- pack ---------------------------------------------------------------------------------
     sections = {}
     sections["planes"] = b"".join(
-        struct.pack("<4i", *(round(c * (1 << 30)) for c in (nx, ny, nz)), q16(d))
+        struct.pack(OUT + "4i", *(round(c * (1 << 30)) for c in (nx, ny, nz)), q16(d))
         for nx, ny, nz, d, _ in planes)
     sections["nodes"] = b"".join(
-        struct.pack("<H2h6h3H", n[0], n[1], n[2], *n[3:9], *node_faces[i], node_parent[i] & 0xFFFF)
+        struct.pack(OUT + "H2h6h3H", n[0], n[1], n[2], *n[3:9], *node_faces[i], node_parent[i] & 0xFFFF)
         for i, n in enumerate(nodes))
     sections["leaves"] = b"".join(
-        struct.pack("<hh6hHHi", l[0], leaf_parent[i], *l[2:8], *leaf_marks[i],
+        struct.pack(OUT + "hh6hHHi", l[0], leaf_parent[i], *l[2:8], *leaf_marks[i],
                     (i - 1) * visrow if i else -1)
         for i, l in enumerate(leafs))
-    sections["marks"] = struct.pack(f"<{len(marks)}H", *marks)
+    sections["marks"] = struct.pack(OUT + f"{len(marks)}H", *marks)
     sections["faces"] = b"".join(
-        struct.pack("<HBBHHHH4i4i", f[0], f[1], f[2], f[3], f[4], f[5], f[6], *f[7], f[8],
+        struct.pack(OUT + "HBBHHHH4i4i", f[0], f[1], f[2], f[3], f[4], f[5], f[6], *f[7], f[8],
                     *f[9], f[10])
         for f in face_rows)
-    sections["faceverts"] = struct.pack(f"<{len(facevert_rows)}H", *facevert_rows)
+    sections["faceverts"] = struct.pack(OUT + f"{len(facevert_rows)}H", *facevert_rows)
     if max(abs(c) for v in verts for c in v) > 4096:
         sys.exit("a vertex is beyond 4,096 units: the renderer's transform takes no more")
-    sections["verts"] = b"".join(struct.pack("<3i", *(q16(c) for c in v)) for v in verts)
+    sections["verts"] = b"".join(struct.pack(OUT + "3i", *(q16(c) for c in v)) for v in verts)
     texheads, texbytes = b"", b""
     for idx in tex_idx:
         th, tw = idx.shape
-        texheads += struct.pack("<HHBBHI", tw, th, tw.bit_length() - 1, th.bit_length() - 1,
+        texheads += struct.pack(OUT + "HHBBHI", tw, th, tw.bit_length() - 1, th.bit_length() - 1,
                                 0, len(texbytes))
         texbytes += idx.tobytes()
         texbytes += bytes(-len(texbytes) % 4)
@@ -704,10 +714,10 @@ def main():
     sections["vis"] = bytes(vis_rows)
     out_palette = palette.copy()
     out_palette[0] = (0, 0, 0)  # with ground, kept for "undrawn" but black on screen
-    sections["palette"] = bgr555(out_palette).tobytes()
+    sections["palette"] = bgr555(out_palette).astype(OUT + "u2").tobytes()
     sections["colormap"] = cmap.tobytes()
     sections["cameras"] = b"".join(
-        struct.pack("<3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
+        struct.pack(OUT + "3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
     if ground:
@@ -734,9 +744,9 @@ def main():
         body += bytes(-(header_size + len(body)) % 4)
         offsets[name] = header_size + len(body)
         body += sections[name]
-    header = struct.pack("<II", MAGIC, VERSION)
+    header = struct.pack(OUT + "II", MAGIC, VERSION)
     for name in order:
-        header += struct.pack("<II", offsets[name], counts[name])
+        header += struct.pack(OUT + "II", offsets[name], counts[name])
     out = header + body
     with open(args.out, "wb") as f:
         f.write(out)
