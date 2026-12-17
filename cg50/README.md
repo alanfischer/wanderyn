@@ -13,8 +13,8 @@ screen. Its 120-column frame is scaled up to fill most of the 396 × 224 display
 | Code | `src/demo.cpp` (flight, views, scaling, HUD), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blob the calculator gets, draws the PC's frames pixel for pixel |
-| gint calls | Checked against gint's headers (a host syntax check), not yet compiled with sh-elf-gcc |
-| `.g3a` | **Not built yet**, and so not yet run on a calculator |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 257 KB add-in, using 192 KB of static RAM |
+| On a calculator | **Not yet run** |
 
 The renderer is integer only and reads the map blob in place, so what it needs of a new CPU is
 the blob in that CPU's byte order. The SH4 runs add-ins **big-endian**; the GBA and the PC are
@@ -51,7 +51,7 @@ Then, with python3, numpy and Pillow (`pip install numpy pillow`):
 
 ```sh
 cd cg50
-fxsdk build-cg     # -> build-cg/Wanderyn.g3a  (or: make g3a)
+fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
 ```
 
 The build converts the cathedral with `--big-endian`, generates the renderer's tables, and links
@@ -103,9 +103,9 @@ and 240 over that must be a whole even number (the renderer's `ky`), which leave
 
 ## Memory
 
-From a 32-bit build of the same code: about 40 KB of code, and 190 KB of RAM (the renderer's
-150 KB of buffers, the 38 KB frame). The cathedral's blob is 175 KB, read in place from the
-add-in. The add-in comes to about 250 KB.
+From the SH4 build: 229 KB in the add-in (about 60 KB of code and the cathedral's 175 KB blob,
+read in place), and 192 KB of static RAM (the renderer's 150 KB of buffers, the 38 KB frame),
+of gint's 491 KB.
 
 ## Files
 

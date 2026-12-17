@@ -5,7 +5,7 @@
 #                  build/sim.png
 #   make sim-be    the same on a big-endian CPU (PowerPC, under qemu-ppc) with the --big-endian
 #                  blob the calculator gets, checked pixel for pixel against `make sim`
-#   make g3a       fxsdk build-cg: build-cg/Wanderyn.g3a (needs the fxSDK, gint and sh-elf-gcc)
+#   make g3a       fxsdk build-cg: cg50/Wanderyn.g3a (needs the fxSDK, gint and sh-elf-gcc)
 #
 # Needs python3 with numpy and Pillow and a host C++ compiler; sim-be also needs
 # powerpc-linux-gnu-g++ and qemu-ppc (Debian and Ubuntu: g++-powerpc-linux-gnu, qemu-user).

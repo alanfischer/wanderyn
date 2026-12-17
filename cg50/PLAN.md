@@ -75,8 +75,8 @@ first half. What the calculator changes in that plan:
 
 ## Risks
 
-- **Not yet run on hardware.** The demo is checked on a PC, big-endian under qemu, and against
-  gint's headers; the first sh-elf-gcc build may still find something.
+- **Not yet run on hardware.** The demo builds for the SH4 with no warnings and is checked on a
+  PC and big-endian under qemu, but nothing has run it on a calculator yet.
 - **The cost of a full-screen update.** gint sends the 396 × 224 VRAM (177 KB) to the display
   every frame. The demo times the blit separately from the render (`demo::last_frame()`), so
   the first run tells how much of the frame it takes.
