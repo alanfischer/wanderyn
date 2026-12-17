@@ -46,6 +46,11 @@
 
 namespace renderer {
 
+#ifdef RENDER_DEPTH
+uint16_t zbuf[width * max_rows];
+bool depth_on;
+#endif
+
 frame_stats stats;
 bool profile = false;
 static uint32_t no_clock() { return 0; }
@@ -261,6 +266,11 @@ struct active_face {
 	int32_t fa, fb, fc; // mode_fog: the fog value at (x, y), fa x + fb y + fc
 	int bx0, by0, bx1, by1; // screen bounds
 	int n; // polygon vertices, in sv and pv
+#ifdef RENDER_DEPTH
+	// The depth (see render.h) at (x, y), times 256: wa x + wb y + wc.
+	int32_t wa, wb;
+	int64_t wc;
+#endif
 };
 
 active_face cur;
@@ -339,6 +349,31 @@ COLD void setup_fog_affine(active_face & F) {
 	int32_t np[3];
 	setup_fog(F, face_plane(F, np));
 }
+
+#ifdef RENDER_DEPTH
+// The face's depth gradients. As 1 / z = Q / (7680 dp) (see setup_fog), depth_k / z times 256
+// is Q depth_k 256 / (7680 dp). Its own copy of the plane: setup_face rescales F's q gradients.
+COLD void setup_depth(active_face & F) {
+	active_face T;
+	T.f = F.f;
+	int32_t np[3];
+	const int64_t den = 7680 * static_cast<int64_t>(face_plane(T, np));
+	F.wa = static_cast<int32_t>((static_cast<int64_t>(T.qa) * depth_k * 256) / den);
+	F.wb = static_cast<int32_t>((static_cast<int64_t>(T.qb) * depth_k * 256) / den);
+	F.wc = (static_cast<int64_t>(T.qc) * depth_k * 256) / den;
+}
+
+// The depths of [x0, x1) of row y, clamped to 16 bits: at the near plane's edge a pixel's
+// centre can be a little nearer than the clipped polygon's vertices.
+NOINLINE void write_depth(const active_face & F, int y, int x0, int x1) {
+	int32_t w = static_cast<int32_t>(static_cast<int64_t>(F.wa) * x0 + static_cast<int64_t>(F.wb) * y + F.wc);
+	uint16_t * d = zbuf + y * width + x0;
+	for (int n = x1 - x0; n > 0; n--, w += F.wa) {
+		int32_t v = w >> 8;
+		*d++ = static_cast<uint16_t>(v < 0 ? 0 : v > 65535 ? 65535 : v);
+	}
+}
+#endif
 
 NOINLINE void setup_face(active_face & F) {
 	const map::face & f = *F.f;
@@ -700,6 +735,10 @@ inline void cover(active_face & F, int y, int a, int b) {
 				F.mode &= ~mode_affine;
 				setup_face(F);
 			}
+#ifdef RENDER_DEPTH
+			if (depth_on)
+				setup_depth(F);
+#endif
 			TICK(prof_setup);
 			drew = true;
 		}
@@ -709,6 +748,10 @@ inline void cover(active_face & F, int y, int a, int b) {
 			draw_span_affine(F, y, s, e);
 		else
 			draw_span_fog(F, y, s, e);
+#ifdef RENDER_DEPTH
+		if (depth_on)
+			write_depth(F, y, s, e);
+#endif
 		if (profile_built && profile) { // counted only when profiling: this is hot
 			stats.spans++;
 			stats.pixels += e - s;
@@ -1320,6 +1363,9 @@ COLD void render(const camera & c, uint16_t * target) {
 		cam[i] = c.pos[i];
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);
 	cy = vh / 2;
+#ifdef RENDER_DEPTH
+	depth_on = ground::present();
+#endif
 	if (ground::present()) { // the pitch as a shear: the horizon moves, the view stays level
 		int shear = cp > 0 ? fy * sp / cp : vh;
 		cy += shear < -vh ? -vh : shear > vh ? vh : shear;
@@ -1363,7 +1409,12 @@ COLD void render(const camera & c, uint16_t * target) {
 	TICK(prof_walk);
 	fill_gaps(0, vh, ground::present() ? 0 : fog_index);
 	TICK(prof_fill);
-	if (lines_left && ground::present()) { // else the BSP has drawn every pixel
+#ifdef RENDER_DEPTH
+	const bool ground_left = lines_left || depth_on; // with depth, ground can hide the BSP anywhere
+#else
+	const bool ground_left = lines_left; // else the BSP has drawn every pixel
+#endif
+	if (ground_left && ground::present()) {
 		uint32_t t0 = clock();
 		int top = ground::draw(fb, cam, c.yaw, cy);
 		fill_gaps(0, top, ground::sky_index());

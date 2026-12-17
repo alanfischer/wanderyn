@@ -23,7 +23,7 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 | Piece | Fate |
 |---|---|
 | `gba/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
-| `gba/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island; the GBA's ARM loop is unchanged |
+| `gba/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop is unchanged |
 | pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the demo's walk (`src/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
 | `tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
@@ -59,6 +59,10 @@ PC first, and big-endian under qemu (`make sim-be`).
    cells to fit the 2 MB add-in (`convert.py --ground-trim`), and the C ground loop draws sea
    off the grid. Next on the calculator: the island's frame rate. On the GBA the island ran at
    about 63% of the cathedral's speed, which would put BIG view at about 15 to 16 fps.
+   The buildings and the terrain are depth tested (`RENDER_DEPTH`, calculator only): hills
+   hide buildings. On the GBA it would cost an estimated 3 to 4% of the frame and doesn't fit
+   as is: the 38 KB buffer is more than the walk ROM's 15 KB of free EWRAM (unless textures
+   move to ROM), and the span loop's IWRAM has 20 bytes left.
 5. **The full Wanderyn port:** game logic on top, using the extra RAM for what the GBA couldn't
    hold, and the keypad for what the D-pad couldn't reach.
 

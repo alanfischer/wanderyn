@@ -9,7 +9,9 @@
 //
 // The BSP has drawn first, and its buildings win: the ground only fills pixels still 0, the
 // index the converter keeps for "undrawn". (The buildings stand on the ground, so hardly a
-// wall goes below it.) What is still 0 above the ground at the end is sky.
+// wall goes below it.) What is still 0 above the ground at the end is sky. With RENDER_DEPTH
+// (the fx-CG50's build, C loops only), the ground also draws over a BSP pixel it is nearer than,
+// by the depth the BSP left in renderer::zbuf: hills hide the buildings behind them.
 //
 // The view's vertical turn is a shear (the horizon moves up and down the screen) rather than a
 // rotation, as in the BSP renderer when the map has ground: only then do upright things stay
@@ -102,6 +104,29 @@ struct line_args {
 	const uint16_t * grid;
 	uint8_t * ybuf;
 };
+#if defined(RENDER_DEPTH) && defined(GROUND_ARM)
+#error "RENDER_DEPTH is in the C ground loops only"
+#endif
+
+#ifdef RENDER_DEPTH
+uint16_t line_depth; // this line's depth, renderer::depth_k / z
+
+// A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's. The
+// ground draws if it is undrawn or the ground is nearer, and then keeps its own depth, for a
+// later pair of columns that comes back over it.
+inline void put(uint16_t * fb, uint16_t * p, uint16_t c) {
+	if (*p == 0) {
+		*p = c;
+	} else if (renderer::depth_on) {
+		uint16_t & d = renderer::zbuf[p - fb];
+		if (d < line_depth) {
+			*p = c;
+			d = line_depth;
+		}
+	}
+}
+#endif
+
 extern "C" void ground_line_arm(const line_args * L);
 extern "C" void ground_pairs_arm(const line_args * L);
 
@@ -126,8 +151,12 @@ LINE_CODE void line(
 		uint16_t * p = fb + top * renderer::width + x;
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width;
+#ifdef RENDER_DEPTH
+			put(fb, p, static_cast<uint16_t>(c));
+#else
 			if (*p == 0)
 				*p = static_cast<uint16_t>(c);
+#endif
 		}
 		ybuf[x] = static_cast<uint8_t>(y);
 	}
@@ -155,6 +184,36 @@ LINE_CODE void line_pairs(
 		uint32_t c = cmap[cell & 0xFF];
 		c |= c << 8;
 		c |= c << 16;
+#ifdef RENDER_DEPTH
+		if (renderer::depth_on) {
+			// Rows [lo, top) are ground already in the column whose top is lo: only the other
+			// column draws there. Rows [y, lo) are open in both.
+			const int lo = t0 < t1 ? t0 : t1;
+			const uint16_t c16 = static_cast<uint16_t>(c);
+			if (t0 != t1) {
+				uint16_t * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
+				for (int n = top - (y > lo ? y : lo); n > 0; n--) {
+					q -= renderer::width;
+					put(fb, q, c16);
+				}
+			}
+			uint16_t * q = fb + lo * renderer::width + x;
+			for (int n = lo - y; n > 0; n--) {
+				q -= renderer::width;
+				if (*reinterpret_cast<word_alias *>(q) == 0) {
+					*reinterpret_cast<word_alias *>(q) = c;
+				} else {
+					put(fb, q, c16);
+					put(fb, q + 1, c16);
+				}
+			}
+			if (y < t0)
+				ybuf[x] = static_cast<uint8_t>(y);
+			if (y < t1)
+				ybuf[x + 1] = static_cast<uint8_t>(y);
+			continue;
+		}
+#endif
 		word_alias * p = reinterpret_cast<word_alias *>(fb + top * renderer::width + x);
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width / 2;
@@ -282,6 +341,9 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 		int32_t u = cu + mul_shift(z * (fx - rx), ic, 22) + du / 2;
 		int32_t v = cv + mul_shift(z * (fyw - ry), ic, 22) + dv / 2;
 		int32_t a = (cy << ys_bits) + eye * ys;
+#ifdef RENDER_DEPTH
+		line_depth = static_cast<uint16_t>(renderer::depth_k / z);
+#endif
 #ifdef GROUND_ARM
 		line_args L = { fb, u, v, du, dv, a, hstep * ys, step_cmap[i], cells, ybuf };
 		if (z < pairs_z)
