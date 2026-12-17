@@ -31,6 +31,7 @@ CELL = 32.0           # map units between samples: twice a player's half width, 
                       # grown for a player's footprint (tools/grow_ground.cpp) fits it exactly
 GRID = 512            # cells a side, the island and its margin (a power of two: map::ground)
 MARGIN = 128          # water cells before the island on each axis; at least as many after
+ISLAND = GRID - 2 * MARGIN  # cells a side the island may have: the grid with no margin (finish)
 UNITS_PER_METRE = 40  # the maps' scale: 0.025 m a unit
 WATER_RGB = (38, 89, 115)  # island.tscn's water colour, as it looks from above
 
@@ -147,6 +148,54 @@ def pack(index, heights, x0, y0, spacing, sky_index, seabed, grow_tool=None):
     if grow_tool:
         section += grow(grow_tool, section)
     return section
+
+
+HEAD = "2iiiiiiiHBB"  # map::ground, up to its cells
+HULL = "7i6HI"  # map::ground_hull
+HULLS = 3  # map::ground_hull_count
+
+
+def finish(section, trim=False, order="<"):
+    """pack()'s section for another reader. trim: only the island's own cells, ISLAND a side
+    with no margin, for the fx-CG50, whose renderer (src/ground.cpp's C lines) takes a sample
+    off the grid for the sea, and whose add-in has no room for the margin. order: the byte order
+    (">" for the fx-CG50). The walk's grids stay as they are, all of them, so the walk is the
+    same: only where they sit in the section, and their byte order, change."""
+    if not trim and order == "<":
+        return section
+    hs = struct.calcsize("<" + HEAD)
+    head = list(struct.unpack_from("<" + HEAD, section))
+    size = head[8]
+    n = size * size
+    cells = np.frombuffer(section, "<u2", n, hs).reshape(size, size)
+    floor = np.frombuffer(section, np.uint8, n, hs + 2 * n).reshape(size, size)
+    end = hs + 3 * n
+    if trim:
+        sea = cells[0, 0]
+        keep = np.zeros((size, size), bool)
+        keep[MARGIN:MARGIN + ISLAND, MARGIN:MARGIN + ISLAND] = True
+        if (cells[~keep] != sea).any() or floor[~keep].any():
+            raise SystemExit("ground: the margin is not all sea over the deepest water: it can't be trimmed")
+        cells, floor = cells[keep].reshape(ISLAND, ISLAND), floor[keep].reshape(ISLAND, ISLAND)
+        if (np.concatenate([cells[0], cells[-1], cells[:, 0], cells[:, -1]]) != sea).any():
+            raise SystemExit("ground: the island's own rim is not all sea: off the grid can't be the sea")
+        head[0] += MARGIN * head[2]
+        head[1] += MARGIN * head[2]
+        head[8] = ISLAND
+        head[9] = ISLAND.bit_length() - 1
+    out = struct.pack(order + HEAD, *head) + cells.astype(order + "u2").tobytes() + floor.tobytes()
+    if len(section) == end:
+        return out
+    at = end + (-end % 4)  # the grids' records, from a 4-byte boundary (map::ground::hulls)
+    pad = bytes(-len(out) % 4)
+    moved = len(out) + len(pad) - at
+    records = b""
+    for h in range(HULLS):
+        r = list(struct.unpack_from("<" + HULL, section, at + h * struct.calcsize("<" + HULL)))
+        r[-1] += moved
+        records += struct.pack(order + HULL, *r)
+    heights = np.frombuffer(section, "<u2", offset=at + HULLS * struct.calcsize("<" + HULL))
+    return out + pad + records + heights.astype(order + "u2").tobytes()
 
 
 def grow(tool, section):

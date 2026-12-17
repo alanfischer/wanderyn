@@ -14,30 +14,55 @@ find_package(Gint 2.9 REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(GBA ${CMAKE_CURRENT_SOURCE_DIR}/../gba)
-set(MAP_BSP ${CMAKE_CURRENT_SOURCE_DIR}/../assets/maps/cathedral.bsp CACHE FILEPATH "The map")
-set(MAP_WAD ${CMAKE_CURRENT_SOURCE_DIR}/../assets/maps/textures.wad CACHE FILEPATH "Its textures")
-set(MAP_BLOB ${CMAKE_CURRENT_BINARY_DIR}/map_be.bin)
-set(HULL_BLOB ${CMAKE_CURRENT_BINARY_DIR}/hulls_be.bin)
+set(ASSETS ${CMAKE_CURRENT_SOURCE_DIR}/../assets)
+set(CATHEDRAL_BSP ${ASSETS}/maps/cathedral.bsp)
+set(ISLAND_BSP ${ASSETS}/maps/island.bsp)
+set(ISLAND_GROUND ${ASSETS}/models/maps/terrain.glb)
+set(MAP_WAD ${ASSETS}/maps/textures.wad)
+set(CATHEDRAL_BLOB ${CMAKE_CURRENT_BINARY_DIR}/cathedral_be.bin)
+set(CATHEDRAL_HULLS ${CMAKE_CURRENT_BINARY_DIR}/cathedral_hulls_be.bin)
+set(ISLAND_BLOB ${CMAKE_CURRENT_BINARY_DIR}/island_be.bin)
+set(ISLAND_HULLS ${CMAKE_CURRENT_BINARY_DIR}/island_hulls_be.bin)
 set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/../extern)
 set(TABLES ${CMAKE_CURRENT_BINARY_DIR}/tables.h)
+# A host C++ compiler, for grow_ground (the island's walk grids); the fxSDK's is the calculator's.
+set(HOST_CXX c++ CACHE STRING "A C++ compiler for the build machine")
+set(GROW_GROUND ${CMAKE_CURRENT_BINARY_DIR}/grow_ground)
 
 # The sine and reciprocal tables the renderer reads (tables.h).
 add_custom_command(OUTPUT ${TABLES}
   COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/gen_tables.py ${TABLES}
   DEPENDS ${GBA}/tools/gen_tables.py)
 
-# The map, big-endian: the SH4 runs add-ins big-endian and the renderer reads the blob in place.
-add_custom_command(OUTPUT ${MAP_BLOB}
-  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert.py ${MAP_BSP} ${MAP_WAD} --big-endian -o ${MAP_BLOB}
-  DEPENDS ${GBA}/tools/convert.py ${GBA}/tools/ground.py ${MAP_BSP} ${MAP_WAD})
+# The maps, big-endian: the SH4 runs add-ins big-endian and the renderer reads a blob in place.
+# The cathedral as the GBA has it; the island as gba/Makefile builds it (its sky and fog), but with
+# its ground trimmed to the island's own cells (--ground-trim): the GBA's margin of water would
+# take the add-in past gint's 2 MB.
+add_custom_command(OUTPUT ${CATHEDRAL_BLOB}
+  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert.py ${CATHEDRAL_BSP} ${MAP_WAD} --big-endian -o ${CATHEDRAL_BLOB}
+  DEPENDS ${GBA}/tools/convert.py ${CATHEDRAL_BSP} ${MAP_WAD})
 
-# Its collision hulls (the BSP's clipnode trees, hulls 0 to 3), big-endian too.
-add_custom_command(OUTPUT ${HULL_BLOB}
-  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert_hulls.py ${MAP_BSP} --big-endian -o ${HULL_BLOB}
-  DEPENDS ${GBA}/tools/convert_hulls.py ${MAP_BSP})
+add_custom_command(OUTPUT ${GROW_GROUND}
+  COMMAND ${HOST_CXX} -O2 -std=c++17 -I${EXTERN}/hop-godot/extern/hop/include -I${EXTERN}/hop-godot/src
+    -I${GBA}/src ${GBA}/tools/grow_ground.cpp -o ${GROW_GROUND}
+  DEPENDS ${GBA}/tools/grow_ground.cpp ${GBA}/src/map.h)
+
+add_custom_command(OUTPUT ${ISLAND_BLOB}
+  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert.py ${ISLAND_BSP} ${MAP_WAD} --ground ${ISLAND_GROUND}
+    --sky-rgb 150 180 205 --fog 1000 2000 --grow-ground ${GROW_GROUND} --ground-trim --big-endian -o ${ISLAND_BLOB}
+  DEPENDS ${GBA}/tools/convert.py ${GBA}/tools/ground.py ${GROW_GROUND} ${ISLAND_BSP} ${ISLAND_GROUND} ${MAP_WAD})
+
+# Their collision hulls (the BSPs' clipnode trees, hulls 0 to 3), big-endian too.
+add_custom_command(OUTPUT ${CATHEDRAL_HULLS}
+  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert_hulls.py ${CATHEDRAL_BSP} --big-endian -o ${CATHEDRAL_HULLS}
+  DEPENDS ${GBA}/tools/convert_hulls.py ${CATHEDRAL_BSP})
+add_custom_command(OUTPUT ${ISLAND_HULLS}
+  COMMAND ${Python3_EXECUTABLE} ${GBA}/tools/convert_hulls.py ${ISLAND_BSP} --big-endian -o ${ISLAND_HULLS}
+  DEPENDS ${GBA}/tools/convert_hulls.py ${ISLAND_BSP})
 
 configure_file(src/mapdata.S.in ${CMAKE_CURRENT_BINARY_DIR}/mapdata.S @ONLY)
-set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/mapdata.S PROPERTIES OBJECT_DEPENDS "${MAP_BLOB};${HULL_BLOB}")
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/mapdata.S PROPERTIES
+  OBJECT_DEPENDS "${ISLAND_BLOB};${ISLAND_HULLS};${CATHEDRAL_BLOB};${CATHEDRAL_HULLS}")
 
 set(SOURCES
   src/demo.cpp

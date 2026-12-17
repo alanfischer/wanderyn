@@ -22,10 +22,18 @@ using platform::screen_w;
 uint16_t fb[renderer::width * renderer::max_rows];
 uint16_t rgb[256]; // the map's palette as RGB565
 
+level levels[num_levels];
+int level_now = island;
+// The island's way into the cathedral: island.map's wanderyn_story "LoadLevel2". The game loads
+// the cathedral when the player comes within 2 m (exit_reach) of it (story_manager.gd).
+constexpr int32_t exit_units[3] = { 992, 3144, -176 };
+const char * banner = nullptr; // the map's name, shown a while on entering it
+uint32_t banner_us = 0;
+
 int view_index = 0;
 renderer::camera cam;
 int32_t yaw8, pitch8; // Q8 angles, 1024 to a turn
-// EXE steps through these benchmark cameras (the cathedral's busiest views), then the rest.
+// In the cathedral, EXE steps through these benchmark cameras (its busiest views), then the rest.
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
 int tour_pos = 0;
@@ -202,6 +210,12 @@ void draw_hud() {
 	p = hud::cat(p, views[view_index].label);
 	hud::cat(p, flying ? " FLY" : " WALK");
 	hud::text(fb, 2, 2, line);
+	if (banner_us && banner) {
+		int n = 0;
+		while (banner[n])
+			n++;
+		hud::text(fb, (renderer::width - n * 4) / 2, renderer::view_rows() / 3, banner);
+	}
 	if (help_us) {
 		int y = renderer::view_rows() - 36;
 		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK");
@@ -230,19 +244,56 @@ void set_flying(bool f) {
 		land();
 }
 
+// Within exit_reach of the island's way into the cathedral: the player walking, the camera flying.
+bool at_exit() {
+	int32_t o[3], e[3];
+	if (flying)
+		memcpy(o, cam.pos, sizeof o);
+	else
+		walk::origin(o);
+	exit_point(e);
+	int64_t d2 = 0;
+	for (int i = 0; i < 3; i++) {
+		const int64_t d = (o[i] - e[i]) >> 8; // Q8, so the squares stay in range
+		d2 += d * d;
+	}
+	return d2 < static_cast<int64_t>(exit_reach << 8) * (exit_reach << 8);
+}
+
 } // namespace
 
-bool init(const uint8_t * blob, const uint8_t * hulls) {
-	if (!renderer::init(blob) || !walk::init(blob, hulls))
+bool init(const level & island_level, const level & cathedral_level) {
+	levels[island] = island_level;
+	levels[cathedral] = cathedral_level;
+	view_index = 0;
+	if (!enter(island))
 		return false;
+	help_us = 4000000;
+	last_ticks = platform::ticks();
+	return true;
+}
+
+bool enter(int l) {
+	if (!renderer::init(levels[l].map) || !walk::init(levels[l].map, levels[l].hulls))
+		return false;
+	level_now = l;
 	const uint16_t * pal = renderer::palette();
 	for (int i = 0; i < 256; i++)
 		rgb[i] = to_rgb565(pal[i]);
-	set_view(0);
-	tour_pos = -1;
-	jump_to(0); // the player start; EXE then tours the busiest views
-	last_ticks = platform::ticks();
+	set_view(view_index); // renderer::init sets its own
+	tour_pos = -1; // EXE then tours the map's cameras
+	flying = false;
+	jump_to(0); // the player start, as in the game: on the island, the lifeboat at its south tip
+	banner = l == island ? "THE ISLAND" : "THE CATHEDRAL";
+	banner_us = 2000000;
 	return true;
+}
+
+int current_level() { return level_now; }
+
+void exit_point(int32_t p[3]) {
+	for (int i = 0; i < 3; i++)
+		p[i] = exit_units[i] << 16;
 }
 
 void set_view(int v) {
@@ -251,6 +302,16 @@ void set_view(int v) {
 }
 
 int current_view() { return view_index; }
+
+void place(const int32_t eye[3], int yaw) {
+	memcpy(cam.pos, eye, sizeof cam.pos);
+	cam.yaw = yaw & 1023;
+	cam.pitch = 0;
+	yaw8 = cam.yaw << 8;
+	pitch8 = 0;
+	if (!flying)
+		land();
+}
 
 void jump_to(int i) {
 	cam = renderer::get_camera(i % renderer::num_cameras());
@@ -261,11 +322,11 @@ void jump_to(int i) {
 }
 
 namespace {
-// The next camera on the tour; a map with fewer cameras (not the cathedral) just counts up.
+// The next camera: the cathedral's tour, then (and elsewhere) the map's cameras in turn.
 void next_camera() {
 	tour_pos++;
 	int n = renderer::num_cameras();
-	jump_to(n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
+	jump_to(level_now == cathedral && n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
 }
 } // namespace
 
@@ -283,6 +344,7 @@ bool frame() {
 		fps_frames = fps_us = 0;
 	}
 	help_us = help_us > info.frame_us ? help_us - info.frame_us : 0;
+	banner_us = banner_us > info.frame_us ? banner_us - info.frame_us : 0;
 
 	uint32_t k = keys();
 	uint32_t pressed = k & ~held_before;
@@ -304,6 +366,8 @@ bool frame() {
 		fly(k, info.frame_us);
 	else
 		walk_frame(k, info.frame_us);
+	if (level_now == island && at_exit())
+		enter(cathedral); // into the cathedral, as the game does
 
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);

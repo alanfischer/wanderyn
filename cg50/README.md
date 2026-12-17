@@ -1,22 +1,29 @@
-# Wanderyn on the Casio fx-CG50: the cathedral demo
+# Wanderyn on the Casio fx-CG50: the island and cathedral demo
 
 A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Graph 90+E): the GBA
-spike's software renderer, unchanged, in the cathedral on the calculator's colour screen, and
-the GBA walk's player in it: pmove's movement with hop::lite collision against the map's BSP
-hulls, so you run, jump, climb stairs and slide along walls. F4 switches to flying through
-walls. The renderer's 120-column frame is scaled up to fill most of the 396 × 224 display.
+spike's software renderer, unchanged, on the calculator's colour screen, and the GBA walk's
+player in it: pmove's movement with hop::lite collision against the map's BSP hulls and the
+island's ground, so you run, jump, climb stairs and slide along walls. F4 switches to flying
+through walls. The renderer's 120-column frame is scaled up to fill most of the 396 × 224
+display.
 
-![The demo on the PC simulator: walking up a corridor and stopping at a wall, flying out over the map, the three views, and walking again from the start](docs/sim.png)
+The demo starts as the game does, on the island at the lifeboat (the game's player start, the
+south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
+hole at the foot of the stone tower's north wall, by a small torch. Drop into it (or fly close
+to it) and the cathedral loads, within 2 m of the point the game uses (`LoadLevel2` in
+`story_manager.gd`).
+
+![The demo on the PC simulator: the island from the lifeboat, running and flying over it, dropping into the hole by the tower, and walking in the cathedral](docs/sim.png)
 
 ## Status
 
 | | |
 |---|---|
-| Code | `src/demo.cpp` (walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
-| PC simulator (`make sim`) | Runs: the frames above. Its walk check prints the GBA walk's `WALK_HASH` for the cathedral, `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
-| Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks the same 1200 ticks bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 347,096-byte add-in, using 193,072 bytes of static RAM |
-| On a calculator | The flying demo runs (first version). The walk is built and checked, not yet run on one |
+| Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
+| PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
+| Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,781,832-byte add-in (of the 2 MB an add-in may be), using 193,120 bytes of static RAM |
+| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
 need of a new CPU is the blobs in that CPU's byte order. The SH4 runs add-ins **big-endian**; the
@@ -64,14 +71,25 @@ cd cg50
 fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
 ```
 
-The build converts the cathedral and its hulls with `--big-endian`, generates the renderer's
-tables, and links both blobs into the add-in, where they are read in place.
+The build converts both maps and their hulls with `--big-endian`, generates the renderer's
+tables, and links the four blobs into the add-in, where they are read in place. The island's
+ground is converted with `--ground-trim` (below), which needs a host C++ compiler for
+`grow_ground` (`HOST_CXX`, default `c++`).
+
+### Fitting the island
+
+An add-in may be at most 2 MB. The GBA's island blob is 1.9 MB, because its ground grid is
+512 × 512 cells with a 128-cell margin of open sea on every side, there so the GBA's ARM ground
+loop never reads off the grid. The calculator's ground loop is the C one, which draws sea off the
+grid instead, so `convert.py --ground-trim` keeps only the island's 256 × 256 cells (checking
+that everything it drops is sea) and moves the corner to match: a 1.3 MB blob. The ground's
+hull grids are separate data and are kept byte for byte, so the walk is the same, hash for hash.
 
 PC side, no calculator toolchain needed:
 
 ```sh
-make sim       # the demo on the PC, a scripted walk and flight: build/sim/*.ppm, build/sim.png,
-               # and the walk's WALK_HASH
+make sim       # the demo on the PC, a scripted walk and flight from the island into the
+               # cathedral: build/sim/*.ppm, build/sim.png, and each map's WALK_HASH
 make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 ```
 
@@ -94,9 +112,9 @@ make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 | 8 | jump | rise |
 | 2 | | sink |
 | ALPHA (held) | walk, not run | |
-| F4 | fly from here | walk from here (from the start if you're in a wall or outside the map) |
+| F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
 | F1 / F2 / F3 | view: BIG, GBA, FAST | the same |
-| EXE | stand at the next camera on a tour of the cathedral | fly to it |
+| EXE | in the cathedral: stand at the next camera on a tour of it | fly to it |
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
@@ -123,20 +141,23 @@ and 240 over that must be a whole even number (the renderer's `ky`), which leave
 
 ## Memory
 
-From the SH4 build: 318,420 bytes in the add-in (about 96 KB of code, the cathedral's
-175,088-byte blob and its 46,716 bytes of hulls, both read in place), and 193,072 bytes of static
-RAM (the renderer's buffers, the 38 KB frame, the walk's few KB), of gint's 491 KB.
+From the SH4 build: 1,753,156 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
+code, the island's 1,310,992-byte blob and its 122,980 bytes of hulls, and the cathedral's
+175,088-byte blob and its 46,716 bytes of hulls, all read in place. That leaves about 340 KB for
+the full port's code and data before blobs have to move out to files. Static RAM is 193,120
+bytes (the renderer's buffers, the 38 KB frame, the walk's few KB) of gint's 491 KB; the second
+map adds none, because only one is loaded at a time.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `src/demo.cpp`, `demo.h` | the demo: walk and flight, views, scaling onto the screen, HUD |
+| `src/demo.cpp`, `demo.h` | the demo: the island and the cathedral and the way between them, walk and flight, views, scaling onto the screen, HUD |
 | `src/walk.cpp`, `walk.h` | the player: pmove's move through a hop::lite world on the map's hulls (the GBA walk's, via `gba/src/lite_world.h`, `hull_blob.h`, `walk_script.h`) |
 | `src/platform.h` | what the demo needs of a platform: screen, keys, clock |
 | `src/platform_gint.cpp` | the calculator's, on gint; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |
-| `sim/main.cpp` | the PC's: a scripted walk and flight, frames to PPM, the walk's hash |
+| `sim/main.cpp` | the PC's: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
 | `CMakeLists.txt` | the fxSDK build |
 | `Makefile` | the simulator, the big-endian check, `make g3a` |
 | `assets-cg/` | the menu icons, 92 × 64, from a render of the nave |

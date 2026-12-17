@@ -51,7 +51,7 @@ constexpr int min_dz = 4;
 #endif
 constexpr int step_div = GROUND_STEP_DIV;
 constexpr int ys_bits = 12; // a step's rows per map unit of height, fy / z, in Q12
-constexpr int grid_shift = 9; // the grid is 512 cells a side (tools/ground.py)
+constexpr int grid_shift = 9; // the GBA's grid is 512 cells a side (tools/ground.py), its margin too
 #ifndef GROUND_PAIRS_Z
 #define GROUND_PAIRS_Z 256
 #endif
@@ -60,6 +60,10 @@ constexpr int pairs_z = GROUND_PAIRS_Z; // map units: from here on, one sample p
 // State, in EWRAM: IWRAM is kept for what the per-sample loop touches.
 const map::ground * g EWRAM_BSS;
 const uint16_t * cells EWRAM_BSS;
+// The C lines' grid: shift (size = 1 << shift) and, off it, the sea (cell 0, which is sea: a
+// grid without its margin, tools/ground.py's --ground-trim for the fx-CG50, has a rim of sea).
+int shift EWRAM_BSS;
+uint32_t sea EWRAM_BSS;
 const uint8_t * base_row EWRAM_BSS; // colormap row at full light: a lit colour as it is
 const uint8_t * fogmaps EWRAM_BSS;
 int fog_levels EWRAM_BSS;
@@ -107,8 +111,10 @@ extern "C" void ground_pairs_arm(const line_args * L);
 LINE_CODE void line(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const uint16_t * grid = cells;
+	const unsigned size = 1u << shift;
 	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
-		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
+		const unsigned col = static_cast<unsigned>(u >> 16), row = static_cast<unsigned>(v >> 16);
+		uint32_t cell = col < size && row < size ? grid[(row << shift) + col] : sea;
 		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
 		int top = ybuf[x];
 		if (y >= top)
@@ -135,8 +141,10 @@ typedef uint32_t __attribute__((may_alias)) word_alias;
 LINE_CODE void line_pairs(
     uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const uint16_t * grid = cells;
+	const unsigned size = 1u << shift;
 	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
-		uint32_t cell = grid[((v >> 16) << grid_shift) + (u >> 16)];
+		const unsigned col = static_cast<unsigned>(u >> 16), row = static_cast<unsigned>(v >> 16);
+		uint32_t cell = col < size && row < size ? grid[(row << shift) + col] : sea;
 		int32_t y = (a - static_cast<int32_t>(cell >> 8) * b) >> ys_bits;
 		int t0 = ybuf[x], t1 = ybuf[x + 1];
 		int top = t0 > t1 ? t0 : t1;
@@ -178,6 +186,10 @@ IWRAM_CODE void sky(uint16_t * fb, uint32_t c, int top) {
 	}
 }
 
+// The water round the island's 256 cells a side (tools/ground.py): 128 cells on the GBA's grid,
+// none on a grid trimmed for the fx-CG50.
+inline int margin_cells() { return g->size > 256 ? (g->size - 256) / 2 : 0; }
+
 inline int32_t mul_shift(int32_t a, int32_t b, int s) {
 	return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> s);
 }
@@ -189,9 +201,16 @@ COLD bool init(const map::header * hdr, const uint8_t * blob) {
 	if (!hdr->sec[map::sec_ground].count)
 		return true;
 	g = reinterpret_cast<const map::ground *>(blob + hdr->sec[map::sec_ground].offset);
+#ifdef GROUND_ARM
 	if (g->size != 1 << grid_shift || g->shift != grid_shift)
+		return false; // ground_arm.s reads a 512-cell grid, its margin taking every ray
+#else
+	if (g->shift > 15 || g->size != 1 << g->shift)
 		return false;
+#endif
 	cells = g->cells;
+	shift = g->shift;
+	sea = cells[0];
 	base_row = blob + hdr->sec[map::sec_colormap].offset + (map::light_levels - 1) * 256;
 	fog_end = 0;
 	fog_levels = 0;
@@ -217,9 +236,10 @@ COLD void set_view(int rows, int focal) {
 	fy = focal;
 	if (!g)
 		return;
-	// Without fog, as far as the margin of water lets a ray go.
-	int32_t margin = (g->cell >> 16) * ((g->size - 256) / 2);
-	int32_t far = fog_end ? fog_end : margin * 2 / 3;
+	// Without fog, as far as the margin of water lets a ray go; with no margin (off the grid is
+	// the sea), as far as the grid is wide.
+	int32_t margin = (g->cell >> 16) * margin_cells();
+	int32_t far = fog_end ? fog_end : (margin ? margin : (g->cell >> 16) * g->size) * 2 / 3;
 	int n = 0;
 	for (int32_t z = first_z; z < far && n < max_steps; n++) {
 		int level = fog_level_at(z);
@@ -245,7 +265,7 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	int32_t rx = fyw, ry = -fx; // right, as render.cpp's camera
 	// The camera in cells, Q16, kept over the island (inside the margin of water), where every
 	// ray to the far plane stays on the grid.
-	const int32_t lo = (g->size / 4) << 16, hi = (g->size * 3 / 4) << 16;
+	const int32_t lo = margin_cells() << 16, hi = (g->size - margin_cells()) << 16;
 	int32_t cu = static_cast<int32_t>((static_cast<int64_t>(cam[0] - g->corner[0]) * g->inv_cell) >> 24);
 	int32_t cv = static_cast<int32_t>((static_cast<int64_t>(cam[1] - g->corner[1]) * g->inv_cell) >> 24);
 	cu = cu < lo ? lo : cu > hi ? hi : cu;

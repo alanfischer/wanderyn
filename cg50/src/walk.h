@@ -13,8 +13,9 @@ namespace walk {
 // The player ticks 20 times a second, as on the GBA; the camera is drawn between the last two.
 inline constexpr uint32_t tick_us = 50000;
 
-// map: the renderer's blob; hulls: convert_hulls.py's, in the CPU's byte order. False if the hull
-// blob is rejected.
+// map: the renderer's blob; hulls: convert_hulls.py's, in the CPU's byte order. The player stands
+// at the map's start. Called again with another map, it starts over there. False if the hull blob
+// is rejected.
 bool init(const uint8_t * map, const uint8_t * hulls);
 
 // The player standing where the eye is (Q16 map units), still. False, and the player left where
@@ -29,6 +30,9 @@ int tick(int yaw, int forward, int side, bool jump, bool sprint);
 
 // The eye between the last two ticks, a (Q16) of the way from the one before to the last.
 void eye_between(int32_t a, int32_t eye[3]);
+
+// The player's origin, the centre of its box (Q16 map units).
+void origin(int32_t o[3]);
 
 bool on_ground();
 bool in_water();

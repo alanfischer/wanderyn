@@ -472,13 +472,14 @@ def main():
     ap.add_argument("--water", type=float, default=-5.0, help="the water's level, metres")
     ap.add_argument("--big-endian", action="store_true",
                     help="write the blob big-endian, for the fx-CG50 (cg50/)")
+    ap.add_argument("--ground-trim", action="store_true",
+                    help="the island's own cells only, no margin of water: for the fx-CG50 (cg50/), whose "
+                         "renderer draws the sea off the grid and whose add-in has no room for the margin")
     ap.add_argument("--grow-ground", metavar="TOOL",
                     help="tools/grow_ground.cpp, built: bakes the floor each hull walks on")
     args = ap.parse_args()
     global OUT
     if args.big_endian:
-        if args.ground:
-            sys.exit("--big-endian takes no --ground yet: the ground's hulls come from grow_ground, little-endian")
         OUT = ">"
 
     bsp = Bsp(args.bsp)
@@ -724,10 +725,11 @@ def main():
         if not args.grow_ground:
             sys.exit("--ground needs --grow-ground: the walk traces the floor its hulls grow")
         lit, heights, _, x0, y0, spacing, seabed = ground
-        if args.fog and args.fog[1] * math.sqrt(2) > ground_mod.MARGIN * spacing:
+        if args.fog and not args.ground_trim and args.fog[1] * math.sqrt(2) > ground_mod.MARGIN * spacing:
             sys.exit("--fog END is past the ground's margin of water: a ray could leave its grid")
         gidx = to_palette(palette, lit, True)
-        sections["ground"] = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index, seabed, args.grow_ground)
+        section = ground_mod.pack(gidx, heights, x0, y0, spacing, sky_index, seabed, args.grow_ground)
+        sections["ground"] = ground_mod.finish(section, args.ground_trim, OUT)
     else:
         sections["ground"] = b""
 

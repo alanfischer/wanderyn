@@ -1,4 +1,4 @@
-# From the cathedral demo to the full port, and Wizard Wars
+# From the island and cathedral demo to the full port, and Wizard Wars
 
 The GBA work was built to be carried: an integer renderer that reads its map in place, a
 fixed-point player move (pmove-godot's `src/pmove.h`), hop::lite for collision, and Python
@@ -23,13 +23,14 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 | Piece | Fate |
 |---|---|
 | `gba/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
-| `gba/src/ground.cpp` | Builds as is; its hulls need a big-endian converter (below) |
+| `gba/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island; the GBA's ARM loop is unchanged |
 | pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the demo's walk (`src/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
-| `tools/convert.py` | **Done:** `--big-endian` |
+| `tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
 | `tools/convert_hulls.py` | **Done:** `--big-endian` |
 | `tools/gen_tables.py` | As is (it writes C source, which has no byte order) |
-| The trace bench's blob (`tracedata.s`) and the ground's hulls (hop-godot's `grow_ground`) | Need big-endian output, like the map and hull blobs |
+| The ground's hulls (hop-godot's `grow_ground`) | **Done:** they're in the map blob, and `--big-endian` swaps them |
+| The trace bench's blob (`tracedata.s`) | Needs big-endian output, like the map and hull blobs |
 | `crt0.s`, `gba.ld`, `gba.h`, `main_gba.cpp` | GBA only. Their jobs belong to gint and a new `platform_gint.cpp` |
 
 ## The platform layer
@@ -52,8 +53,12 @@ PC first, and big-endian under qemu (`make sim-be`).
    big-endian, and `make sim-be` checks the walk bit for bit as well as the frames. Next on the
    calculator: read the HUD's R and T for each view, at 116 MHz and at the F4 overclock. Those
    decide the default view and whether the tick needs a faster divide.
-3. **Big-endian blobs for the rest:** the trace bench's blob and the ground's hulls.
-4. **The island:** the ground renderer and its hulls, on the larger screen.
+3. **Big-endian blobs for the rest:** the ground's hulls are done; the trace bench's blob is left.
+4. **The island:** done in the simulator. The demo starts on the island at the game's start
+   and loads the cathedral at the game's exit. The ground is trimmed to the island's 256 × 256
+   cells to fit the 2 MB add-in (`convert.py --ground-trim`), and the C ground loop draws sea
+   off the grid. Next on the calculator: the island's frame rate. On the GBA the island ran at
+   about 63% of the cathedral's speed, which would put BIG view at about 15 to 16 fps.
 5. **The full Wanderyn port:** game logic on top, using the extra RAM for what the GBA couldn't
    hold, and the keypad for what the D-pad couldn't reach.
 
@@ -75,8 +80,12 @@ first half. What the calculator changes in that plan:
 
 ## Risks
 
-- **The walk hasn't run on hardware yet.** The flying demo runs on a calculator. The walk builds
-  for the SH4 with no warnings and is checked on a PC and big-endian under qemu.
+- **The island hasn't run on hardware yet.** The cathedral runs on a calculator, flying and
+  walking (25 fps walking in BIG view). The island builds for the SH4 with no warnings and is
+  checked on a PC and big-endian under qemu.
+- **The 2 MB add-in limit.** Both maps leave about 340 KB. The full port's other maps and
+  assets will have to load from files in the storage memory (gint's BFile) rather than be
+  linked into the add-in.
 - **The cost of a full-screen update.** gint sends the 396 × 224 VRAM (177 KB) to the display
   every frame. The demo times the blit separately from the render (`demo::last_frame()`), so
   the first run tells how much of the frame it takes.

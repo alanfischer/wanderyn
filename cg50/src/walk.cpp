@@ -106,6 +106,11 @@ void eye_between(int32_t a, int32_t eye[3]) {
 	eye[2] += pmove::eye_above_origin << 16;
 }
 
+void origin(int32_t o[3]) {
+	for (int i = 0; i < 3; ++i)
+		o[i] = player_.origin[i].raw;
+}
+
 bool on_ground() { return player_.on_ground; }
 bool in_water() { return player_.in_water; }
 
