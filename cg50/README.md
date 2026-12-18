@@ -112,7 +112,7 @@ make sim PHYSICS=hop                                # the PC sim on full hop (ma
 ```
 
 The full-hop add-in has its own name, so both can sit on the calculator side by side. Full hop
-traces the same level shapes as lite (through hop's `lite_traceable`), so the two walk the same:
+traces the same level shapes as lite (a lite traceable is hop's `simple_traceable`, which a hop shape takes as is), so the two walk the same:
 the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop` builds the PC
 `walk_host` only; the cart has no IWRAM left for full hop.
 
