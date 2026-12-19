@@ -100,6 +100,22 @@ make sim       # the demo on the PC, a scripted walk and flight from the island 
 make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 ```
 
+### Full hop or hop::lite
+
+The walk runs on `hop::lite` by default. One switch moves it to the full `hop` simulator, with the
+same level, player and code (`native/src/walk_player.h` picks the world):
+
+```sh
+fxsdk build-cg -c -DPHYSICS=hop && fxsdk build-cg   # -> cg50/WandHop.g3a, "Wanderyn hop"
+fxsdk build-cg -c -DPHYSICS=lite && fxsdk build-cg  # back to Wanderyn.g3a
+make sim PHYSICS=hop                                # the PC sim on full hop (make clean first)
+```
+
+The full-hop add-in has its own name, so both can sit on the calculator side by side. Full hop
+traces the same level shapes as lite (a lite traceable is hop's `simple_traceable`, which a hop shape takes as is), so the two walk the same:
+the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop` builds the PC
+`walk_host` only; the cart has no IWRAM left for full hop.
+
 ## Install on the calculator
 
 1. Connect the fx-CG50 to the computer with its USB cable.
