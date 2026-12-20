@@ -40,10 +40,11 @@ What goes in, and how it changes on the way:
   story      the map's story points (its wanderyn_story entities): a name of up to 11
              characters (targetname), its number, and where it is, Q16 map units. The story
              (native/src/story.h) reads them, as the game's story_manager.gd does.
-  things     the map's soldiers and props (wanderyn_monster_soldier, wanderyn_item_* and
-             wanderyn_weapon_* entities): its kind (the classname's last word, capitalised:
-             "Soldier", "Torch") and its targetname, each up to 11 characters, its body
-             (skin), its yaw (1024 to a turn) and its origin, Q16 map units.
+  things     the map's soldiers, props and effects (wanderyn_monster_soldier, wanderyn_item_*,
+             wanderyn_weapon_* and wanderyn_effect entities): its kind (the classname's last
+             word, capitalised: "Soldier", "Torch", "Effect") and its targetname, each up to 11
+             characters, its body (skin; an effect's type), its yaw (1024 to a turn) and its
+             origin, Q16 map units.
 
 The layout is described by `HEADER` below and mirrored by native/src/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
@@ -731,12 +732,12 @@ def main():
         struct.pack(OUT + "12shh3i", e.get("targetname", "").encode("latin1")[:11],
                     int(e.get("number", "0")), 0, *(q16(float(c)) for c in e["origin"].split()))
         for e in story)
-    things = [e for e in ents if e.get("classname") == "wanderyn_monster_soldier"
+    things = [e for e in ents if e.get("classname") in ("wanderyn_monster_soldier", "wanderyn_effect")
               or e.get("classname", "").startswith(("wanderyn_item_", "wanderyn_weapon_"))]
     sections["things"] = b"".join(
         struct.pack(OUT + "12s12shh3i", e["classname"].rsplit("_", 1)[1].capitalize().encode("latin1")[:11],
                     e.get("targetname", "").encode("latin1")[:11],
-                    int(e.get("body", "0")), round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
+                    int(e.get("body", e.get("type", "0"))), round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
                     *(q16(float(c)) for c in e["origin"].split()))
         for e in things)
     sections["fog"] = fog[0] if fog else b""

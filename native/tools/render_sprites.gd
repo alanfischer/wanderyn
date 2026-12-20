@@ -38,7 +38,7 @@ const SHEETS := [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
 			["run", { "": "run" }, 6, 120],
 			["talk", { "": "talk" }, 3, 250]] },
-	{ "name": "Torch", "folder": "Props", "scene": "res://scenes/entities/torch.tscn" },
+	{ "name": "Torch", "folder": "Props", "scene": "res://scenes/entities/torch.tscn", "hide": ["Flame"] },
 	{ "name": "Talltorch", "folder": "Props", "scene": "res://scenes/entities/talltorch.tscn" },
 	{ "name": "Candle", "folder": "Props", "scene": "res://scenes/entities/candle.tscn" },
 	{ "name": "Book", "folder": "Props", "scene": "res://scenes/entities/book.tscn" },
@@ -47,6 +47,11 @@ const SHEETS := [
 	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn" },
 	{ "name": "Lifeboat", "folder": "Props", "scene": "res://scenes/entities/lifeboat.tscn" },
 	{ "name": "Portal", "folder": "Props", "scene": "res://scenes/entities/portal.tscn" },
+	# The fires, by wanderyn_effect type: 0 a wall torch's (the torch carries it), 1 a tall
+	# torch's, 2 a campfire.
+	{ "name": "Torchfire", "folder": "Fire", "fire": 0 },
+	{ "name": "Tallfire", "folder": "Fire", "fire": 1 },
+	{ "name": "Campfire", "folder": "Fire", "fire": 2 },
 ]
 
 var viewport: SubViewport
@@ -105,6 +110,8 @@ func _bounds(node: Node3D) -> AABB:
 
 
 func _render(s: Dictionary) -> Array:
+	if s.has("fire"):
+		return await _render_fire(s)
 	var thing: Node3D = (load(s["scene"]) as PackedScene).instantiate()
 	if s.has("ent") and thing.has_method("setup"):
 		thing.setup(s["ent"])
@@ -115,6 +122,8 @@ func _render(s: Dictionary) -> Array:
 	await process_frame
 	thing.set_physics_process(false)
 	thing.set_process(false)
+	for hidden in s.get("hide", []): # drawn as sprites of their own
+		thing.get_node(hidden).visible = false
 	var anims: Array = s.get("anims", [["idle", {}, 1, 1000]])
 	var player: AnimationPlayer = thing.get("animation_player") if "animation_player" in thing else null
 
@@ -162,10 +171,47 @@ func _render(s: Dictionary) -> Array:
 	return [sheet, info]
 
 
-## SS x SS pixels to one, by area with alpha weighting.
-func _shrink(src: Image, cell: int) -> Image:
+## A fire: its flame tongues (no sparks), frame by frame through the loop of its sprite's frames,
+## seen from the front. The cell's middle column and bottom row are the fire's origin.
+func _render_fire(s: Dictionary) -> Array:
+	var flame: Node3D = (load("res://scripts/flame.gd") as GDScript).new()
+	flame.setup({ "type": str(s["fire"]) })
+	flame.sparks = false
+	flame.sound = false
+	viewport.add_child(flame)
+	await process_frame
+	flame.set_process(false)
+	var size: Vector2 = flame.sprite_size
+	var lift: float = flame.position.y
+	var count: int = flame.sprite_frames.get_frame_count(&"default")
+	var fps: float = flame.SPRITE_FPS
+	var span := maxf(size.y + lift, size.x * 2.0) * 1.1
+	var cell := mini(MAX_CELL, ceili(span / DENSITY))
+	viewport.size = Vector2i(cell * SS, cell * SS)
+	camera.size = span
+	camera.position = Vector3(0, span / 2.0, 50)
+	camera.look_at(Vector3(0, span / 2.0, 0))
+	var sheet := Image.create(cell * count, cell, false, Image.FORMAT_RGBA8)
+	for f in count:
+		flame._time = f / fps
+		flame._process(0.0)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		sheet.blit_rect(_shrink(viewport.get_texture().get_image(), cell, true),
+				Rect2i(0, 0, cell, cell), Vector2i(f * cell, 0))
+	flame.queue_free()
+	await process_frame
+	var info := { "cell": cell, "span": span, "below": 0, "dirs": 1, "blend": "add",
+		"anims": [["idle", count, roundi(1000.0 / fps)]] }
+	return [sheet, info]
+
+
+## SS x SS pixels to one, by area with alpha weighting. Added (glow): the light the block gives,
+## shown where there is any to speak of.
+func _shrink(src: Image, cell: int, added := false) -> Image:
 	src.convert(Image.FORMAT_RGBA8)
 	var out := Image.create(cell, cell, false, Image.FORMAT_RGBA8)
+	var n := float(SS * SS)
 	for y in cell:
 		for x in cell:
 			var r := 0.0
@@ -179,6 +225,10 @@ func _shrink(src: Image, cell: int) -> Image:
 					g += c.g * c.a
 					b += c.b * c.a
 					cover += c.a
-			if cover > 0:
-				out.set_pixel(x, y, Color(r / cover, g / cover, b / cover, cover / (SS * SS)))
+			if added:
+				var glow := Color(r / n, g / n, b / n, 1.0)
+				if maxf(glow.r, maxf(glow.g, glow.b)) > 0.06:
+					out.set_pixel(x, y, glow)
+			elif cover > 0:
+				out.set_pixel(x, y, Color(r / cover, g / cover, b / cover, cover / n))
 	return out

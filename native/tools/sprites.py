@@ -6,16 +6,18 @@ to an entry.
 
     sprites.py SHEET.png... [--big-endian] -o OUT
 
-Each sheet is 8 rows, one a direction the sprite is seen from, of square cells; its .json gives
-the cell's size in pixels and span in metres, `below` (the rows under the thing's origin, which
-is on the cell's middle column) and the animations (a name, columns, and ms a column shows). The
+Each sheet is 8 rows, one a direction the sprite is seen from (or one row, "dirs": 1, for a
+billboard that looks the same from every side), of square cells; its .json gives the cell's size
+in pixels and span in metres, `below` (the rows under the thing's origin, which is on the cell's
+middle column), the animations (a name, columns, and ms a column shows), and "blend": "add" for
+a sprite that adds its light to what is behind it (a fire). The
 sheets in one OUT must agree on all of that. A pixel is drawn where it is at least half covered,
 in one of its sheet's 15 colours (RGB565, chosen for that sheet), four bits a pixel.
 
 The output, which native/src/sprites.h reads in place (every offset from its start):
 
-  header     magic, version, sheets, dirs, columns, cell, anims, below, span (Q16 map units a
-             cell covers up and across)
+  header     magic, version, sheets, dirs, columns, cell, anims, below, flags (1: added), a pad,
+             span (Q16 map units a cell covers up and across)
   anims      first column, columns, and ms a column shows (a loop), for each animation
   sheets     a name of up to 11 characters (the sheet's file name, capitalised: "Bob"), the
              offset of its frame table, and its 16 colours (0 is never drawn)
@@ -34,8 +36,8 @@ import numpy as np
 from PIL import Image
 
 MAGIC = 0x53505232  # "SPR2"
-VERSION = 2
-DIRS = 8
+VERSION = 3
+FLAG_ADD = 1  # added to what is behind (a fire's glow), not drawn over it
 UNITS_PER_METRE = 40
 # The animations the native builds know, in sprites.h's order. A sheet without one plays its first.
 ANIM_NAMES = ["idle", "run", "talk"]
@@ -100,6 +102,7 @@ def main():
         info = meta
         CELL = meta["cell"]
         COLUMNS = sum(a[1] for a in meta["anims"])
+        DIRS = meta.get("dirs", 8)
         img = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32)
         if img.shape != (CELL * DIRS, CELL * COLUMNS, 4) or CELL > 254:
             sys.exit(f"{path}: expected {CELL * COLUMNS} x {CELL * DIRS}, cells under 255")
@@ -114,8 +117,9 @@ def main():
                 ys, xs = slice(dr * CELL, (dr + 1) * CELL), slice(c * CELL, (c + 1) * CELL)
                 frames.append(frame(idx[ys, xs], alpha[ys, xs], out, CELL))
 
-    head = struct.pack(out + "IIHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIM_NAMES),
-                       info["below"], round(info["span"] * UNITS_PER_METRE * 65536))
+    flags = FLAG_ADD if info.get("blend") == "add" else 0
+    head = struct.pack(out + "IIHHHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIM_NAMES),
+                       info["below"], flags, 0, round(info["span"] * UNITS_PER_METRE * 65536))
     columns = {}
     first = 0
     for name, n, ms in info["anims"]:

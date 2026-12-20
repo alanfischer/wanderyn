@@ -38,9 +38,9 @@ MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
 # The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
-# soldiers' and props' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
+# soldiers', props' and fires' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
 # has rendered from the game's scenes into these folders.
-SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props
+SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire
 SHEETS := $(basename $(notdir $(foreach d,$(SPRITE_DIRS),$(wildcard $(d)/*.png))))
 vpath %.png $(SPRITE_DIRS)
 vpath %.json $(SPRITE_DIRS)

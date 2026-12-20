@@ -1,8 +1,9 @@
 // What a map's things do on a native build: the story's soldiers (Bob, Jeff and Fred on the
 // island), where the map puts them, the story's commands carried out (walking to its points,
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
-// puts them (the lifeboat and the weapons, which fall into place in the game, on the ground). All
-// are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
+// puts them (the lifeboat and the weapons, which fall into place in the game, on the ground), and
+// its fires (its wanderyn_effect fires, and each wall torch's own), which burn. All are drawn as
+// sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
 // this in Godot; this is the same as far as a demo needs. Soldiers walk straight to a point over
 // the island's ground (no physics: nothing stops them), and a line is a caption shown for as long
 // as the game's recording of it plays. The portal shows when the story says.
@@ -20,6 +21,19 @@
 namespace cast {
 
 constexpr int32_t metre = 40 << 16; // Q16 map units
+// sin of a (1024 to a turn), Q14: a quarter wave by its own Taylor series, plenty for placing.
+inline int32_t sin1024(int a) {
+	a &= 1023;
+	const bool neg = a >= 512;
+	a &= 511;
+	if (a > 256)
+		a = 512 - a;
+	// x in radians, Q14: a 2 pi / 1024
+	const int64_t x = int64_t(a) * 102944 / 1024; // 2 pi in Q14 is 102944
+	const int64_t x2 = x * x >> 14, x3 = x2 * x >> 14, x5 = x3 * x2 >> 14, x7 = x5 * x2 >> 14;
+	const int32_t s = static_cast<int32_t>(x - x3 / 6 + x5 / 120 - x7 / 5040);
+	return neg ? -s : s;
+}
 constexpr int32_t walk_speed = metre * 13 / 8, run_speed = metre * 19 / 4; // a second: soldier.gd's
 constexpr int32_t arrive = metre; // soldier.gd's target_distance: stops this near a point
 constexpr int turn_rate = 5; // soldier.gd's turn_speed: the yaw closes this much of the gap a second
@@ -44,8 +58,13 @@ struct prop {
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
 	bool portal = false; // shown when the story says
+	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 };
-constexpr int max_props = 32;
+constexpr int max_props = 48;
+
+// A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
+// along the torch's +Z (its sprite's row 0), in Q16 map units.
+constexpr int32_t torch_fire_up = metre * 6 / 5, torch_fire_out = metre * 13 / 20;
 
 struct soldier {
 	bool here = false;
@@ -86,8 +105,15 @@ public:
 				memcpy(s.pos, t[i].pos, sizeof s.pos);
 				s.pos[2] = feet_at(s.pos);
 				s.yaw = yaw << 8;
+			} else if (strcmp(t[i].kind, "Effect") == 0) {
+				// A tall torch's fire or a campfire; a wall torch's comes with the torch, and the
+				// portal's swirl isn't drawn.
+				static const char * const fires[] = { nullptr, "Tallfire", "Campfire" };
+				if (t[i].body >= 1 && t[i].body <= 2)
+					add_fire(fires[t[i].body], t[i].pos);
 			} else if (num_props_ < max_props) {
 				prop & p = props_[num_props_];
+				p = prop {};
 				p.sheet = sprites::sheet_of(t[i].kind);
 				if (p.sheet < 0)
 					continue;
@@ -96,6 +122,11 @@ public:
 				p.yaw = yaw;
 				p.portal = strcmp(t[i].kind, "Portal") == 0;
 				p.shown = !p.portal;
+				if (strcmp(t[i].kind, "Torch") == 0) {
+					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, cos1024(yaw)),
+					                        p.pos[1] + mul(torch_fire_out, sin1024(yaw)), p.pos[2] + torch_fire_up };
+					add_fire("Torchfire", at);
+				}
 				// What falls into place in the game (its RigidBody3D) falls here too, to the first
 				// floor under it: the map's solid, or the ground or the water.
 				if (strcmp(t[i].kind, "Lifeboat") == 0 || strcmp(t[i].kind, "Sword") == 0 ||
@@ -157,6 +188,7 @@ public:
 
 	// dt_ms on: walking, turning, speaking, animating. f: where everyone and every point is.
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
+		clock_ms_ += dt_ms;
 		for (int a = story::bob; a < story::actors; a++) {
 			soldier & s = cast_[a];
 			if (!s.here)
@@ -217,8 +249,9 @@ public:
 				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
 		}
 		for (int i = 0; i < num_props_; i++)
-			if (props_[i].shown)
-				add(props_[i].sheet, 0, props_[i].yaw, props_[i].pos);
+			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
+				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
+				    props_[i].yaw, props_[i].pos);
 		for (int i = 0; i < n; i++)
 			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
 	}
@@ -248,6 +281,7 @@ private:
 	soldier cast_[story::actors];
 	prop props_[max_props];
 	int num_props_ = 0;
+	uint32_t clock_ms_ = 0;
 	bool has_ground_ = false;
 	ground_trace::field floor_ {};
 	int32_t water_ = 0;
@@ -260,6 +294,19 @@ private:
 	int32_t feet_at(const int32_t pos[3]) const {
 		return has_ground_ ? ground_trace::height(floor_, pos[0], pos[1]) : pos[2] - (36 << 16);
 	}
+	void add_fire(const char * sheet_name, const int32_t at[3]) {
+		const int sheet = sprites::sheet_of(sheet_name);
+		if (sheet < 0 || num_props_ == max_props)
+			return;
+		prop & p = props_[num_props_++];
+		p = prop {};
+		p.sheet = sheet;
+		memcpy(p.pos, at, sizeof p.pos);
+		p.burns = true;
+	}
+	static int32_t mul(int32_t a, int32_t q14) { return static_cast<int32_t>((int64_t(a) * q14) >> 14); }
+	static int32_t cos1024(int a) { return sin1024(a + 256); }
+
 	// pos falls until it meets the map's solid, or the ground or the water, a few metres at most.
 	void drop(int32_t pos[3]) const {
 		int32_t floor = pos[2] - 8 * metre;

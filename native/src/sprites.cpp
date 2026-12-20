@@ -19,6 +19,7 @@ struct header {
 	uint32_t magic, version;
 	uint16_t sheets, dirs, columns, cell, anims;
 	uint16_t below; // rows of the cell under the thing's origin
+	uint16_t flags, pad;
 	int32_t span; // Q16 map units
 };
 struct anim_info {
@@ -46,6 +47,14 @@ const header * set_of(int s) {
 	return s % per_set < h->sheets ? h : nullptr;
 }
 
+constexpr uint16_t flag_add = 1; // added to what is behind (a fire), not drawn over it
+
+// a + b, each channel held at its brightest, on RGB565.
+inline uint16_t add(uint16_t a, uint16_t b) {
+	const uint32_t r = (a >> 11) + (b >> 11), g = ((a >> 5) & 63) + ((b >> 5) & 63), bl = (a & 31) + (b & 31);
+	return static_cast<uint16_t>((r > 31 ? 31 : r) << 11 | (g > 63 ? 63 : g) << 5 | (bl > 31 ? 31 : bl));
+}
+
 // a + (b - a) t / 256, on RGB565.
 uint16_t mix(uint16_t a, uint16_t b, int t) {
 	const int r = (a >> 11) + (((b >> 11) - (a >> 11)) * t >> 8);
@@ -58,7 +67,7 @@ uint16_t mix(uint16_t a, uint16_t b, int t) {
 
 bool add(const uint8_t * blob) {
 	const header * h = reinterpret_cast<const header *>(blob);
-	if (!blob || h->magic != magic || h->version != 2 || h->dirs != dirs || h->anims != anims ||
+	if (!blob || h->magic != magic || h->version != 3 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
 	    h->sheets > per_set || num_sets == max_sets)
 		return false;
 	sets_[num_sets++] = h;
@@ -100,7 +109,8 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 		return;
 	const sheet & sh = sheets_of(h)[s % per_set];
 	const uint32_t * table = reinterpret_cast<const uint32_t *>(blob + sh.frames);
-	const uint8_t * f = blob + table[d * h->columns + c];
+	const uint8_t * f = blob + table[(h->dirs == 1 ? 0 : d) * h->columns + c];
+	const bool added = h->flags & flag_add;
 	const int x0 = f[0], w = f[1];
 	if (!w)
 		return;
@@ -132,8 +142,8 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const int fog = renderer::fog_of(z);
 	const uint16_t fc = renderer::fog_colour();
 	const uint16_t fog565 = static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
-	for (int i = 0; i < 16; i++)
-		colours[i] = fog ? mix(sh.colours[i], fog565, fog) : sh.colours[i];
+	for (int i = 0; i < 16; i++) // a fire's light fades in the fog, toward nothing
+		colours[i] = !fog ? sh.colours[i] : added ? mix(sh.colours[i], 0, fog) : mix(sh.colours[i], fog565, fog);
 #ifdef RENDER_DEPTH
 	const int64_t dz = (int64_t(renderer::depth_k) << 16) / z;
 	const uint16_t depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
@@ -166,7 +176,8 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 				int r = static_cast<int>(((int64_t(y) << 16) + 0x8000 - top) * dv >> 32) - r0;
 				r = r < 0 ? 0 : r >= n ? n - 1 : r;
 				const int i = (r & 1) ? px[r >> 1] & 15 : px[r >> 1] >> 4;
-				out[y * to.stride] = colours[i];
+				uint16_t & o = out[y * to.stride];
+				o = added ? add(o, colours[i]) : colours[i];
 			}
 		}
 	}

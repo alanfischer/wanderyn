@@ -28,15 +28,17 @@ standing where the maps put them: the torches and tall torches (a wall torch wit
 candle, the book, the sword, the oar, the crossbow and the lifeboat, on both maps. The sword, the
 oar and the lifeboat, which fall into place in the game, drop to the floor under them. The
 portal is there too, hidden until the story shows it. In the cathedral the renderer now keeps
-depth as on the island, so walls hide the props there too.
+depth as on the island, so walls hide the props there too. The fires burn: each wall torch's,
+the tall torches' and the campfires, as the game's flame sprites looping, their light added to
+what is behind them.
 
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
-(about 95 KB each, 15 colours to a soldier) and each prop (91 KB for all nine, the portal 53 KB
-of it): 373 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
+(about 95 KB each, 15 colours to a soldier), each prop (91 KB for all nine, the portal 53 KB
+of it) and each fire (13 KB for the three): 386 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
 `native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
 about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
-70 KB to spare; under the island's name at the start, the add-in shows how much the sprites
+55 KB to spare; under the island's name at the start, the add-in shows how much the sprites
 took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
 the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story

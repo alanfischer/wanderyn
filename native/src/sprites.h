@@ -4,7 +4,8 @@
 // data. A sprite stands on a point (the thing's origin), seen from one of eight directions,
 // scaled with distance and faded into the map's fog. With RENDER_DEPTH (the fx-CG50's build) each
 // pixel is tested against the frame's depth, so walls, hills and the HUD's text hide it; without,
-// it is drawn over all.
+// it is drawn over all. A fire is a billboard, the same from every side, whose light is added to
+// what is behind it.
 #pragma once
 #include <stdint.h>
 
