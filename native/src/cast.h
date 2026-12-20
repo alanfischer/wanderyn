@@ -3,12 +3,14 @@
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
 // puts them (the lifeboat and the weapons, which fall into place in the game, on the ground), and
 // its fires (its wanderyn_effect fires, and each wall torch's own), which burn; and its
-// darklings, whose brain is the game's own (darkling_gen.h), with bodies here; and the player's oar
-// or sword. Who picks up what, what a swing does and how a blow lands are the game's own rules
+// darklings, whose brain is the game's own (darkling_gen.h), with bodies here; and the player's oar,
+// sword or crossbow (whose bolts fly here). Who picks up what, what a swing does and how a blow lands are the game's own rules
 // too (pickup_gen.h, weapon_gen.h, health_gen.h), with their bodies here. All are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
-// this in Godot; this is the same as far as a demo needs. Soldiers walk straight to a point over
-// the island's ground (no physics: nothing stops them), and a line is a caption shown for as long
-// as the game's recording of it plays. The portal shows when the story says.
+// this in Godot; this is the same as far as a demo needs. Soldiers and darklings are bodies in the
+// player's own world (walk_player.h's simulator), each moved by pmove toward the velocity the
+// story or its brain asks for, as the game's creatures are (creature.gd: a PmoveCharacter3D): so
+// they meet the map, each other and the player, and the player meets them. A line is a caption
+// shown for as long as the game's recording of it plays. The portal shows when the story says.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -22,6 +24,7 @@
 #include "render.h"
 #include "sprites.h"
 #include "story.h"
+#include "walk_player.h"
 #include "weapon_gen.h"
 
 namespace cast {
@@ -92,14 +95,27 @@ constexpr int model_facing = 256;
 
 class troupe;
 
+// A soldier's or darkling's body in the player's world: pmove's player, its box hull 1's (as the
+// player's), and the world as it sees it (the shared simulator, itself left out of its traces).
+// See troupe::move_body.
+struct body {
+	walk_player::player_world world {};
+	pmove::player mover {};
+	bool in = false; // in the simulator: added since it was last made
+};
+// The box's centre is this far over the feet (pmove's feet_below_origin, hull 1's).
+constexpr int32_t body_feet = pmove::feet_below_origin << 16;
+
 struct prop {
 	int sheet = -1;
 	int32_t pos[3] {}; // Q16 map units: where its origin stands
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
 	bool portal = false; // shown when the story says
-	const char * weapon = nullptr; // "Oar" or "Sword": the player picks it up
-	int32_t damage = 0; // a weapon's blow, thousandths (sword.tscn's 2, oar.tscn's 1)
+	const char * weapon = nullptr; // "Oar", "Sword" or "Crossbow": the player picks it up
+	int32_t damage = 0; // a weapon's blow or bolt, thousandths (sword.tscn's 2, oar.tscn's 1, crossbow.gd's 4)
+	uint32_t swing_ms = 0; // how long a use lasts
+	bool shoots = false; // the crossbow: its blow is a bolt (troupe::fire)
 	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 
@@ -116,6 +132,34 @@ struct prop {
 };
 constexpr int max_props = 48;
 
+// What the player can pick up and use (scenes/entities/oar.tscn, sword.tscn, crossbow.tscn): the
+// blow's harm, and how long a use lasts (the melee swing as before; the crossbow's fire animation).
+struct weapon_kind {
+	const char * kind;
+	int32_t damage; // thousandths
+	uint32_t swing_ms;
+	bool shoots;
+};
+constexpr weapon_kind weapon_kinds[] = {
+	{ "Oar", 1000, 500, false },
+	{ "Sword", 2000, 500, false },
+	{ "Crossbow", 4000, 483, true },
+};
+
+// A crossbow bolt (crossbow.gd's arrow): straight, with no gravity, until it meets the level or
+// a body, or five seconds pass; then its burst shows a while.
+struct bolt {
+	int32_t pos[3] {}; // Q16 map units: its tip
+	int32_t vel[3] {}; // Q16 map units a second
+	int32_t damage = 0; // thousandths, the crossbow's
+	uint32_t age_ms = 0; // flying, or since it burst
+	bool flying = false, burst = false;
+};
+constexpr int max_bolts = 4;
+constexpr int32_t bolt_speed = 25 * metre; // crossbow.gd's 25 m/s
+constexpr int32_t bolt_splash = metre * 4 / 5; // crossbow.gd's 0.8 m: the original's 32 unit box
+constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400;
+
 // A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
 // along the torch's +Z (its sprite's row 0), in Q16 map units.
 constexpr int32_t torch_fire_up = metre * 6 / 5, torch_fire_out = metre * 13 / 20;
@@ -130,6 +174,8 @@ struct soldier {
 	uint8_t line = 0; // speaking it while speak_ms is left
 	uint32_t speak_ms = 0, anim_ms = 0;
 	sprites::anim anim = sprites::idle;
+	int32_t vel[3] {}; // Q16 map units a second
+	body physical;
 
 	// The health brain's body (scripts/creature.gd's and soldier.gd's): a darkling's blow, and
 	// it's gone (life.dead; the sheets have no fall).
@@ -156,7 +202,8 @@ struct darkling_body {
 	int32_t pos[3] {}, spawn[3] {}; // the feet, Q16 map units
 	int32_t vel[3] {}; // Q16 map units a second
 	int yaw = 0; // 1024 to a turn, Q8
-	bool gravity = true, floor = false, wall = false;
+	bool gravity = true, floor = false, wall = false; // floor and wall: the last move's
+	body physical;
 	int8_t target = -1; // a story::Actor, or -1
 	int8_t named = -1; // who it goes for first
 	uint32_t dead_ms = 0;
@@ -220,14 +267,24 @@ constexpr int max_darklings = 16;
 
 class troupe {
 public:
+	// The player's world (walk.h's, made anew at each generation): the soldiers' and darklings'
+	// bodies go in it at the next step.
+	void use_world(walk_player::player_world * w, uint32_t generation) {
+		world_ = w;
+		world_gen_ = generation;
+	}
+
 	// The map's soldiers and props (a map without any has none), on its ground.
 	void enter(const uint8_t * blob) {
+		world_made_ = UINT32_MAX;
 		for (soldier & s : cast_)
 			s = soldier {};
 		num_props_ = 0;
 		num_darklings_ = 0;
 		held_ = -1;
 		swing_ms_ = 0;
+		for (bolt & b : bolts_)
+			b = bolt {};
 		blade_.world = this;
 		blow_ = weapon::brain<blade> {};
 		blow_.body = &blade_;
@@ -286,10 +343,13 @@ public:
 				memcpy(p.pos, t[i].pos, sizeof p.pos);
 				p.yaw = yaw;
 				p.portal = strcmp(t[i].kind, "Portal") == 0;
-				if (strcmp(t[i].kind, "Oar") == 0 || strcmp(t[i].kind, "Sword") == 0) {
-					p.weapon = t[i].kind[0] == 'O' ? "Oar" : "Sword";
-					p.damage = t[i].kind[0] == 'O' ? 1000 : 2000;
-				}
+				for (const weapon_kind & w : weapon_kinds)
+					if (strcmp(t[i].kind, w.kind) == 0) {
+						p.weapon = w.kind;
+						p.damage = w.damage;
+						p.swing_ms = w.swing_ms;
+						p.shoots = w.shoots;
+					}
 				p.world = this;
 				p.index = num_props_ - 1;
 				p.grab.body = &p;
@@ -307,10 +367,14 @@ public:
 		}
 	}
 
-	// The player's blow with what they hold (the oar or the sword, as scripts/weapon.gd's use()):
-	// every darkling within reach of their chest is hurt. Nothing while the last swing lasts, or
-	// with nothing held.
-	void swing() {
+	// The player uses what they hold (scripts/weapon.gd's use()), from eye looking yaw and pitch
+	// (1024 to a turn, as the camera's): the oar or the sword hurts every darkling within reach of
+	// their chest; the crossbow fires a bolt that way. Nothing while the last use lasts, or with
+	// nothing held.
+	void swing(const int32_t eye[3], int yaw, int pitch) {
+		memcpy(aim_eye_, eye, sizeof aim_eye_);
+		aim_yaw_ = yaw;
+		aim_pitch_ = pitch;
 		if (held_ >= 0 && facts_)
 			blow_.use();
 	}
@@ -386,6 +450,8 @@ public:
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
 		clock_ms_ += dt_ms;
 		facts_ = &f;
+		if (world_ && world_gen_ != world_made_) // the world is new: everyone's body in it again
+			embody();
 		if (swing_ms_) {
 			swing_ms_ = swing_ms_ > dt_ms ? swing_ms_ - dt_ms : 0;
 			if (!swing_ms_)
@@ -396,32 +462,33 @@ public:
 				props_[i].grab.think(static_cast<int32_t>(dt_ms));
 		pick_up();
 		step_darklings(dt_ms);
+		step_bolts(dt_ms);
 		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
 			s.life.think(static_cast<int32_t>(dt_ms));
+			if (s.here && s.life.dead)
+				park(s.physical);
 			if (!s.here || s.life.dead)
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
 			const sprites::anim was = s.anim;
 			int32_t speed = 0;
 			const int32_t * to = nullptr; // what to turn toward
+			s.vel[0] = s.vel[1] = 0;
 			if (s.going != story::no_point && f.has[s.going]) {
 				const int32_t * p = f.at[s.going];
 				const int64_t dx = int64_t(p[0]) - s.pos[0], dy = int64_t(p[1]) - s.pos[1];
 				const int64_t d = isqrt(dx * dx + dy * dy);
 				if (d < arrive) {
 					s.going = story::no_point;
-				} else {
+				} else { // soldier.gd's: at its walk or run straight at the point
 					speed = d > 2 * arrive ? run_speed : walk_speed;
-					int64_t move = int64_t(speed) * dt_ms / 1000;
-					if (move > d)
-						move = d;
-					s.pos[0] += static_cast<int32_t>(dx * move / d);
-					s.pos[1] += static_cast<int32_t>(dy * move / d);
-					s.pos[2] = feet_at(s.pos);
+					s.vel[0] = static_cast<int32_t>(dx * speed / d);
+					s.vel[1] = static_cast<int32_t>(dy * speed / d);
 					to = p;
 				}
 			}
+			move_body(s.physical, s.pos, s.vel, dt_ms, true, nullptr, nullptr);
 			if (!to && s.facing != story::nobody && f.present[s.facing])
 				to = f.pos[s.facing];
 			if (to)
@@ -467,6 +534,19 @@ public:
 				    props_[i].yaw, props_[i].pos);
 		for (int i = 0; i < n; i++)
 			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
+		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
+		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).
+		for (const bolt & b : bolts_)
+			if (b.flying) {
+				sprites::spot(to, b.pos, metre / 25, 0xCE5A);
+				for (int k = 1; k <= 3; k++) {
+					const int32_t at[3] = { b.pos[0] - b.vel[0] / 250 * k, b.pos[1] - b.vel[1] / 250 * k, b.pos[2] - b.vel[2] / 250 * k };
+					sprites::spot(to, at, metre / 33, 0x6A86);
+				}
+			} else if (b.burst) {
+				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / burst_ms);
+				sprites::spot(to, b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
+			}
 	}
 
 	// While someone speaks: "BOB: " and the line, wrapped into rows, the rows for how far into the
@@ -534,24 +614,28 @@ private:
 	// every darkling within reach of the player's chest.
 	struct blade {
 		troupe * world = nullptr;
-		void swing() { world->swing_ms_ = swing_ms; }
-		void strike() { world->strike(); }
+		void swing() { world->swing_ms_ = world->props_[world->held_].swing_ms; }
+		void strike() { world->props_[world->held_].shoots ? world->fire() : world->strike(); }
 	};
 	friend struct blade;
 	friend struct prop;
 	blade blade_;
 	weapon::brain<blade> blow_;
 	uint32_t seed_ = 12345; // the darklings' dice
+	walk_player::player_world * world_ = nullptr; // the player's (use_world), null till given
+	uint32_t world_gen_ = 0, world_made_ = UINT32_MAX; // its making now, and when we last embodied
 
-	static constexpr uint32_t swing_ms = 500; // a swing lasts this long (the weapons' attack)
+	bolt bolts_[max_bolts];
+	int32_t aim_eye_[3] {}; // where the last use looked from, and which way
+	int aim_yaw_ = 0, aim_pitch_ = 0;
 	static constexpr int32_t weapon_reach = metre * 3 / 2; // scripts/weapon.gd's attack_range
 	static constexpr int32_t pickup_reach = metre * 13 / 10; // item.gd's 1 m, to the player's side
 	// The player's origin is the middle of its box: its feet are half the box's 72 units under.
 	static constexpr int32_t player_half = 36 << 16;
 	static constexpr int32_t player_chest_up = metre * 3 / 2 - player_half; // weapon.gd: feet + 1.5 m
-	static constexpr int32_t touch = metre * 7 / 10; // two bodies this near across the ground touch
-	static constexpr int32_t gravity = metre * 147 / 10; // Godot's 9.8, times creature.gd's 1.5
-	static constexpr int32_t step_up = metre * 45 / 100; // a darkling climbs this onto a floor
+	// Two bodies this near across the ground touch: their boxes (hull 1's, 0.8 m across) meet at
+	// 0.8 m side on and 1.13 m corner on.
+	static constexpr int32_t touch = metre * 6 / 5;
 
 	// The oar and the sword: picked up as the player comes within reach (item.gd's area), what
 	// they held dropped at their feet.
@@ -601,6 +685,91 @@ private:
 		}
 	}
 
+	// The crossbow's shot (crossbow.gd's _fire_arrow): a bolt from a tenth of a metre ahead of the
+	// eye, along the look, at 25 m/s. With every bolt still out, the oldest makes way.
+	void fire() {
+		bolt * b = &bolts_[0];
+		for (bolt & c : bolts_)
+			if (!c.flying && !c.burst) {
+				b = &c;
+				break;
+			} else if (c.age_ms > b->age_ms) {
+				b = &c;
+			}
+		const int32_t across = cos1024(aim_pitch_);
+		const int32_t dir[3] = { mul(across, cos1024(aim_yaw_)), mul(across, sin1024(aim_yaw_)), sin1024(aim_pitch_) };
+		*b = bolt {};
+		b->flying = true;
+		b->damage = props_[held_].damage;
+		for (int i = 0; i < 3; i++) {
+			b->pos[i] = aim_eye_[i] + mul(metre / 10, dir[i]);
+			b->vel[i] = mul(bolt_speed, dir[i]);
+		}
+		hits_ = 0;
+	}
+
+	// Each bolt flies on, through the player's world (which leaves the player out): the first
+	// thing it meets, the level or a body, stops it.
+	void step_bolts(uint32_t dt_ms) {
+		using pmove::F;
+		for (bolt & b : bolts_) {
+			b.age_ms += dt_ms;
+			if (b.burst && b.age_ms >= burst_ms)
+				b.burst = false;
+			if (!b.flying)
+				continue;
+			int32_t to[3];
+			for (int i = 0; i < 3; i++)
+				to[i] = b.pos[i] + static_cast<int32_t>(int64_t(b.vel[i]) * dt_ms / 1000);
+			bool met = false;
+			if (world_) {
+				F a[3], e[3];
+				for (int i = 0; i < 3; i++) {
+					a[i] = F::from_raw(b.pos[i]);
+					e[i] = F::from_raw(to[i]);
+				}
+				const pmove::trace_result tr = world_->probe(a, e);
+				if (tr.hit) {
+					met = true;
+					for (int i = 0; i < 3; i++)
+						to[i] = tr.endpos[i].raw;
+				}
+			}
+			memcpy(b.pos, to, sizeof to);
+			if (met) {
+				b.flying = false;
+				b.burst = true;
+				b.age_ms = 0;
+				burst(b.pos, b.damage);
+			} else if (b.age_ms >= bolt_life_ms) {
+				b.flying = false;
+			}
+		}
+	}
+
+	// Where a bolt stopped (crossbow.gd's _on_arrow_hit): whoever it struck is hurt, and every
+	// other darkling and soldier whose feet are within the splash too. Each body a box over its
+	// feet (place_mover's), so the one whose box the bolt is at is the one it struck.
+	void burst(const int32_t at[3], int32_t damage) {
+		auto struck = [&](const int32_t feet[3]) {
+			constexpr int32_t half = 16 << 16, height = 72 << 16, slack = 2 << 16; // hull 1's box
+			return at[0] - feet[0] < half + slack && feet[0] - at[0] < half + slack && at[1] - feet[1] < half + slack &&
+			       feet[1] - at[1] < half + slack && at[2] > feet[2] - slack && at[2] < feet[2] + height + slack;
+		};
+		auto hurt = [&](const int32_t feet[3], auto & life) {
+			if (!life.dead && (struck(feet) || distance(feet, at, false) <= bolt_splash) && life.hurt(damage))
+				hits_++;
+		};
+		for (int i = 0; i < num_darklings_; i++) {
+			darkling_body & d = darklings_[i];
+			if (d.here && !d.hidden)
+				hurt(d.pos, d.life);
+		}
+		for (int a = story::BOB; a < story::actors; a++)
+			if (cast_[a].here)
+				hurt(cast_[a].pos, cast_[a].life);
+	}
+
 	// Every darkling: its brain thinks, then it moves; then whoever an attacking one touches is
 	// hurt (creature.gd's _check_attack_collision).
 	void step_darklings(uint32_t dt_ms) {
@@ -610,15 +779,17 @@ private:
 				continue;
 			d.life.think(static_cast<int32_t>(dt_ms));
 			d.anim_ms += dt_ms;
-			if (d.life.dead) {
+			if (d.life.dead) { // creature.gd's die(): no body from the blow on, gone five seconds on
+				park(d.physical);
 				d.dead_ms += dt_ms;
-				if (d.dead_ms >= 5000) // creature.gd: gone five seconds on
-					d.here = false;
+				d.here = d.dead_ms < 5000;
 				continue;
 			}
 			d.mind.think(static_cast<int32_t>(dt_ms));
-			if (!d.hidden)
-				move(d, dt_ms);
+			if (d.hidden) // no collision while waiting (darkling.gd's hide_away)
+				park(d.physical);
+			else
+				move_body(d.physical, d.pos, d.vel, dt_ms, d.gravity, &d.floor, &d.wall);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			darkling_body & d = darklings_[i];
@@ -630,56 +801,91 @@ private:
 		}
 	}
 
-	// One step of a darkling's body: gravity, across (unless a wall is at its chest), then onto
-	// whatever floor is under it.
-	void move(darkling_body & d, uint32_t dt_ms) {
-		if (d.gravity)
-			d.vel[2] -= static_cast<int32_t>(int64_t(gravity) * dt_ms / 1000);
-		int32_t to[3] = { d.pos[0] + static_cast<int32_t>(int64_t(d.vel[0]) * dt_ms / 1000),
-		                  d.pos[1] + static_cast<int32_t>(int64_t(d.vel[1]) * dt_ms / 1000),
-		                  d.pos[2] + static_cast<int32_t>(int64_t(d.vel[2]) * dt_ms / 1000) };
-		const int32_t chest[3] = { to[0], to[1], d.pos[2] + metre * 6 / 10 };
-		d.wall = (to[0] != d.pos[0] || to[1] != d.pos[1]) && renderer::point_leaf(chest) == 0;
-		if (d.wall) {
-			to[0] = d.pos[0];
-			to[1] = d.pos[1];
+	// Every soldier's and darkling's body, in the world as it is now made: the hidden and the
+	// gone out of the way.
+	void embody() {
+		world_made_ = world_gen_;
+		for (int a = story::BOB; a < story::actors; a++)
+			if (cast_[a].here) {
+				add_body(cast_[a].physical, cast_[a].pos);
+				if (cast_[a].life.dead)
+					park(cast_[a].physical);
+			}
+		for (int i = 0; i < num_darklings_; i++) {
+			darkling_body & d = darklings_[i];
+			add_body(d.physical, d.pos);
+			if (!d.here || d.hidden)
+				park(d.physical);
 		}
-		const int32_t under = floor_at(to, d.pos[2] + step_up);
-		const bool was_floor = d.floor;
-		// On the floor: kept on it down a step too, as a walk keeps to the ground.
-		if (to[2] <= under || (was_floor && d.vel[2] <= 0 && to[2] - under < step_up)) {
-			to[2] = under;
-			if (d.vel[2] < 0)
-				d.vel[2] = 0;
-			d.floor = true;
-		} else {
-			d.floor = false;
-		}
-		memcpy(d.pos, to, sizeof d.pos);
+	}
+	void add_body(body & b, const int32_t feet[3]) {
+		b.world = *world_;
+		b.mover = pmove::player {};
+		place_mover(b, feet);
+		b.world.add(b.mover);
+		b.in = true;
+	}
+	static void place_mover(body & b, const int32_t feet[3]) {
+		for (int i = 0; i < 3; i++)
+			b.mover.origin[i] = pmove::F::from_raw(feet[i] + (i == 2 ? body_feet : 0));
+	}
+	// Out of everyone's way, far under the map: waiting unseen, or gone.
+	static void park(body & b) {
+		if (!b.in)
+			return;
+		pmove::player away = b.mover;
+		away.origin[2] = pmove::F::from_int(-30000);
+		for (pmove::F & v : away.velocity)
+			v = pmove::F {};
+		b.world.place(away);
 	}
 
-	// The highest floor under (x, y) from z down: the ground's, or the map's solid's top, a few
-	// metres down at most (lower is no floor at all).
-	int32_t floor_at(const int32_t p[3], int32_t z) const {
-		int32_t lowest = z - 6 * metre, best = INT32_MIN;
-		if (has_ground_) {
-			best = ground_trace::height(floor_, p[0], p[1]);
-			if (best > lowest)
-				lowest = best;
+	// A frame of a body: pmove's ticks, 50 ms at most each, from feet with vel, wishing across
+	// the ground at vel's own speed and way (creature.gd's _steer_toward_velocity), under gravity
+	// if it has it (a darkling falling from the sky has none); then feet and vel where pmove left
+	// them. floor: it stands on something; wall: what was in its way took half its speed or
+	// more. As the game's creatures, it can't push the player, and the player can't push it.
+	void move_body(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls, bool * floor, bool * wall) {
+		using pmove::F;
+		if (!b.in)
+			return;
+		place_mover(b, feet);
+		for (int i = 0; i < 3; i++)
+			b.mover.velocity[i] = F::from_raw(vel[i]);
+		const int64_t across = length(vel[0], vel[1]);
+		pmove::command c;
+		c.sprint = true;
+		if (across > (1 << 16)) { // over a unit a second
+			c.wish[0] = F::from_raw(static_cast<int32_t>((int64_t(vel[0]) << 16) / across));
+			c.wish[1] = F::from_raw(static_cast<int32_t>((int64_t(vel[1]) << 16) / across));
 		}
-		const int32_t coarse = 6 << 16, fine = 1 << 16;
-		int32_t q[3] = { p[0], p[1], z };
-		if (renderer::point_leaf(q) == 0) // already in the solid: stand on it
-			return z;
-		while (q[2] - coarse > lowest) {
-			q[2] -= coarse;
-			if (renderer::point_leaf(q) == 0) {
-				while (renderer::point_leaf(q) == 0)
-					q[2] += fine;
-				return q[2] > best ? q[2] : best;
-			}
+		pmove::config k = walk_player::config;
+		k.max_speed = F::from_raw(static_cast<int32_t>(across));
+		if (!falls)
+			k.gravity = F {};
+		// Up off the ground (a darkling's leap) is a jump: pmove keeps on the ground what rises
+		// slower than 180 units a second, as GoldSrc does, where Godot's floor lets it go.
+		if (vel[2] > metre && b.mover.on_ground) {
+			c.jump = true;
+			k.jump_speed = F::from_raw(vel[2]);
+			b.mover.jump_held = false;
 		}
-		return best;
+		while (dt_ms) {
+			const uint32_t ms = dt_ms > 50 ? 50 : dt_ms;
+			dt_ms -= ms;
+			k.dt = F::from_raw(static_cast<int32_t>((int64_t(ms) << 16) / 1000));
+			pmove::tick(b.mover, c, b.world, k);
+			b.world.place(b.mover);
+			c.jump = false;
+		}
+		for (int i = 0; i < 3; i++) {
+			vel[i] = b.mover.velocity[i].raw;
+			feet[i] = b.mover.origin[i].raw - (i == 2 ? body_feet : 0);
+		}
+		if (floor)
+			*floor = b.mover.on_ground;
+		if (wall)
+			*wall = across > metre / 10 && 2 * length(vel[0], vel[1]) < across;
 	}
 
 	bool alive(int a) const {

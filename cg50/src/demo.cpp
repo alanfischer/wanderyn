@@ -246,6 +246,8 @@ void set_flying(bool f) {
 	flying = f;
 	if (!flying)
 		land();
+	else
+		walk::park(); // nobody bumps into a player who isn't there
 }
 
 // The map's story points, for the story to see.
@@ -270,6 +272,7 @@ bool tell_story(uint32_t dt_us) {
 		memcpy(seen.pos[story::PLAYER], cam.pos, sizeof cam.pos);
 	else
 		walk::origin(seen.pos[story::PLAYER]);
+	troupe.use_world(walk::world(), walk::generation());
 	troupe.step(dt_us / 1000, seen);
 	troupe.report(seen);
 	story::command said[8];
@@ -417,7 +420,7 @@ bool frame() {
 	if (pressed & key_next)
 		next_camera();
 	if ((pressed & key_attack) && !flying)
-		troupe.swing();
+		troupe.swing(cam.pos, cam.yaw, cam.pitch);
 	const uint32_t dt_us = info.frame_us < 250000 ? info.frame_us : 250000; // a stall moves a quarter second
 	look(k, dt_us);
 	if (flying)

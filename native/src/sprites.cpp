@@ -63,6 +63,12 @@ uint16_t mix(uint16_t a, uint16_t b, int t) {
 	return static_cast<uint16_t>(r << 11 | g << 5 | bl);
 }
 
+// The renderer's fog colour (RGB555, red low) as RGB565.
+uint16_t fog_565() {
+	const uint16_t fc = renderer::fog_colour();
+	return static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
+}
+
 } // namespace
 
 bool add(const uint8_t * blob) {
@@ -142,8 +148,7 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	// Its colours, through the fog.
 	uint16_t colours[16];
 	const int fog = renderer::fog_of(z);
-	const uint16_t fc = renderer::fog_colour();
-	const uint16_t fog565 = static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
+	const uint16_t fog565 = fog_565();
 	for (int i = 0; i < 16; i++) // a fire's light fades in the fog, toward nothing
 		colours[i] = !fog ? sh.colours[i] : added ? mix(sh.colours[i], 0, fog) : mix(sh.colours[i], fog565, fog);
 #ifdef RENDER_DEPTH
@@ -181,6 +186,53 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 				uint16_t & o = out[y * to.stride];
 				o = added ? add(o, colours[i]) : colours[i];
 			}
+		}
+	}
+}
+
+void spot(const screen & to, const int32_t pos[3], int32_t radius, uint16_t colour, bool glow, int level) {
+	int32_t v[3];
+	renderer::to_view(pos, v);
+	const int32_t z = v[2];
+	if (z < renderer::near_plane * 4 || z >= renderer::far_plane())
+		return;
+	const int rows = renderer::view_rows(), fy = renderer::focal_rows();
+	const int64_t half = renderer::width / 2;
+	const int64_t fx = (half << 16) + (half * v[0] << 16) / z;
+	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + (int64_t(fy) * v[1] << 16) / z;
+	const int cx = static_cast<int>((to.x0 * 2 * 65536LL + fx * to.xscale2) >> 17);
+	const int cy = static_cast<int>((to.y0 * 2 * 65536LL + fr * to.yscale2) >> 17);
+	int r = static_cast<int>((half * radius / z) * to.xscale2 / 2);
+	r = r < 1 ? 1 : r > 60 ? 60 : r;
+	const int fog = renderer::fog_of(z);
+	const uint16_t fog565 = fog_565();
+	uint16_t c = !fog ? colour : glow ? mix(colour, 0, fog) : mix(colour, fog565, fog);
+	if (glow && level < 256)
+		c = mix(0, c, level);
+	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
+	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
+#ifdef RENDER_DEPTH
+	// Tested at its near side, so a burst on a wall shows whole.
+	const int32_t zn = z - radius > renderer::near_plane * 4 ? z - radius : renderer::near_plane * 4;
+	const int64_t dz = (int64_t(renderer::depth_k) << 16) / zn;
+	const uint16_t depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
+#endif
+	for (int y = cy - r + 1; y < cy + r; y++) {
+		if (y < vy0 || y >= vy1)
+			continue;
+		const int dy = y - cy;
+		int w = 0;
+		while ((w + 1) * (w + 1) + dy * dy < r * r)
+			w++;
+		for (int x = cx - w; x <= cx + w; x++) {
+			if (x < vx0 || x >= vx1)
+				continue;
+#ifdef RENDER_DEPTH
+			if (renderer::zbuf[((y - vy0) * 2 / to.yscale2) * renderer::width + (x - vx0) * 2 / to.xscale2] >= depth)
+				continue;
+#endif
+			uint16_t & o = to.px[y * to.stride + x];
+			o = glow ? add(o, c) : c;
 		}
 	}
 }

@@ -27,10 +27,14 @@ The darklings are there too, where the maps put them, and do as they do in the g
 their brain is the game's own (`scripts/darkling/darkling_brain.gd`, which Godot runs too, as C++
 here, as the story is): the island's wait unseen till you or the soldier they're after come near,
 fall from the sky and roll at you, get up, chase, strike and leap; the cathedral's stand and
-hunt. Their bodies here move without the player's physics, straight at their speed over the
-ground or the map's floors, stopped at the walls. Walk over the oar (by the lifeboat) or the
-sword to pick it up and press **5** to swing it: two blows from the oar, one from the sword, take
-a darkling down. As in the game, they can't hurt you; a soldier falls to one blow, and is gone.
+hunt. They and the soldiers are bodies in the player's own physics world, each moved by the
+player's move (pmove) at the velocity its brain asks for, as the game's creatures are: they fall,
+step up and slide along walls as the player does, and they and the player can't walk through each
+other. Walk over the oar (by the lifeboat) or the sword to pick it up and press **5** to swing it:
+two blows from the oar, one from the sword, take a darkling down. The cathedral's crossbow fires
+a bolt where you look instead, straight at 25 m/s until it meets a wall or a body, which it hurts
+(4: twice a darkling's health), with everyone whose feet are within 0.8 m of where it stops. As in
+the game, they can't hurt you; a soldier falls to one blow or bolt, and is gone.
 Picking up, the swing and how a blow lands are the game's own rules too, shared the same way
 (`scripts/brains/`: a pickup's, a weapon's and a creature's health).
 
@@ -56,8 +60,9 @@ took and how much RAM is left. Without the pack the soldiers still play their pa
 the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
 script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
-flies round the props, and `... OUTDIR darklings` picks up the oar and fights the darkling that
-waits for the player near Bob.
+flies round the props, `... OUTDIR darklings` picks up the oar and fights the darkling that
+waits for the player near Bob, and `... OUTDIR crossbow` picks up the crossbow in the cathedral
+and fires two bolts.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
 
@@ -189,7 +194,7 @@ the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop
 | 8 | jump | rise |
 | 2 | | sink |
 | ALPHA (held) | walk, not run | |
-| 5 | swing the oar or sword, once picked up | |
+| 5 | swing the oar or sword, or fire the crossbow, once picked up | |
 | F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
 | F1 / F2 / F3 / F5 | view: BIG, GBA, FAST, SHARP | the same |
 | F6 | the CPU's clock: 232 MHz (the start) or as the calculator had it | the same |
@@ -233,13 +238,13 @@ the island; the 232 MHz clock is there to pay for it.
 
 ## Memory
 
-From the SH4 build: 1,979,700 bytes in the add-in, of the 2 MB an add-in may be: about 100 KB of
+From the SH4 build: 1,991,108 bytes in the add-in, of the 2 MB an add-in may be: about 110 KB of
 code, the island's 1,375,760-byte blob (with 34 KB of lightmaps and 29 KB of their entries) and
 its 122,980 bytes of hulls, and the cathedral's 264,400-byte blob (73 KB of lightmaps, 15 KB of
-entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 120 KB, so the
-full port's data will have to move out to files (the resource pack). Static RAM is 262,048
+entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 105 KB, so the
+full port's data will have to move out to files (the resource pack). Static RAM is 264,384
 bytes (the renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the
-walk's few KB) of gint's 491 KB, 30 KB more than before SHARP; the sprites take what is left, and
+walk's few KB, room for 24 bodies) of gint's 491 KB, 32 KB more than before SHARP; the sprites take what is left, and
 the island's banner shows what that leaves. The second map adds none, because only one is loaded
 at a time.
 

@@ -9,9 +9,10 @@
 // cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
 // the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred. With
 // `props`, it flies to look at each kind of prop on each map. With `darklings`, it walks: picks up
-// the oar, stands near a darkling that waits for the player, and fights it when it comes.
+// the oar, stands near a darkling that waits for the player, and fights it when it comes. With
+// `crossbow`, it picks up the cathedral's crossbow and fires two bolts.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -111,6 +112,17 @@ const put darkling_puts[] = {
 };
 const int darkling_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 bool darkling_mode = false;
+
+// The crossbow's script, walking, in the cathedral: onto the crossbow, then a bolt down the nave
+// and another at the wall beside it.
+const step crossbow_script[] = {
+	{ 20, 21, key_attack }, { 40, 52, key_left }, { 60, 61, key_attack }, { 100, 101, key_exit },
+};
+const put crossbow_puts[] = {
+	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
+};
+const int crossbow_saves[] = { 15, 21, 23, 25, 27, 30, 34, 38, 61, 62, 63, 64, 66, 70 };
+bool crossbow_mode = false;
 
 // One of the tables above, end to end.
 template <typename T> struct table {
@@ -231,6 +243,8 @@ uint32_t keys() {
 		}
 		return 0;
 	}
+	if (crossbow_mode && frame_no == 0)
+		demo::enter(demo::cathedral);
 	for (const put & p : run.puts)
 		if (p.frame == frame_no) {
 			int32_t eye[3];
@@ -257,7 +271,7 @@ const uint8_t * load_resource(const resources::entry & e) {
 
 int main(int argc, char ** argv) {
 	if (argc < 7) {
-		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings]\n",
+		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow]\n",
 		    argv[0]);
 		return 2;
 	}
@@ -265,10 +279,13 @@ int main(int argc, char ** argv) {
 	story_mode = argc > 7 && std::string(argv[7]) == "story";
 	props_mode = argc > 7 && std::string(argv[7]) == "props";
 	darkling_mode = argc > 7 && std::string(argv[7]) == "darklings";
+	crossbow_mode = argc > 7 && std::string(argv[7]) == "crossbow";
 	if (story_mode)
 		run = { all(story_script), all(story_puts), all(story_saves) };
 	else if (darkling_mode)
 		run = { all(darkling_script), all(darkling_puts), all(darkling_saves) };
+	else if (crossbow_mode)
+		run = { all(crossbow_script), all(crossbow_puts), all(crossbow_saves) };
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);
@@ -279,7 +296,7 @@ int main(int argc, char ** argv) {
 	while (demo::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
-	if (story_mode || props_mode || darkling_mode)
+	if (story_mode || props_mode || darkling_mode || crossbow_mode)
 		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))

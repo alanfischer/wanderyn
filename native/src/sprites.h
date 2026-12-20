@@ -40,5 +40,9 @@ int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
 // Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the
 // renderer's last frame where it lies on s. Draw the farthest first.
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]);
+// A round spot of radius (Q16 map units, a pixel at least) at pos, in colour (RGB565), into the
+// fog and hidden behind what is nearer as a sprite is; glow adds its light to what is behind,
+// scaled by level (256 whole). A crossbow bolt, and its burst.
+void spot(const screen & to, const int32_t pos[3], int32_t radius, uint16_t colour, bool glow = false, int level = 256);
 
 } // namespace sprites

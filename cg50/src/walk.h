@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "render.h"
+#include "walk_player.h"
 
 namespace walk {
 
@@ -34,6 +35,15 @@ void eye_between(int32_t a, int32_t eye[3]);
 
 // The player's origin, the centre of its box (Q16 map units).
 void origin(int32_t o[3]);
+
+// The player's world: the simulator, the level, and the player's body (self). Others share it
+// (cast.h's soldiers and darklings add their own bodies), through a copy, each with its own self.
+// It is made anew whenever the player is placed (place_eye, init): generation counts the times, so
+// that whoever added bodies knows to add them again.
+walk_player::player_world * world();
+uint32_t generation();
+// The player's body out of everyone's way, while flying: placed again by the next tick.
+void park();
 
 // The GBA walk's check (walk_main.cpp's run_ticks): its scripted player from the map's start for
 // n ticks, and a hash of the player after each. The GBA, the PC and the calculator give the same

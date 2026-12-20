@@ -30,13 +30,19 @@
 #include <pmove_lite.h>
 #endif
 
+// How many bodies the simulator holds: the player's alone, or (the calculator, whose soldiers and
+// darklings are bodies too, cast.h's) more.
+#ifndef WALK_BODIES
+#define WALK_BODIES 1
+#endif
+
 namespace walk_player {
 
 using F = pmove::F;
 #ifdef WALK_HOP
 using player_world = pmove_hop::world<lite_world::level>;
 #else
-using player_world = pmove_lite::world<hop::lite::world<F, 1, 1, true>, lite_world::level>;
+using player_world = pmove_lite::world<hop::lite::world<F, WALK_BODIES, 1, true>, lite_world::level>;
 #endif
 using sim_t = player_world::simulator;
 

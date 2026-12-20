@@ -27,11 +27,13 @@ walk_player::sim_slot sim_;
 alignas(player_world) uint8_t world_mem_[sizeof(player_world)];
 lite_world::level * level_ = nullptr;
 player_world * world_ = nullptr;
+uint32_t generation_ = 0;
 pmove::player player_, prev_;
 
 // pmove's world, fresh, with the player's body where p is.
 void reset_world(const pmove::player & p) {
 	world_ = new (world_mem_) player_world(walk_player::world_for(sim_, level_, p));
+	generation_++;
 }
 
 void tick_with(const pmove::command & c) {
@@ -80,6 +82,17 @@ void eye_between(int32_t a, int32_t eye[3]) {
 void origin(int32_t o[3]) {
 	for (int i = 0; i < 3; ++i)
 		o[i] = player_.origin[i].raw;
+}
+
+player_world * world() { return world_; }
+uint32_t generation() { return generation_; }
+
+void park() {
+	pmove::player away = player_;
+	away.origin[2] = F::from_int(-30000); // far under any map: nothing comes near
+	for (F & v : away.velocity)
+		v = F {};
+	world_->place(away);
 }
 
 uint64_t script_hash(int n) {
