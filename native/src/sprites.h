@@ -21,7 +21,7 @@ struct screen {
 	uint16_t * px;
 	int stride; // pixels a row
 	int x0, y0; // the frame's top left
-	int xscale; // screen pixels a renderer column
+	int xscale2; // screen pixels a renderer column, times two (3: 240 columns over 360 pixels)
 	int yscale2; // screen pixels a renderer row, times two: row r covers r yscale2 / 2 on
 };
 

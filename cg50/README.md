@@ -4,8 +4,8 @@ A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Grap
 software renderer the GBA uses ([../native](../native/README.md)) on the calculator's colour
 screen, and the GBA walk's player in it: pmove's movement with hop::lite collision against the
 map's BSP hulls and the island's ground, so you run, jump, climb stairs and slide along walls. F4
-switches to flying through walls. The renderer's 120-column frame is scaled up to fill most of the
-396 × 224 display.
+switches to flying through walls. The renderer's frame, 240 columns in the SHARP view it starts in
+(120 in the others), is scaled up to fill most of the 396 × 224 display, with the CPU at 232 MHz.
 
 The demo starts as the game does, on the island at the lifeboat (the game's player start, the
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
@@ -68,8 +68,10 @@ waits for the player near Bob.
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
 it. The terrain is also smoothed: heights blend from cell to cell and colours are dithered
-between cells, where the GBA draws each 0.8 m cell as a flat block. See "Depth between buildings
-and terrain" and "Smoothing the terrain" below.
+between cells, where the GBA draws each 0.8 m cell as a flat block. And walls and floors are lit
+by the maps' own lightmaps, so light falls off across them as in the game, where the GBA gives
+each face one level. See "Depth between buildings and terrain", "Smoothing the terrain" and
+"Lighting" below.
 
 ![The demo on the PC simulator: the island from the lifeboat, running and flying over it, dropping into the hole by the tower, and walking in the cathedral](docs/sim.png)
 
@@ -80,8 +82,8 @@ and terrain" and "Smoothing the terrain" below.
 | Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,782,504-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM |
-| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,979,700-byte add-in (of the 2 MB an add-in may be), using 262,048 bytes of static RAM |
+| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those are not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
 need of a new CPU is the blobs in that CPU's byte order. The SH4 runs add-ins **big-endian**; the
@@ -189,7 +191,9 @@ the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop
 | ALPHA (held) | walk, not run | |
 | 5 | swing the oar or sword, once picked up | |
 | F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
-| F1 / F2 / F3 | view: BIG, GBA, FAST | the same |
+| F1 / F2 / F3 / F5 | view: BIG, GBA, FAST, SHARP | the same |
+| F6 | the CPU's clock: 232 MHz (the start) or as the calculator had it | the same |
+| OPTN | lighting: the lightmaps (the start) or each face's one level | the same |
 | EXE | in the cathedral: stand at the next camera on a tour of it | fly to it |
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
@@ -200,29 +204,44 @@ GBA, and the camera is drawn between the last two ticks, so the frame rate isn't
 tick rate.
 
 The top line shows frames a second, then R: the renderer's milliseconds a frame, and, walking,
-T: the milliseconds a player tick takes, then the view and the mode. Those are the real numbers
-for this CPU.
+T: the milliseconds a player tick takes. Under it: the view, the mode, the CPU's clock and LIT
+while the lightmaps are on. Those are the real numbers for this CPU: F6 and OPTN switch the clock
+and the lighting, so each one's cost shows.
+
+The demo runs the CPU at 232 MHz (gint's and Ptune's F4: the CPU twice its usual 116 MHz, the
+bus as usual), and leaves it as it was on EXIT. That speed is the community's usual overclock,
+but it is still more than Casio runs it at, and it uses the battery faster.
 
 ## The views
 
-The renderer draws 120 columns. Each view keeps pixels square: its horizontal focal length is 60
-columns, so its vertical focal length is 60 × (screen pixels per column) / (screen pixels per row),
-and 240 over that must be a whole even number (the renderer's `ky`), which leaves 120 or 60.
+The renderer draws 120 columns, or 240 here (`RENDER_WIDE`, which also makes a pixel one byte,
+not the GBA's 16-bit pair). The horizontal field of view is 90 degrees either way, so the
+horizontal focal length is half the columns. Each view keeps the picture square: its vertical
+focal length is (columns / 2) × (screen pixels per column) / (screen pixels per row), and 240
+over that must be a whole even number (the renderer's `ky`), which leaves 120 or 60.
 
 | View | Rendered | On screen | Pixels drawn |
 |---|---|---|---|
-| BIG (F1, the default) | 120 × 148, focal 120 | 360 × 222: 3 wide, rows 1.5 tall | 17,760 |
+| SHARP (F5, the default) | 240 × 148, focal 120 | 360 × 222: columns and rows each 1.5 pixels (1 and 2 by turns) | 35,520 |
+| BIG (F1) | 120 × 148, focal 120 | 360 × 222: 3 wide, rows 1.5 tall | 17,760 |
 | GBA (F2) | 120 × 160, focal 120 | 240 × 160: the GBA's full view, pixel for pixel | 19,200 |
 | FAST (F3) | 120 × 74, focal 60 | 360 × 222 in 3 × 3 blocks | 8,880 |
 
+SHARP is twice BIG's pixels for the spans and the ground; the BSP walk, the faces' setup and the
+edges cost the same. On the PC its frames take 1.3 times BIG's in the cathedral and 1.6 times on
+the island; the 232 MHz clock is there to pay for it.
+
 ## Memory
 
-From the SH4 build: 1,753,828 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
-code, the island's 1,310,992-byte blob and its 122,980 bytes of hulls, and the cathedral's
-175,088-byte blob and its 46,716 bytes of hulls, all read in place. That leaves about 340 KB for
-the full port's code and data before blobs have to move out to files. Static RAM is 232,048
-bytes (the renderer's buffers, the 38 KB frame, the 38 KB depth buffer, the walk's few KB) of
-gint's 491 KB; the second map adds none, because only one is loaded at a time.
+From the SH4 build: 1,979,700 bytes in the add-in, of the 2 MB an add-in may be: about 100 KB of
+code, the island's 1,375,760-byte blob (with 34 KB of lightmaps and 29 KB of their entries) and
+its 122,980 bytes of hulls, and the cathedral's 264,400-byte blob (73 KB of lightmaps, 15 KB of
+entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 120 KB, so the
+full port's data will have to move out to files (the resource pack). Static RAM is 262,048
+bytes (the renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the
+walk's few KB) of gint's 491 KB, 30 KB more than before SHARP; the sprites take what is left, and
+the island's banner shows what that leaves. The second map adds none, because only one is loaded
+at a time.
 
 ## Depth between buildings and terrain
 
@@ -258,6 +277,27 @@ of the frame (an estimate: the HUD's R shows it on the calculator). The walk sti
 hulls, so where the drawn ground is between two cells' heights the feet can be a few centimetres
 off it. Only the C loops have it, and the GBA build draws exactly as before.
 
+## Lighting
+
+GoldSrc maps carry a lightmap for each face: a luxel every 16 texels, from the map compiler's
+light. The GBA build gives each face the average of its lightmap, one colormap row, so a wall is
+one flat level, with a step at each face's edge. This build converts its maps with
+`--lightmaps` and compiles the renderer with `RENDER_LIGHT`: each face keeps its lightmap (a byte
+a luxel, its light level), and each span reads it at each 16-pixel segment's ends, bilinear
+between the four luxels round the texel there, and steps the light across the segment with the
+texture, each pixel taking its own colormap row. The palette's 32 light levels are its only
+shades, so light changes in small steps across a wall rather than smoothly.
+
+Faces merged by the converter take their parts' lightmaps on one grid. Faces with no lightmap
+(full bright stained glass, the sky) keep their one level. The cathedral keeps every luxel (73
+KB); the island keeps one for each 2 × 2 (`--lightmaps 2`, 34 KB), to fit the add-in's 2 MB.
+
+![Two cathedral cameras at 240 columns: each face one level (left), and lit by its lightmap (right)](docs/lighting.png)
+
+On the PC a lit frame takes 1.4 times an unlit one in the cathedral (its walls are most of each
+frame) and the same on the island (mostly ground). OPTN turns it off, to compare on the
+calculator.
+
 ## Shared with the GBA build
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
@@ -266,10 +306,11 @@ the renderer, ground and HUD, the story (`story.h`, `story_gen.h`, made from the
 soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
 camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
-the PC renderers. The renderer and ground differ here only by two calculator-only switches,
-`RENDER_DEPTH` and `GROUND_SMOOTH`.
+the PC renderers. The renderer and ground differ here only by four calculator-only switches,
+`RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`, and the GBA draws exactly as
+before.
 
-What stays here is what only the calculator has: its screen (scaling 120 columns to 396 × 224,
+What stays here is what only the calculator has: its screen (scaling 120 or 240 columns to 396 × 224,
 RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMake build.
 
 ## Files

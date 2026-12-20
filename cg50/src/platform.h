@@ -28,6 +28,9 @@ enum key_bits : uint32_t {
 	key_mode = 1u << 14, // F4: walk or fly
 	key_walk = 1u << 15, // ALPHA, held: walk, not run
 	key_attack = 1u << 16, // 5: swing what the player holds
+	key_view4 = 1u << 17, // F5: sharp, 240 columns
+	key_clock = 1u << 18, // F6: the CPU's clock, fast or as the calculator sets it
+	key_light = 1u << 19, // OPTN: the maps' lightmaps on or off
 };
 
 uint16_t * vram(); // screen_w x screen_h RGB565 cells, row after row: the frame present() shows next
@@ -43,5 +46,10 @@ const uint8_t * resource_index();
 const uint8_t * load_resource(const resources::entry & e);
 // Bytes of RAM still free for more (UINT32_MAX where it isn't counted, as on the PC).
 uint32_t free_ram();
+
+// The CPU's clock: fast (the fx-CG50's 232 MHz, gint's and Ptune's F4) or as it was when the
+// add-in started, which it is again on leaving. And the clock now, MHz (0 where it isn't known).
+void fast_clock(bool on);
+int clock_mhz();
 
 } // namespace platform

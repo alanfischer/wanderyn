@@ -66,7 +66,7 @@ target_compile_options(wanderyn PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics>)
 # Depth between the buildings and the ground (native/src/render.h), and the ground smoothed
 # (native/src/ground.cpp): the calculator has the RAM and the time.
-target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH GROUND_SMOOTH)
+target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH RENDER_WIDE RENDER_LIGHT GROUND_SMOOTH)
 # PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h). Configure
 # with `fxsdk build-cg -c -DPHYSICS=hop`, then `fxsdk build-cg`. Full hop needs the heap, so
 # src/hop_runtime.cpp gives it new/delete and the few libstdc++ pieces gint lacks.

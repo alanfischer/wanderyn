@@ -21,8 +21,8 @@ namespace {
 using platform::screen_h;
 using platform::screen_w;
 
-// The renderer's frame: renderer::width x max_rows cells, each a palette index twice.
-uint16_t fb[renderer::width * renderer::max_rows];
+// The renderer's frame: the view's columns by its rows, a palette index a pixel.
+renderer::pixel fb[renderer::max_cells];
 uint32_t rgb2[256]; // the map's palette as RGB565, each colour twice: two pixels in one store
 
 level levels[num_levels];
@@ -40,7 +40,9 @@ uint32_t sprite_bytes = 0; // read into RAM from the resource pack
 char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the island's banner
 uint32_t banner_us = 0;
 
-int view_index = 0;
+int view_index = sharp_view;
+bool fast_cpu = true; // the CPU's clock fast (F6 toggles)
+bool lit = true; // the maps' lightmaps (OPTN toggles)
 renderer::camera cam;
 flight::aim aim; // finer than cam's yaw and pitch
 // In the cathedral, EXE steps through these benchmark cameras (its busiest views), then the rest.
@@ -68,12 +70,15 @@ uint16_t to_rgb565(uint16_t c) {
 struct placement {
 	int x0, y0, w, h;
 };
-static_assert(renderer::width % 2 == 0 && platform::screen_w % 2 == 0 &&
-                  (platform::screen_w - renderer::width * 3) / 2 % 2 == 0 &&
-                  (platform::screen_w - renderer::width * 2) / 2 % 2 == 0,
-    "blit writes words: each view's left edge must be even");
+constexpr bool even_edges() {
+	for (const view & v : views)
+		if ((platform::screen_w - v.columns * v.xscale2 / 2) / 2 % 2 || v.columns % 4)
+			return false;
+	return platform::screen_w % 2 == 0;
+}
+static_assert(even_edges(), "blit writes words: each view's left edge must be even, its columns in fours");
 placement place(const view & v) {
-	int w = renderer::width * v.xscale, h = v.rows * v.yscale2 / 2;
+	int w = v.columns * v.xscale2 / 2, h = v.rows * v.yscale2 / 2;
 	return placement { (screen_w - w) / 2, (screen_h - h) / 2, w, h };
 }
 
@@ -107,14 +112,22 @@ void blit(uint16_t * vram) {
 			continue;
 		}
 		prev = sr;
-		const uint16_t * in = fb + sr * renderer::width;
+		const renderer::pixel * in = fb + sr * renderer::width;
 		word_alias * w = reinterpret_cast<word_alias *>(out);
-		if (v.xscale == 3) // two columns, six pixels: three words
+		if (v.xscale2 == 6) // two columns, six pixels: three words
 			for (int x = 0; x < renderer::width; x += 2, w += 3) {
 				const uint32_t c0 = rgb2[in[x] & 0xFF], c1 = rgb2[in[x + 1] & 0xFF];
 				w[0] = c0;
 				w[1] = two(c0 & 0xFFFF, c1 & 0xFFFF);
 				w[2] = c1;
+			}
+		else if (v.xscale2 == 3) // four columns, six pixels: each pair of columns as 2 and 1, as the rows are
+			for (int x = 0; x < renderer::width; x += 4, w += 3) {
+				const uint32_t c0 = rgb2[in[x]] & 0xFFFF, c1 = rgb2[in[x + 1]] & 0xFFFF;
+				const uint32_t c2 = rgb2[in[x + 2]] & 0xFFFF, c3 = rgb2[in[x + 3]] & 0xFFFF;
+				w[0] = two(c0, c0);
+				w[1] = two(c1, c2);
+				w[2] = two(c2, c3);
 			}
 		else
 			for (int x = 0; x < renderer::width; x++)
@@ -171,38 +184,47 @@ void draw_hud() {
 		p = hud::cat(p, " T");
 		p = hud::cat(p, ms_text(info.tick_us, num));
 	}
-	p = hud::cat(p, "MS ");
-	p = hud::cat(p, views[view_index].label);
-	hud::cat(p, flying ? " FLY" : " WALK");
+	hud::cat(p, "MS");
 	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
 	hud::text(fb, 2, 2, line, hud::white, over);
-	if (const char * held = troupe.held_name()) { // "OAR" under it (the font's letters are capitals), and "HIT" while a swing that hit lasts
+	// Under it the view, walking or flying, and the CPU's clock where it is known: "SHARP WALK 232MHZ".
+	p = hud::cat(line, views[view_index].label);
+	p = hud::cat(p, flying ? " FLY" : " WALK");
+	if (const int mhz = platform::clock_mhz()) {
+		p = hud::cat(p, " ");
+		p = hud::cat(p, hud::utoa(static_cast<uint32_t>(mhz), num));
+		p = hud::cat(p, "MHZ");
+	}
+	if (lit && renderer::has_lightmaps())
+		hud::cat(p, " LIT");
+	hud::text(fb, 2, 14, line, hud::white, over);
+	if (const char * held = troupe.held_name()) { // "OAR" under them (the font's letters are capitals), and "HIT" while a swing that hit lasts
 		p = hud::cat(line, held);
 		if (troupe.swinging() && troupe.hits())
 			hud::cat(p, " HIT");
-		hud::text(fb, 2, 14, line, hud::white, over);
+		hud::text(fb, 2, 26, line, hud::white, over);
 	}
 	char said[cast::troupe::caption_rows][cast::troupe::caption_cols + 1];
 	const int rows = troupe.caption(said);
 	const int last = renderer::view_rows() - (help_us ? 62 : 14); // above the help while it shows
 	for (int i = 0; i < rows; i++)
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(said[i])) * 4) / 2, last - (rows - 1 - i) * 12,
+		hud::text(fb, (hud::columns - static_cast<int>(strlen(said[i])) * 4) / 2, last - (rows - 1 - i) * 12,
 		    said[i], hud::white, over);
 	if (banner_us && banner) {
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
+		hud::text(fb, (hud::columns - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
 		    hud::white, over);
 		if (level_now == island) // how much the sprites took, and what is left
-			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2,
+			hud::text(fb, (hud::columns - static_cast<int>(strlen(memory_line)) * 4) / 2,
 			    renderer::view_rows() / 3 + 12, memory_line, hud::white, over);
 	}
 	if (help_us) {
 		static const char * const fly_help[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE  8 2 UP DOWN",
-		                                          "F4 WALK F1-F3 VIEW EXE NEXT" };
+		                                          "F4 WALK  EXE NEXT CAMERA", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
 		static const char * const walk_help[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE 8 JUMP ALPHA WALK",
-		                                           "5 SWING THE OAR OR SWORD", "F4 FLY F1-F3 VIEW EXE NEXT" };
+		                                           "5 SWING  F4 FLY  EXE NEXT", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
 		const char * const * help = flying ? fly_help : walk_help;
-		const int lines = flying ? 3 : 4;
+		const int lines = 4;
 		for (int i = 0; i < lines; i++)
 			hud::text(fb, 2, renderer::view_rows() - 12 * lines + 12 * i, help[i], hud::white, over);
 	}
@@ -303,7 +325,8 @@ bool init(const level & island_level, const level & cathedral_level) {
 	}
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
-	view_index = 0;
+	view_index = sharp_view;
+	platform::fast_clock(fast_cpu);
 	if (!enter(island))
 		return false;
 	help_us = 4000000;
@@ -340,7 +363,7 @@ int darklings(char * out, int size) { return troupe.darklings_report(out, size);
 
 void set_view(int v) {
 	view_index = v;
-	renderer::set_view(views[v].rows, views[v].focal);
+	renderer::set_view(views[v].rows, views[v].focal, views[v].columns);
 }
 
 void place(const int32_t eye[3], int yaw) {
@@ -383,6 +406,12 @@ bool frame() {
 		set_view(1);
 	if (pressed & key_view3)
 		set_view(2);
+	if (pressed & key_view4)
+		set_view(sharp_view);
+	if (pressed & key_clock)
+		platform::fast_clock(fast_cpu = !fast_cpu);
+	if (pressed & key_light)
+		renderer::set_lighting(lit = !lit);
 	if (pressed & key_mode)
 		set_flying(!flying);
 	if (pressed & key_next)
@@ -407,7 +436,7 @@ bool frame() {
 	// The soldiers at the screen's own resolution, over the frame where blit() put it.
 	const view & v = views[view_index];
 	const placement p = place(v);
-	troupe.draw(sprites::screen { screen, screen_w, p.x0, p.y0, v.xscale, v.yscale2 }, cam.pos);
+	troupe.draw(sprites::screen { screen, screen_w, p.x0, p.y0, v.xscale2, v.yscale2 }, cam.pos);
 	present();
 	return true;
 }

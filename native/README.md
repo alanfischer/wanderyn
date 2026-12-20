@@ -14,8 +14,8 @@ is templated on its scalar, so the devices run it in fixed point and the tests i
 
 | Path | What | Used by |
 |---|---|---|
-| `src/render.cpp`, `render.h`, `map.h` | the renderer and the map blob's layout | both (`RENDER_DEPTH` on the calculator) |
-| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA ROM uses `gba/src/ground_arm.s`) | both (`GROUND_SMOOTH` on the calculator) |
+| `src/render.cpp`, `render.h`, `map.h` | the renderer and the map blob's layout | both (`RENDER_DEPTH`, `RENDER_WIDE` for 240 columns and `RENDER_LIGHT` for lightmaps on the calculator) |
+| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA ROM uses `gba/src/ground_arm.s`) | both (`GROUND_SMOOTH`, and `RENDER_WIDE`, on the calculator) |
 | `src/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
 | `src/flight.h` | turning, looking and flying | the renderer ROM, the walk ROM, the calculator |
 | `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk ROM and its PC check, the calculator |
@@ -31,7 +31,7 @@ is templated on its scalar, so the devices run it in fixed point and the tests i
 | `tools/gdsub.py` | a subset of GDScript to C++ (below) | the story |
 | `tests/run.sh` | checks every `*_gen.h` is up to date, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the game objects' brains (`tests/brains/`, the darkling's and the small ones) through their C++ and GDScript: all must say the same | |
 | `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
-| `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` for the calculator | both |
+| `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` and `--lightmaps` for the calculator | both |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
 | `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet, `--big-endian` for the calculator | the calculator |
 | `tools/resources.py` | blobs into a resource pack, `--big-endian` for the calculator | the calculator |

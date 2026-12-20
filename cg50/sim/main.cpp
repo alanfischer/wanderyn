@@ -248,6 +248,8 @@ uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
 uint32_t free_ram() { return UINT32_MAX; }
+void fast_clock(bool) {}
+int clock_mhz() { return 0; }
 const uint8_t * load_resource(const resources::entry & e) {
 	return e.offset + e.size <= pack.size() ? pack.data() + e.offset : nullptr;
 }

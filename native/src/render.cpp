@@ -6,12 +6,13 @@
 //   camera basis           Q14 (from the sine table)
 //   view-space positions   Q16, x right, y down, z forward
 //
-// The view is 120 pixels wide with a 90 degree horizontal field of view (fx = 60), and h rows
-// with a vertical focal length fy: 120 for square pixels at full height, 60 when each row is
-// shown twice. ky = 240 / fy.
+// The view is 120 pixels wide (or, with RENDER_WIDE, 240) with a 90 degree horizontal field of
+// view (fx = width / 2), and h rows with a vertical focal length fy: 120 for square pixels at
+// full height, 60 when each row is shown twice. ky = 240 / fy, and kx = 480 / width.
 //
-// Texturing. For a pixel (x, y), let r' = (4x - 238, ky (y + 1/2 - h/2), 240): the view ray
-// through the pixel's centre, scaled by 240 so that it is integer. For the face's plane n.p = d
+// Texturing. For a pixel (x, y), let r' = (kx x - (240 - kx / 2), ky (y + 1/2 - h/2), 240): the
+// view ray through the pixel's centre, scaled by 240 so that it is integer (4x - 238 at 120
+// columns). For the face's plane n.p = d
 // in view space, with d > 0, a texture coordinate u = s.p + u0 at that pixel is
 //
 //     u = Pu / Q,   Pu = d (s.r') + u0 (n.r'),   Q = n.r'
@@ -19,6 +20,11 @@
 // and Pu and Q are both linear in x and y, so each is a few adds per pixel step. Spans divide
 // (with a reciprocal table) every seg_len pixels and step u and v linearly in between. Faces whose
 // depth hardly varies skip all that: see "affine faces" below.
+//
+// Light. Each face has one light level, a colormap row. With RENDER_LIGHT (the fx-CG50's build)
+// and a map converted with --lightmaps, a face with a lightmap is lit by it instead: at each
+// segment's ends the light is read from the lightmap (bilinear) at the texel there, and stepped
+// across the segment with u and v, each pixel taking its own colormap row.
 
 #include "render.h"
 
@@ -46,8 +52,12 @@
 
 namespace renderer {
 
+#ifdef RENDER_WIDE
+int width = 120;
+#endif
+
 #ifdef RENDER_DEPTH
-uint16_t zbuf[width * max_rows];
+uint16_t zbuf[max_cells];
 static bool depth_on; // this frame: the map has ground or sprites are wanted, so the BSP keeps depth
 static bool depth_wanted; // keep_depth()
 #endif
@@ -87,6 +97,11 @@ const map::node * nodes;
 const map::leaf * leaves;
 const uint16_t * marks;
 const map::face * faces;
+#ifdef RENDER_LIGHT
+const map::light_map * lightmaps; // one per face, or null: the map has none
+const uint8_t * light_bytes;
+bool light_on = true; // set_lighting
+#endif
 const uint16_t * faceverts;
 const int32_t * verts;
 const map::texture * textures;
@@ -160,7 +175,7 @@ bool drew; // anything drawn yet this frame
 // A face's edges per row: the first pixel column at or right of the edge. 16 bits, for EWRAM's
 // 16-bit bus.
 int16_t edge_a[max_rows] EWRAM_BSS, edge_b[max_rows] EWRAM_BSS;
-uint16_t * fb;
+pixel * fb;
 
 // ---------------------------------------------------------------------------------------------
 
@@ -273,6 +288,10 @@ struct active_face {
 	int32_t wa, wb;
 	int64_t wc;
 #endif
+#ifdef RENDER_LIGHT
+	const map::light_map * lm; // its lightmap, or null: cmap is its one row
+	int32_t ubase, vbase; // u and v here are the texel coordinates less these (Q16, wrapped)
+#endif
 };
 
 active_face cur;
@@ -300,6 +319,12 @@ NOINLINE int fog_level_z(int32_t z) {
 	return fog_level((mul_hi(fog_g, r) >> (sh - 48)) - fog_c);
 }
 
+// r'.x is ray_kx() x - ray_x0(): (x + 1/2 - width / 2) / (width / 2), times 240.
+inline int ray_kx() { return 480 / width; }
+inline int ray_x0() { return 240 - 240 / width; }
+// The horizontal focal length, in columns.
+inline int focal_x() { return width / 2; }
+
 // r'.y at row 0.
 inline int ray_y0() { return ky / 2 - ky * cy; } // ky (1/2 - cy); ky is even
 
@@ -321,9 +346,9 @@ inline int32_t face_plane(active_face & F, int32_t * np) {
 	np[0] = -dot_q14(nw, cR, 23);
 	np[1] = -dot_q14(nw, cD, 23);
 	np[2] = -dot_q14(nw, cF, 23);
-	F.qa = 4 * np[0];
+	F.qa = ray_kx() * np[0];
 	F.qb = ky * np[1];
-	F.qc = -238 * np[0] + ray_y0() * np[1] + 240 * np[2];
+	F.qc = -ray_x0() * np[0] + ray_y0() * np[1] + 240 * np[2];
 	return dp < 1 ? 1 : dp;
 }
 
@@ -351,6 +376,20 @@ COLD void setup_fog_affine(active_face & F) {
 	int32_t np[3];
 	setup_fog(F, face_plane(F, np));
 }
+
+#ifdef RENDER_LIGHT
+// The face's lightmap, if it has one, and where its texel coordinates wrap: the spans' u and v
+// (Q16) are the face's own less ubase and vbase.
+COLD void setup_light(active_face & F) {
+	const map::face & f = *F.f;
+	F.lm = light_on && lightmaps && lightmaps[&f - faces].w ? &lightmaps[&f - faces] : nullptr;
+	if (!F.lm)
+		return;
+	constexpr uint32_t repeat = (64u << 16) - 1; // as setup_face wraps u0
+	F.ubase = static_cast<int32_t>(static_cast<uint32_t>(dot_q14(f.s, cam, 24) + f.soff) & ~repeat);
+	F.vbase = static_cast<int32_t>(static_cast<uint32_t>(dot_q14(f.t, cam, 24) + f.toff) & ~repeat);
+}
+#endif
 
 #ifdef RENDER_DEPTH
 // The face's depth gradients. As 1 / z = Q / (7680 dp) (see setup_fog), depth_k / z times 256
@@ -383,7 +422,12 @@ NOINLINE void setup_face(active_face & F) {
 	int32_t dp = face_plane(F, np);
 	const int ry0 = ray_y0();
 	F.tex = texdata + textures[f.tex].offset;
+#ifdef RENDER_LIGHT
+	setup_light(F);
+	F.cmap = cmap_for(F.level, F.lm ? 0 : f.light);
+#else
 	F.cmap = cmap_for(F.level, f.light);
+#endif
 	if (F.mode & mode_fog)
 		setup_fog(F, dp);
 
@@ -397,7 +441,7 @@ NOINLINE void setup_face(active_face & F) {
 		int64_t k[3];
 		for (int i = 0; i < 3; i++)
 			k[i] = (static_cast<int64_t>(dp) * sv[i] + ((static_cast<int64_t>(u0) * np[i]) << 3)) >> 8;
-		int64_t A = 4 * k[0], B = ky * k[1], C = -238 * k[0] + ry0 * k[1] + 240 * k[2];
+		int64_t A = ray_kx() * k[0], B = ky * k[1], C = -ray_x0() * k[0] + ry0 * k[1] + 240 * k[2];
 		// Scale into int32 with headroom over the face's screen bounds.
 		uint64_t m = 0;
 		for (int c = 0; c < 4; c++) {
@@ -453,13 +497,14 @@ inline uint32_t pack_step(int32_t du16, int32_t dv16) {
 #define PIXEL(i) \
 	{ \
 		uint32_t c = cm[TEXEL(uv)]; \
-		dst[i] = static_cast<uint16_t>(c | (c << 8)); \
+		dst[i] = pixel_of(c); \
 		uv += duv; \
 	}
 
 // n (> 0) pixels from dst, unrolled: Duff's device into a 16-pixel body. The first pass
-// through the body does the n % 16 odd pixels (or all 16).
-#define PIXELS(n) \
+// through the body does the n % 16 odd pixels (or all 16). PIXELS_OF draws each with PX(i).
+#define PIXELS(n) PIXELS_OF(n, PIXEL)
+#define PIXELS_OF(n, PIXEL) \
 	do { \
 		int iters_ = ((n) + 15) >> 4; \
 		int k_ = (n) & 15; \
@@ -518,38 +563,42 @@ extern "C" int span_arm(active_face * F, int y, int x0, int x1);
 #define SPAN_C NOINLINE
 #endif
 
+// u and v (Q16 texels) at the ends of a perspective span's nseg segments from x0, n pixels: at
+// x0 + k seg_len, and the last at x0 + n.
+inline void seg_coords(const active_face & F, int y, int x0, int n, int nseg, int32_t * us, int32_t * vs) {
+	int32_t q = lin(F.qa, x0, F.qb, y, F.qc);
+	int32_t pu = lin(F.ua, x0, F.ub, y, F.uc);
+	int32_t pv = lin(F.va, x0, F.vb, y, F.vc);
+	const int32_t qa = static_cast<int32_t>(static_cast<uint32_t>(F.qa) << SEG_SHIFT),
+	              ua = static_cast<int32_t>(static_cast<uint32_t>(F.ua) << SEG_SHIFT),
+	              va = static_cast<int32_t>(static_cast<uint32_t>(F.va) << SEG_SHIFT);
+	const int ush = F.ushift, vsh = F.vshift;
+	const int rem = n - (nseg - 1) * seg_len;
+	for (int k = 0;; k++) {
+		int sh;
+		int32_t r = recip(q > 0 ? static_cast<uint32_t>(q) : 1u, &sh);
+		us[k] = tex_coord(pu, r, sh, ush);
+		vs[k] = tex_coord(pv, r, sh, vsh);
+		if (k == nseg)
+			break;
+		if (k + 1 < nseg) {
+			q = lin(qa, 1, 0, 0, q);
+			pu = lin(ua, 1, 0, 0, pu);
+			pv = lin(va, 1, 0, 0, pv);
+		} else {
+			q = lin(F.qa, rem, 0, 0, q);
+			pu = lin(F.ua, rem, 0, 0, pu);
+			pv = lin(F.va, rem, 0, 0, pv);
+		}
+	}
+}
+
 SPAN_C void draw_span_c(active_face & F, int y, int x0, int x1) {
 	const int n = x1 - x0;
 	const int nseg = (n + seg_len - 1) >> SEG_SHIFT;
-	int32_t us[width / seg_len + 2], vs[width / seg_len + 2];
-	{
-		int32_t q = lin(F.qa, x0, F.qb, y, F.qc);
-		int32_t pu = lin(F.ua, x0, F.ub, y, F.uc);
-		int32_t pv = lin(F.va, x0, F.vb, y, F.vc);
-		const int32_t qa = static_cast<int32_t>(static_cast<uint32_t>(F.qa) << SEG_SHIFT),
-		              ua = static_cast<int32_t>(static_cast<uint32_t>(F.ua) << SEG_SHIFT),
-		              va = static_cast<int32_t>(static_cast<uint32_t>(F.va) << SEG_SHIFT);
-		const int ush = F.ushift, vsh = F.vshift;
-		const int rem = n - (nseg - 1) * seg_len;
-		for (int k = 0;; k++) {
-			int sh;
-			int32_t r = recip(q > 0 ? static_cast<uint32_t>(q) : 1u, &sh);
-			us[k] = tex_coord(pu, r, sh, ush);
-			vs[k] = tex_coord(pv, r, sh, vsh);
-			if (k == nseg)
-				break;
-			if (k + 1 < nseg) {
-				q = lin(qa, 1, 0, 0, q);
-				pu = lin(ua, 1, 0, 0, pu);
-				pv = lin(va, 1, 0, 0, pv);
-			} else {
-				q = lin(F.qa, rem, 0, 0, q);
-				pu = lin(F.ua, rem, 0, 0, pu);
-				pv = lin(F.va, rem, 0, 0, pv);
-			}
-		}
-	}
-	uint16_t * dst = fb + y * width + x0;
+	int32_t us[max_width / seg_len + 2], vs[max_width / seg_len + 2];
+	seg_coords(F, y, x0, n, nseg, us, vs);
+	pixel * dst = fb + y * width + x0;
 	const uint8_t * tex = F.tex;
 	const uint8_t * cm = F.cmap;
 	TEXMASK;
@@ -581,6 +630,75 @@ inline void draw_span(active_face & F, int y, int x0, int x1) {
 #define draw_span draw_span_c
 #endif
 
+#ifdef RENDER_LIGHT
+// The light at u, v (Q16 texels, as the spans have them), bilinear between the four luxels round
+// it: its level, Q8 (its colormap row << 8, and a fraction).
+inline int32_t light_at(const active_face & F, int32_t u, int32_t v) {
+	const map::light_map & m = *F.lm;
+	int32_t lu = static_cast<int32_t>((static_cast<int64_t>(u + F.ubase - m.u0) * m.su) >> 16);
+	int32_t lv = static_cast<int32_t>((static_cast<int64_t>(v + F.vbase - m.v0) * m.sv) >> 16);
+	const int32_t umax = (m.w - 1) << 16, vmax = (m.h - 1) << 16;
+	lu = lu < 0 ? 0 : lu > umax ? umax : lu;
+	lv = lv < 0 ? 0 : lv > vmax ? vmax : lv;
+	const int iu = lu >> 16, iv = lv >> 16;
+	const int32_t fu = (lu >> 8) & 0xFF, fv = (lv >> 8) & 0xFF;
+	const uint8_t * p = light_bytes + m.offset + iv * m.w + iu;
+	const int right = iu + 1 < m.w ? 1 : 0, down = iv + 1 < m.h ? m.w : 0;
+	const int32_t top = (p[0] << 8) + (p[right] - p[0]) * fu; // Q8 bytes
+	const int32_t bottom = (p[down] << 8) + (p[down + right] - p[down]) * fu;
+	return ((top << 8) + (bottom - top) * fv) >> 11; // Q16 bytes, 8 to a level: Q8 levels
+}
+
+// A span of a face with a lightmap, perspective or affine: u, v and the light at each segment's
+// ends, stepped across it; each pixel takes the colormap row of its light (cmap is row 0).
+NOINLINE void draw_span_lit(const active_face & F, int y, int x0, int x1) {
+	const int n = x1 - x0;
+	const int nseg = (n + seg_len - 1) >> SEG_SHIFT;
+	int32_t us[max_width / seg_len + 2], vs[max_width / seg_len + 2], ls[max_width / seg_len + 2];
+	if (F.mode & mode_affine)
+		for (int k = 0; k <= nseg; k++) {
+			const int x = k < nseg ? x0 + k * seg_len : x1;
+			us[k] = lin(F.au, x, F.bu, y, F.cu);
+			vs[k] = lin(F.av, x, F.bv, y, F.cv);
+		}
+	else
+		seg_coords(F, y, x0, n, nseg, us, vs);
+	for (int k = 0; k <= nseg; k++)
+		ls[k] = light_at(F, us[k], vs[k]);
+	pixel * dst = fb + y * width + x0;
+	const uint8_t * tex = F.tex;
+	const uint8_t * cm = F.cmap;
+	TEXMASK;
+	int left = n;
+	for (int k = 0; k < nseg; k++) {
+		const int len = left >= seg_len ? seg_len : left;
+		uint32_t duv;
+		int32_t dl;
+		if (len == seg_len) {
+			duv = pack_step((us[k + 1] - us[k]) >> SEG_SHIFT, (vs[k + 1] - vs[k]) >> SEG_SHIFT);
+			dl = (ls[k + 1] - ls[k]) >> SEG_SHIFT;
+		} else {
+			const int32_t inv = inv_len[len];
+			duv = pack_step(static_cast<int32_t>((static_cast<int64_t>(us[k + 1] - us[k]) * inv) >> 16),
+			                static_cast<int32_t>((static_cast<int64_t>(vs[k + 1] - vs[k]) * inv) >> 16));
+			dl = ((ls[k + 1] - ls[k]) * inv) >> 16;
+		}
+		left -= len;
+		uint32_t uv = pack_uv(us[k], vs[k]);
+		int32_t l = ls[k];
+#define LIT_PIXEL(i) \
+	{ \
+		uint32_t c = cm[(l & 0x1F00) | TEXEL(uv)]; \
+		dst[i] = pixel_of(c); \
+		uv += duv; \
+		l += dl; \
+	}
+		PIXELS_OF(len, LIT_PIXEL);
+#undef LIT_PIXEL
+	}
+}
+#endif
+
 // A mode_fog span: each segment takes the fog at its far end (so that a segment reaching the
 // far plane is all fog), and each run of segments with the same fog is drawn as one span.
 // Segment boundaries stay where they would be in one span, so the texels are the same.
@@ -594,7 +712,14 @@ inline int seg_fog(const active_face & F, int y, int x, int x1) {
 }
 
 inline void draw_span_cmap(active_face & F, int y, int x0, int x1, int level) {
+#ifdef RENDER_LIGHT
+	F.cmap = cmap_for(level, F.lm ? 0 : F.f->light);
+	if (F.lm)
+		draw_span_lit(F, y, x0, x1);
+	else
+#else
 	F.cmap = cmap_for(level, F.f->light);
+#endif
 	if (F.mode & mode_affine)
 		draw_span_affine(F, y, x0, x1);
 	else
@@ -701,7 +826,12 @@ NOINLINE bool setup_affine(active_face & F, int n) {
 		return false;
 	F.duv = pack_step(F.au, F.av);
 	F.tex = texdata + textures[f.tex].offset;
+#ifdef RENDER_LIGHT
+	setup_light(F);
+	F.cmap = cmap_for(F.level, F.lm ? 0 : f.light);
+#else
 	F.cmap = cmap_for(F.level, f.light);
+#endif
 	if (F.mode & mode_fog)
 		setup_fog_affine(F);
 	F.ready = true;
@@ -715,7 +845,7 @@ NOINLINE void draw_span_affine(const active_face & F, int y, int x0, int x1) {
 	const uint32_t duv = F.duv;
 	const uint8_t * tex = F.tex;
 	const uint8_t * cm = F.cmap;
-	uint16_t * dst = fb + y * width + x0;
+	pixel * dst = fb + y * width + x0;
 	TEXMASK;
 	PIXELS(x1 - x0);
 }
@@ -744,6 +874,11 @@ inline void cover(active_face & F, int y, int a, int b) {
 			TICK(prof_setup);
 			drew = true;
 		}
+#ifdef RENDER_LIGHT
+		if (F.lm && !(F.mode & mode_fog))
+			draw_span_lit(F, y, s, e);
+		else
+#endif
 		if (F.mode == mode_persp)
 			draw_span(F, y, s, e);
 		else if (F.mode == mode_affine)
@@ -869,7 +1004,7 @@ inline void project(int32_t x, int32_t y, int32_t z, int32_t * sx, int32_t * sy)
 	int32_t r = recip(static_cast<uint32_t>(z > 0 ? z : 1), &sh);
 	int32_t xz = static_cast<int32_t>((static_cast<int64_t>(x) * r) >> (sh - 16));
 	int32_t yz = static_cast<int32_t>((static_cast<int64_t>(y) * r) >> (sh - 16));
-	*sx = (60 << 16) + 60 * xz;
+	*sx = (focal_x() << 16) + focal_x() * xz;
 	*sy = (cy << 16) + fy * yz;
 }
 
@@ -1157,8 +1292,9 @@ NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 	int32_t ay = over(ylo, ylo < 0), by = over(yhi, yhi >= 0);
 	// To pixels, rounded outward. |v/z| can be large when the box is off to the side: clamp.
 	auto clampq = [](int32_t v) { return v<-(4 << 16) ? -(4 << 16) : v>(4 << 16) ? (4 << 16) : v; };
-	int x0 = static_cast<int>(((static_cast<int64_t>(60) << 16) + 60 * static_cast<int64_t>(clampq(ax))) >> 16) - 1;
-	int x1 = static_cast<int>(((static_cast<int64_t>(60) << 16) + 60 * static_cast<int64_t>(clampq(bx))) >> 16) + 2;
+	const int64_t fx = focal_x();
+	int x0 = static_cast<int>(((fx << 16) + fx * clampq(ax)) >> 16) - 1;
+	int x1 = static_cast<int>(((fx << 16) + fx * clampq(bx)) >> 16) + 2;
 	int y0 = static_cast<int>(((static_cast<int64_t>(cy) << 16) + fy * static_cast<int64_t>(clampq(ay))) >> 16) - 1;
 	int y1 = static_cast<int>(((static_cast<int64_t>(cy) << 16) + fy * static_cast<int64_t>(clampq(by))) >> 16) + 2;
 	if (x0 < 0)
@@ -1222,6 +1358,14 @@ void walk(int n, int planes_left) {
 // pass), then the sky above the ground. Two pixels a word where it can.
 typedef uint32_t __attribute__((may_alias)) word_alias;
 COLD void fill_gaps(int y0, int y1, int index) {
+#ifdef RENDER_WIDE // a byte a pixel
+	for (int y = y0; y < y1; y++) {
+		const scanline & L = lines[y];
+		if (L.n != line_full)
+			for (int i = 0; i < L.n; i++)
+				memset(fb + y * width + L.s[i], index, L.e[i] - L.s[i]);
+	}
+#else
 	const uint16_t c = static_cast<uint16_t>(index | index << 8);
 	static uint32_t cc; // in memory, for the DMA to read
 	cc = c | static_cast<uint32_t>(c) << 16;
@@ -1251,6 +1395,7 @@ COLD void fill_gaps(int y0, int y1, int index) {
 				*p = c;
 		}
 	}
+#endif
 }
 
 // The faces in node n's subtree, counting a face once for each leaf that marks it: what an
@@ -1294,6 +1439,13 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 	num_cams = hdr->sec[map::sec_cameras].count;
 	if (num_nodes > max_nodes || num_leaves > max_leaves || num_faces > max_faces || num_verts > 65535)
 		return false;
+#ifdef RENDER_LIGHT
+	lightmaps = nullptr;
+	if (hdr->sec[map::sec_lights].count == static_cast<uint32_t>(num_faces) && num_faces) {
+		lightmaps = section<map::light_map>(blob, map::sec_lights);
+		light_bytes = reinterpret_cast<const uint8_t *>(lightmaps + num_faces);
+	}
+#endif
 	for (uint32_t i = 0; i < hdr->sec[map::sec_textures].count; i++)
 		if (textures[i].w != 64 || textures[i].h != 64)
 			return false;
@@ -1332,7 +1484,12 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 	return true;
 }
 
+#ifdef RENDER_WIDE
+COLD void set_view(int rows, int focal, int columns) {
+	width = columns * rows <= max_cells && (columns == 120 || columns == 240) ? columns : 120;
+#else
 COLD void set_view(int rows, int focal) {
+#endif
 	vh = rows;
 	fy = focal;
 	cy = rows / 2;
@@ -1347,6 +1504,10 @@ const uint16_t * palette() { return pal; }
 int num_cameras() { return num_cams; }
 #ifdef RENDER_DEPTH
 void keep_depth(bool on) { depth_wanted = on; }
+#endif
+#ifdef RENDER_LIGHT
+void set_lighting(bool on) { light_on = on; }
+bool has_lightmaps() { return lightmaps != nullptr; }
 #endif
 
 COLD void to_view(const int32_t p[3], int32_t v[3]) {
@@ -1366,7 +1527,7 @@ COLD camera get_camera(int i) {
 	return camera { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw, c.pitch };
 }
 
-COLD void render(const camera & c, uint16_t * target) {
+COLD void render(const camera & c, pixel * target) {
 	fb = target;
 	stats = frame_stats {};
 	if (++frame == 0) { // stamps wrapped: forget every old one

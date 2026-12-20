@@ -1,5 +1,6 @@
 // The fx-CG50 side, on gint (the fxSDK's kernel): its VRAM and dupdate(), its keyboard, and a
 // TMU through gint's profiler for the clock. Built by CMakeLists.txt, with `fxsdk build-cg`.
+#include <gint/clock.h>
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
@@ -54,6 +55,12 @@ uint32_t keys() {
 		k |= key_exit;
 	if (keydown(KEY_F4))
 		k |= key_mode;
+	if (keydown(KEY_F5))
+		k |= key_view4;
+	if (keydown(KEY_F6))
+		k |= key_clock;
+	if (keydown(KEY_OPTN))
+		k |= key_light;
 	if (keydown(KEY_ALPHA))
 		k |= key_walk;
 	if (keydown(KEY_5))
@@ -134,6 +141,20 @@ uint32_t free_ram() {
 	return n;
 }
 
+namespace {
+int start_speed = CLOCK_SPEED_UNKNOWN; // the clock the add-in started at, to leave it so
+}
+
+void fast_clock(bool on) {
+	if (start_speed == CLOCK_SPEED_UNKNOWN)
+		start_speed = clock_get_speed();
+	const int want = on ? CLOCK_SPEED_F4 : start_speed;
+	if (want != CLOCK_SPEED_UNKNOWN)
+		clock_set_speed(want);
+}
+
+int clock_mhz() { return (clock_freq()->Iphi_f + 500000) / 1000000; }
+
 // The profiler's TMU counts down from 0xffffffff at Pphi / 4: negated, it counts up.
 uint32_t ticks() { return ~*prof_tcnt; }
 
@@ -153,11 +174,13 @@ int main() {
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");
 		dupdate();
 		getkey();
+		platform::fast_clock(false);
 		prof_quit();
 		return 1;
 	}
 	while (demo::frame()) {
 	}
+	platform::fast_clock(false); // as the calculator had it
 	prof_quit();
 	return 1;
 }

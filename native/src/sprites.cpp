@@ -121,17 +121,18 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	// frame's scaling onto the screen.
 	const int rows = renderer::view_rows(), fy = renderer::focal_rows();
 	const int64_t span = h->span;
-	const int64_t fx = (int64_t(60) << 16) + (int64_t(60) * v[0] << 16) / z; // renderer columns
+	const int64_t half = renderer::width / 2; // the horizontal focal length, columns
+	const int64_t fx = (half << 16) + (half * v[0] << 16) / z; // renderer columns
 	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + (int64_t(fy) * v[1] << 16) / z;
-	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
-	const int64_t cw = (60 * span << 16) / z * to.xscale, ch = (fy * span << 16) / z * to.yscale2 / 2;
+	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale2 / 2, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
+	const int64_t cw = (half * span << 16) / z * to.xscale2 / 2, ch = (fy * span << 16) / z * to.yscale2 / 2;
 	if (cw < (1 << 16) || ch < (1 << 16))
 		return; // too far to show
 	const int cell = h->cell;
 	const int64_t left = sx - cw / 2, top = sy + ch * h->below / cell - ch;
 	const int64_t du = (int64_t(cell) << 32) / cw, dv = (int64_t(cell) << 32) / ch; // Q16 a pixel
 	// The frame's own pixels: the sprite stays inside them.
-	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale;
+	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
 	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
 	int xa = static_cast<int>((left + (int64_t(x0) << 32) / du + 0xFFFF) >> 16);
 	int xb = static_cast<int>((left + (int64_t(x0 + w) << 32) / du + 0xFFFF) >> 16);
@@ -158,7 +159,7 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 		if (u < 0 || u >= w)
 			continue;
 #ifdef RENDER_DEPTH
-		const uint16_t * zcol = renderer::zbuf + (x - vx0) / to.xscale;
+		const uint16_t * zcol = renderer::zbuf + (x - vx0) * 2 / to.xscale2;
 #endif
 		uint16_t * out = to.px + x;
 		for (const uint8_t * run = f + col_off[u]; run[0] != 0xFF; run += 2 + (run[1] + 1) / 2) {

@@ -35,7 +35,7 @@ HDRS := src/*.h $(NS)/*.h $(B)/tables.h
 # it from CMake, `fxsdk build-cg -c -DPHYSICS=hop`. Rebuild from clean when switching.
 PHYSICS ?= lite
 WALK_PHYS := $(if $(filter hop,$(PHYSICS)),-DWALK_HOP)
-FLAGS := $(WALK_PHYS) -DRENDER_DEPTH -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
+FLAGS := $(WALK_PHYS) -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
 MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
@@ -67,10 +67,10 @@ BE_le :=
 BE_be := --big-endian
 
 $(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) $(BE_$*) -o $@
+	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) --lightmaps $(BE_$*) -o $@
 
 $(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(NT)/convert.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
-	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim $(BE_$*) -o $@
+	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim --lightmaps 2 $(BE_$*) -o $@
 
 $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) $(BE_$*) -o $@

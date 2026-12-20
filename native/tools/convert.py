@@ -19,6 +19,14 @@ What goes in, and how it changes on the way:
              merged faces. Faces whose texture name starts with '~' (stained glass) are full
              bright. Unlit faces get a dim floor.
   colormap   32 rows of 256 bytes: row l maps a palette colour to its nearest colour at light l.
+  lightmaps  with --lightmaps (the fx-CG50's maps): each face's lightmap too, for light that varies
+             across it. A merged face's is its parts' on one grid (they share a texinfo, so
+             their luxels line up), gaps filled from their neighbours. A luxel is a byte, its
+             light level (the curve below, not rounded) times 8; with --lightmaps 2, the mean of
+             each 2 x 2 luxels, a quarter of the bytes. Per face: where its bytes start, its
+             luxels across and down, and its grid in the face's own texel coordinates (u0, v0:
+             where luxel 0 is; su, sv: luxels a texel, all Q16). No lightmap (w 0) on full
+             bright faces and faces the BSP has none for: they keep their one level.
   fog        with --fog START END: fog in the sky's colour, from none at START map units ahead
              to all fog at END, where the renderer's far plane cuts the view. 16 more
              colormaps, each the 32 rows seen through more fog (in ROM: 128 KB), and the
@@ -83,7 +91,7 @@ MAGIC = 0x31424157    # 'WAB1'
 # The blob's byte order: "<" for the GBA and the PC, ">" (--big-endian) for the fx-CG50's SH4, which
 # runs add-ins big-endian. The renderer reads the blob in place, so it must be in the CPU's order.
 OUT = "<"
-VERSION = 6
+VERSION = 7
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
 FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
@@ -163,6 +171,49 @@ def downsample(rgb, w, h):
 def light_level(avg):
     x = min(1.0, avg / 160.0)
     return max(4, min(LIGHT_LEVELS - 1, round((LIGHT_LEVELS - 1) * x ** 0.55)))
+
+
+def luxel_levels(rgb):
+    """Light levels of luxels (... x 3 RGB) as light_level() has them, unrounded, times 8: a byte each."""
+    x = np.minimum(1.0, rgb.astype(np.float32).mean(axis=-1) / 160.0)
+    level = np.clip((LIGHT_LEVELS - 1) * x ** 0.55, 4, LIGHT_LEVELS - 1)
+    return np.round(level * 8).astype(np.uint8)
+
+
+def face_lightmap(members, rects, lighting, step):
+    """A merged face's lightmap: its parts' luxels on one grid (they share a texinfo), the gaps
+    filled from their neighbours. (smin, tmin): the grid's luxel 0 in luxels; then the bytes,
+    h x w. With step 2, the mean of each 2 x 2 luxels."""
+    parts = [rects[fi] for fi in members]
+    s0, t0 = min(r[0] for r in parts), min(r[1] for r in parts)
+    w = max(r[0] + r[2] for r in parts) - s0
+    h = max(r[1] + r[3] for r in parts) - t0
+    grid = np.zeros((h, w), np.float32)
+    have = np.zeros((h, w), bool)
+    for (rs, rt, rw, rh, lofs) in parts:
+        rgb = np.frombuffer(lighting, np.uint8, rw * rh * 3, lofs).reshape(rh, rw, 3)
+        grid[rt - t0:rt - t0 + rh, rs - s0:rs - s0 + rw] = luxel_levels(rgb)
+        have[rt - t0:rt - t0 + rh, rs - s0:rs - s0 + rw] = True
+    while not have.all():  # each gap takes the mean of its filled neighbours, a ring at a time
+        total = np.zeros_like(grid)
+        count = np.zeros_like(grid)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            src = np.roll(np.roll(np.where(have, grid, 0), dy, 0), dx, 1)
+            ok = np.roll(np.roll(have, dy, 0), dx, 1)
+            if dy == -1: ok[-1, :] = False
+            if dy == 1: ok[0, :] = False
+            if dx == -1: ok[:, -1] = False
+            if dx == 1: ok[:, 0] = False
+            total += np.where(ok, src, 0)
+            count += ok
+        fill = ~have & (count > 0)
+        grid[fill] = total[fill] / count[fill]
+        have |= fill
+    if step == 2:
+        ph, pw = h % 2, w % 2
+        g = np.pad(grid, ((0, ph), (0, pw)), mode="edge")
+        grid = g.reshape(g.shape[0] // 2, 2, g.shape[1] // 2, 2).mean(axis=(1, 3))
+    return s0, t0, np.round(grid).astype(np.uint8)
 
 
 def light_scale(level):
@@ -479,6 +530,8 @@ def main():
     ap.add_argument("--ground-scale", type=float, default=3.8, help="the scene's stretch of its heights")
     ap.add_argument("--ground-lift", type=float, default=2.8, help="the scene's lift of it, metres")
     ap.add_argument("--water", type=float, default=-5.0, help="the water's level, metres")
+    ap.add_argument("--lightmaps", nargs="?", type=int, const=1, choices=(1, 2), metavar="STEP",
+                    help="also write each face's lightmap, every STEP luxels (1 or 2)")
     ap.add_argument("--big-endian", action="store_true",
                     help="write the blob big-endian, for the fx-CG50 (cg50/)")
     ap.add_argument("--ground-trim", action="store_true",
@@ -568,13 +621,14 @@ def main():
     # --- faces ------------------------------------------------------------------------------
     # Per BSP face: its polygon (vertex indices), and its light as (lightmap average, or None
     # for full bright) with its area as the weight when faces merge.
-    polys, lights, areas = [], [], []
+    polys, lights, areas, rects = [], [], [], []  # rects: (smin, tmin, w, h, offset) in luxels
     for fi, (pl, side, fe, ne, ti, s0, s1, s2, s3, lofs) in enumerate(faces):
         vlist = []
         for k in range(ne):
             se = surfedges[fe + k]
             vlist.append(edges[se][0] if se >= 0 else edges[-se][1])
         sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
+        rect = None
         if tex_names[miptex].startswith("~") or tex_names[miptex].lower() == "sky":
             light = None
         elif s0 == 255 or lofs < 0:
@@ -585,8 +639,10 @@ def main():
             lw = math.ceil(max(us) / 16) - math.floor(min(us) / 16) + 1
             lh = math.ceil(max(vs) / 16) - math.floor(min(vs) / 16) + 1
             light = float(np.frombuffer(lighting, np.uint8, lw * lh * 3, lofs).mean())
+            rect = (math.floor(min(us) / 16), math.floor(min(vs) / 16), lw, lh, lofs)
         polys.append(vlist)
         lights.append(light)
+        rects.append(rect)
         areas.append(polygon_area([verts[v] for v in vlist]))
 
     # Merge: on each node, faces with the same texinfo and facing that share an edge, while the
@@ -631,19 +687,19 @@ def main():
                 else:
                     w = sum(areas[fi] for fi in members) or 1.0
                     light = sum(lights[fi] * areas[fi] for fi in members) / w
-                new_faces.append((nd[0], side, ti, poly, light))
+                new_faces.append((nd[0], side, ti, poly, light, members))
         node_faces.append((first, len(new_faces) - first))
 
     face_rows, facevert_rows = [], []
     refs = sum(len(f[3]) for f in new_faces)
-    new_faces = [(pl, side, ti, drop_collinear(vlist, verts), light)
-                 for pl, side, ti, vlist, light in new_faces]
+    new_faces = [(pl, side, ti, drop_collinear(vlist, verts), light, members)
+                 for pl, side, ti, vlist, light, members in new_faces]
     left = sum(len(f[3]) for f in new_faces)
     worst = max(len(f[3]) for f in new_faces)
     if worst > MAX_FACE_VERTS:
         sys.exit(f"a face has {worst} vertices; the renderer takes {MAX_FACE_VERTS}")
     print(f"face vertices: {refs}, {left} without collinear ones", file=sys.stderr)
-    for pl, side, ti, vlist, light in new_faces:
+    for pl, side, ti, vlist, light, _ in new_faces:
         sx, sy, sz, so, tx, ty, tz, to, miptex, flags = texinfo[ti]
         w0, h0, _ = tex_src[miptex]
         tw, th, _ = small[miptex]
@@ -654,6 +710,30 @@ def main():
                           [round(c * ks * (1 << 24)) for c in (sx, sy, sz)], q16(so * ks),
                           [round(c * kt * (1 << 24)) for c in (tx, ty, tz)], q16(to * kt)))
         facevert_rows.extend(vlist)
+    # Lightmaps (--lightmaps): see the docstring. In the face's own texel coordinates, as soff
+    # and toff have them (the texture as stored, ks of the WAD's size), luxel 0 is at texel
+    # 16 smin ks (at the middle of the first 2 x 2 with step 2), and a texel is 1 / (16 ks)
+    # luxels (half that with step 2).
+    light_rows, light_bytes = [], b""
+    if args.lightmaps:
+        step = args.lightmaps
+        for pl, side, ti, vlist, light, members in new_faces:
+            if light is None or any(rects[fi] is None for fi in members):
+                light_rows.append((0, 0, 0, 0, 0, 0, 0))
+                continue
+            miptex = texinfo[ti][8]
+            w0, h0, _ = tex_src[miptex]
+            tw, th, _ = small[miptex]
+            ks, kt = tw / w0, th / h0
+            s0, t0, grid = face_lightmap(members, rects, lighting, step)
+            mid = (step - 1) / 2  # the middle of a 2 x 2, in luxels
+            light_rows.append((len(light_bytes), grid.shape[1], grid.shape[0],
+                               q16(16 * (s0 + mid) * ks), q16(16 * (t0 + mid) * kt),
+                               q16(1 / (16 * ks * step)), q16(1 / (16 * kt * step))))
+            light_bytes += grid.tobytes()
+        print(f"lightmaps: {len(light_bytes)} bytes for {sum(1 for r in light_rows if r[1])} faces",
+              file=sys.stderr)
+
     # Leaves list the merged faces, once each.
     new_marks, leaf_marks = [], []
     for l in leafs:
@@ -753,6 +833,8 @@ def main():
         for e in things for name, body in [thing_name_body(e)])
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
+    sections["lights"] = (b"".join(struct.pack(OUT + "IHH4i", off, w, h, u0, v0, su, sv)
+                                   for off, w, h, u0, v0, su, sv in light_rows) + light_bytes)
     if ground:
         if not args.grow_ground:
             sys.exit("--ground needs --grow-ground: the walk traces the floor its hulls grow")
@@ -771,7 +853,7 @@ def main():
               "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams),
               "fog": 1 if fog else 0, "fogmaps": FOG_LEVELS if fog else 0,
               "ground": 1 if ground else 0, "story": len(story),
-              "things": len(things)}
+              "things": len(things), "lights": len(light_rows)}
     order = list(counts)
     header_size = 8 + 8 * len(order)
     body, offsets = b"", {}

@@ -23,11 +23,12 @@ enum section_id {
 	sec_ground, // count 1 with ground (the island's terrain), else 0
 	sec_story, // count: story points
 	sec_things, // count: the map's things (soldiers and props)
+	sec_lights, // count: faces, each a light_map (with convert.py --lightmaps), else 0
 	sec_count
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 6;
+constexpr uint32_t blob_version = 7;
 constexpr int light_levels = 32;
 
 struct section {
@@ -66,6 +67,16 @@ struct face {
 };
 
 constexpr uint16_t face_sky = 1; // the sky: a flat colour, full bright
+
+// A face's lightmap (sec_lights, one per face, then their bytes): w x h luxels, each its light
+// level times 8, from offset bytes into the section after the entries. Luxel (0, 0) is at u0,
+// v0 in the face's own texel coordinates (as soff and toff, u = s.p + soff), and a texel is su,
+// sv luxels (all Q16). w 0: none, the face keeps its one level (face::light).
+struct light_map {
+	uint32_t offset;
+	uint16_t w, h;
+	int32_t u0, v0, su, sv;
+};
 
 struct texture {
 	uint16_t w, h;
