@@ -7,9 +7,10 @@
 //
 // The script starts on the island, walks and flies, then flies into the island's way into the
 // cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
-// the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred.
+// the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred. With
+// `props`, it flies to look at each kind of prop on each map.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -93,6 +94,58 @@ const put story_puts[] = {
 };
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 bool story_mode = false;
+
+// The props' script: for each, the map, then (flying) the camera a few metres from it.
+struct look {
+	int level;
+	int32_t eye[3];
+	int yaw;
+};
+const look prop_looks[] = {
+	{ 0, { -2542, 272, 104 }, 512 }, // sword
+	{ 0, { -2672, 402, 104 }, 768 }, // sword
+	{ 0, { -2802, 272, 104 }, 0 }, // sword
+	{ 0, { -2672, 142, 104 }, 256 }, // sword
+	{ 0, { 882, 2208, 40 }, 512 }, // talltorch
+	{ 0, { 752, 2338, 40 }, 768 }, // talltorch
+	{ 0, { 622, 2208, 40 }, 0 }, // talltorch
+	{ 0, { 752, 2078, 40 }, 256 }, // talltorch
+	{ 0, { 868, -3424, -66 }, 512 }, // lifeboat
+	{ 0, { 608, -3164, -66 }, 768 }, // lifeboat
+	{ 0, { 348, -3424, -66 }, 0 }, // lifeboat
+	{ 0, { 608, -3684, -66 }, 256 }, // lifeboat
+	{ 0, { 642, -3264, -6 }, 512 }, // oar
+	{ 0, { 512, -3134, -6 }, 768 }, // oar
+	{ 0, { 382, -3264, -6 }, 0 }, // oar
+	{ 0, { 512, -3394, -6 }, 256 }, // oar
+	{ 0, { 18, -2800, 88 }, 512 }, // candle
+	{ 0, { -112, -2670, 88 }, 768 }, // candle
+	{ 0, { -242, -2800, 88 }, 0 }, // candle
+	{ 0, { -112, -2930, 88 }, 256 }, // candle
+	{ 0, { -2030, 64, 72 }, 512 }, // book
+	{ 0, { -2160, 194, 72 }, 768 }, // book
+	{ 0, { -2290, 64, 72 }, 0 }, // book
+	{ 0, { -2160, -66, 72 }, 256 }, // book
+	{ 0, { 930, 3056, 88 }, 512 }, // torch
+	{ 0, { 800, 3186, 88 }, 768 }, // torch
+	{ 0, { 670, 3056, 88 }, 0 }, // torch
+	{ 0, { 800, 2926, 88 }, 256 }, // torch
+	{ 1, { 1154, 512, 104 }, 512 }, // torch
+	{ 1, { 1024, 642, 104 }, 768 }, // torch
+	{ 1, { 894, 512, 104 }, 0 }, // torch
+	{ 1, { 1024, 382, 104 }, 256 }, // torch
+	{ 1, { 802, 48, -24 }, 512 }, // talltorch
+	{ 1, { 672, 178, -24 }, 768 }, // talltorch
+	{ 1, { 542, 48, -24 }, 0 }, // talltorch
+	{ 1, { 672, -82, -24 }, 256 }, // talltorch
+	{ 1, { 738, 48, -8 }, 512 }, // crossbow
+	{ 1, { 608, 178, -8 }, 768 }, // crossbow
+	{ 1, { 478, 48, -8 }, 0 }, // crossbow
+	{ 1, { 608, -82, -8 }, 256 }, // crossbow
+};
+constexpr int look_frames = 8; // a look's frames: the map, fly, place, then save the last
+bool props_mode = false;
+bool props_flying = false; // F4 pressed since the last map
 std::vector<uint8_t> pack; // the resource pack, read whole
 
 } // namespace
@@ -102,6 +155,11 @@ uint16_t * vram() { return screen; }
 void present() {
 	if (entered < 0 && demo::current_level() == demo::cathedral)
 		entered = frame_no;
+	if (props_mode && frame_no % look_frames == look_frames - 1) {
+		char path[512];
+		snprintf(path, sizeof path, "%s/prop%02d.ppm", out_dir, frame_no / look_frames);
+		write_ppm(path);
+	}
 	for (int s : story_mode ? std::vector<int>(std::begin(story_saves), std::end(story_saves))
 	                        : std::vector<int>(std::begin(saves), std::end(saves)))
 		if (s == frame_no) {
@@ -115,6 +173,27 @@ void present() {
 	clock_us += 33333;
 }
 uint32_t keys() {
+	if (props_mode) {
+		const int i = frame_no / look_frames, f = frame_no % look_frames;
+		if (i >= static_cast<int>(std::size(prop_looks)))
+			return key_exit;
+		const look & l = prop_looks[i];
+		if (f == 0 && demo::current_level() != l.level) {
+			demo::enter(l.level); // walking, at its start
+			props_flying = false;
+		}
+		if (f == 1 && !props_flying) {
+			props_flying = true;
+			return key_mode; // fly
+		}
+		if (f == 3) {
+			int32_t eye[3];
+			for (int k = 0; k < 3; k++)
+				eye[k] = l.eye[k] << 16;
+			demo::place(eye, l.yaw);
+		}
+		return 0;
+	}
 	for (const put & p : story_mode ? std::vector<put>(std::begin(story_puts), std::end(story_puts))
 	                                : std::vector<put>(std::begin(puts_), std::end(puts_)))
 		if (p.frame == frame_no) {
@@ -133,6 +212,7 @@ uint32_t keys() {
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
+uint32_t free_ram() { return UINT32_MAX; }
 const uint8_t * load_resource(const resources::entry & e) {
 	return e.offset + e.size <= pack.size() ? pack.data() + e.offset : nullptr;
 }
@@ -146,6 +226,7 @@ int main(int argc, char ** argv) {
 	}
 	out_dir = argv[6];
 	story_mode = argc > 7 && std::string(argv[7]) == "story";
+	props_mode = argc > 7 && std::string(argv[7]) == "props";
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);
@@ -156,7 +237,7 @@ int main(int argc, char ** argv) {
 	while (demo::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
-	if (story_mode)
+	if (story_mode || props_mode)
 		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))

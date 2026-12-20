@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Sprites for the native builds: sheets such as the ones native/tools/render_soldiers.gd renders
-from the game's soldier (assets/sprites/Soldier/*.png), as data for native/src/sprites.h. The
-calculator keeps them in its resource pack (resources.py), one sheet to an entry.
+"""Sprites for the native builds: the sheets native/tools/render_sprites.gd renders from the
+game's scenes (assets/sprites/<Folder>/<name>.png, each with a .json beside it), as data for
+native/src/sprites.h. The calculator keeps them in its resource pack (resources.py), one sheet
+to an entry.
 
     sprites.py SHEET.png... [--big-endian] -o OUT
 
-Each sheet is 8 rows, one a direction the sprite is seen from, of COLUMNS cells of CELL x CELL
-square pixels, feet on the bottom row; ANIMS says which columns are which animation. A pixel is
-drawn where it is at least half covered, in one of its sheet's 15 colours (RGB565, chosen for
-that sheet), four bits a pixel.
+Each sheet is 8 rows, one a direction the sprite is seen from, of square cells; its .json gives
+the cell's size in pixels and span in metres, `below` (the rows under the thing's origin, which
+is on the cell's middle column) and the animations (a name, columns, and ms a column shows). The
+sheets in one OUT must agree on all of that. A pixel is drawn where it is at least half covered,
+in one of its sheet's 15 colours (RGB565, chosen for that sheet), four bits a pixel.
 
 The output, which native/src/sprites.h reads in place (every offset from its start):
 
-  header     magic, version, sheets, dirs, columns, cell, anims, span (Q16 map units a cell
-             covers up and across)
+  header     magic, version, sheets, dirs, columns, cell, anims, below, span (Q16 map units a
+             cell covers up and across)
   anims      first column, columns, and ms a column shows (a loop), for each animation
   sheets     a name of up to 11 characters (the sheet's file name, capitalised: "Bob"), the
              offset of its frame table, and its 16 colours (0 is never drawn)
@@ -24,6 +26,7 @@ The output, which native/src/sprites.h reads in place (every offset from its sta
              the column
 """
 import argparse
+import json
 import struct
 import sys
 
@@ -33,12 +36,9 @@ from PIL import Image
 MAGIC = 0x53505232  # "SPR2"
 VERSION = 2
 DIRS = 8
-CELL = 96
-SPAN_METRES = 2.2  # render_soldiers.gd's SPAN
 UNITS_PER_METRE = 40
-# render_soldiers.gd's ANIMS: name, columns, and ms a column shows.
-ANIMS = [("idle", 1, 1000), ("run", 6, 120), ("talk", 3, 250)]
-COLUMNS = sum(a[1] for a in ANIMS)
+# The animations the native builds know, in sprites.h's order. A sheet without one plays its first.
+ANIM_NAMES = ["idle", "run", "talk"]
 COLOURS = 15
 
 
@@ -56,7 +56,7 @@ def colours_of(img, alpha):
     return np.vstack([pal, np.zeros((COLOURS - len(pal), 3), np.float32)]) if len(pal) < COLOURS else pal
 
 
-def frame(idx, alpha, out):
+def frame(idx, alpha, out, CELL):
     """A cell's palette indices (1 to 15) where alpha, as a frame's bytes."""
     cols = np.where(alpha.any(axis=0))[0]
     if len(cols) == 0:
@@ -92,11 +92,17 @@ def main():
     args = ap.parse_args()
     out = ">" if args.big_endian else "<"
 
-    names, palettes, frames = [], [], []
+    names, palettes, frames, info = [], [], [], None
     for path in args.sheets:
+        meta = json.load(open(path.rsplit(".", 1)[0] + ".json"))
+        if info is not None and meta != info:
+            sys.exit(f"{path}: its .json differs from the first sheet's")
+        info = meta
+        CELL = meta["cell"]
+        COLUMNS = sum(a[1] for a in meta["anims"])
         img = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32)
-        if img.shape != (CELL * DIRS, CELL * COLUMNS, 4):
-            sys.exit(f"{path}: expected {CELL * COLUMNS} x {CELL * DIRS}")
+        if img.shape != (CELL * DIRS, CELL * COLUMNS, 4) or CELL > 254:
+            sys.exit(f"{path}: expected {CELL * COLUMNS} x {CELL * DIRS}, cells under 255")
         alpha = img[:, :, 3] >= 128
         pal = colours_of(img, alpha)
         d = ((img[:, :, None, :3] - pal[None, None, :, :]) ** 2).sum(axis=3)
@@ -106,14 +112,17 @@ def main():
         for dr in range(DIRS):
             for c in range(COLUMNS):
                 ys, xs = slice(dr * CELL, (dr + 1) * CELL), slice(c * CELL, (c + 1) * CELL)
-                frames.append(frame(idx[ys, xs], alpha[ys, xs], out))
+                frames.append(frame(idx[ys, xs], alpha[ys, xs], out, CELL))
 
-    head = struct.pack(out + "IIHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIMS), 0,
-                       round(SPAN_METRES * UNITS_PER_METRE * 65536))
+    head = struct.pack(out + "IIHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIM_NAMES),
+                       info["below"], round(info["span"] * UNITS_PER_METRE * 65536))
+    columns = {}
     first = 0
-    for _, n, ms in ANIMS:
-        head += struct.pack(out + "BBH", first, n, ms)
+    for name, n, ms in info["anims"]:
+        columns[name] = (first, n, ms)
         first += n
+    for name in ANIM_NAMES:
+        head += struct.pack(out + "BBH", *columns.get(name, columns[info["anims"][0][0]]))
     sheet_size = 16 + 32
     table_at = len(head) + sheet_size * len(names)
     body_at = table_at + 4 * len(frames)

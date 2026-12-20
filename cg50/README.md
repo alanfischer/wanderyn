@@ -17,22 +17,35 @@ from the map.
 Bob, Jeff and Fred are on the island too, where the map puts them, and play their part of the
 story: walk up to Bob, who talks to you, walks to the next points and runs off; Jeff and Fred take
 turns talking, then run ahead through their points to the cellar. They are sprites rendered from
-the game's own soldier model (`native/tools/render_soldiers.gd`), from 8 directions, standing,
+the game's own soldier model (`native/tools/render_sprites.gd`), from 8 directions, standing,
 running and talking, and drawn at the screen's own resolution over the scaled-up frame: walls and
 hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption
 ("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
 over the ground, with nothing to stop them.
 
+The props the maps place are sprites too, rendered from their game scenes the same way and
+standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
+candle, the book, the sword, the oar, the crossbow and the lifeboat, on both maps. The sword, the
+oar and the lifeboat, which fall into place in the game, drop to the floor under them. The
+portal is there too, hidden until the story shows it. In the cathedral the renderer now keeps
+depth as on the island, so walls hide the props there too.
+
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
-the calculator's storage memory next to `Wanderyn.g3a`**. It holds a sheet for each soldier
-(about 95 KB each, 15 colours to a soldier), and is where more models' sprites go later
-(`native/src/resources.h`, written by `native/tools/resources.py`); each entry is read into RAM
-when the add-in starts. Without it the soldiers still play their part, unseen, and the island's
-banner says so. `make sim` runs the same island and cathedral walk as before;
-`build/cg50_sim ... OUTDIR story` (the simulator's own story script) flies along to watch the
-soldiers' scenes through to the cellar.
+the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
+(about 95 KB each, 15 colours to a soldier) and each prop (91 KB for all nine, the portal 53 KB
+of it): 373 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
+`native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
+about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
+70 KB to spare; under the island's name at the start, the add-in shows how much the sprites
+took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
+the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
+island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
+script) flies along to watch the soldiers' scenes through to the cellar, and `... OUTDIR props`
+flies round the props.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
+
+![Props on the PC simulator: the lifeboat, the candle by Bob, the book, a torch on the island, the cathedral's tall torch and crossbow](docs/props.png)
 
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below

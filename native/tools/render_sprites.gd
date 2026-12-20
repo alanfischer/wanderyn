@@ -1,0 +1,184 @@
+extends SceneTree
+## The sprite sheets for the native builds, rendered from the game's own scenes: the soldiers
+## (scenes/entities/soldier.tscn, with their skins, swords and animations) and the props the maps
+## place (torches, candles, the book, the weapons, the lifeboat, the portal). Run from the
+## project's folder, with a display (xvfb-run on a server):
+##
+##     godot --rendering-driver opengl3 --path . -s native/tools/render_sprites.gd
+##
+## It writes assets/sprites/<Folder>/<name>.png and a .json beside it for each entry in SHEETS: 8
+## rows, one for each direction the thing is seen from (row k: from k * 45 degrees counterclockwise
+## of its local +Z, seen from above), and a column for each frame of its animations, in order. A
+## cell is square, about DENSITY metres a pixel (the calculator's screen pixels at talking distance),
+## and big enough for the thing seen from any side; its origin is on the cell's middle column,
+## `below` rows above the bottom. The .json gives the cell's span (metres), `below` and the
+## animations' columns and ms a column. native/tools/sprites.py turns each sheet into sprite data.
+
+const DENSITY := 2.2 / 96.0
+const SS := 4 # rendered SS times finer each way, then averaged down
+const MAX_CELL := 240 # rows a column of sprite data can address
+
+## name, folder, scene, the entity keys its setup() takes, and its animations: a name, the
+## animation each plays (by the sheet's name, "" for the rest), frames taken evenly over it, and
+## ms a frame shows. A prop with no animations is one still frame. Soldiers keep a fixed span, so
+## that the three are the same size.
+const SHEETS := [
+	{ "name": "Bob", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
+		"ent": { "targetname": "Bob", "body": "0" }, "span": 2.2, "anims": [
+			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
+			["run", { "": "run" }, 6, 120],
+			["talk", { "": "talk" }, 3, 250]] },
+	{ "name": "Jeff", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
+		"ent": { "targetname": "Jeff", "body": "2" }, "span": 2.2, "anims": [
+			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
+			["run", { "": "run" }, 6, 120],
+			["talk", { "": "talk" }, 3, 250]] },
+	{ "name": "Fred", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
+		"ent": { "targetname": "Fred", "body": "1" }, "span": 2.2, "anims": [
+			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
+			["run", { "": "run" }, 6, 120],
+			["talk", { "": "talk" }, 3, 250]] },
+	{ "name": "Torch", "folder": "Props", "scene": "res://scenes/entities/torch.tscn" },
+	{ "name": "Talltorch", "folder": "Props", "scene": "res://scenes/entities/talltorch.tscn" },
+	{ "name": "Candle", "folder": "Props", "scene": "res://scenes/entities/candle.tscn" },
+	{ "name": "Book", "folder": "Props", "scene": "res://scenes/entities/book.tscn" },
+	{ "name": "Sword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn" },
+	{ "name": "Oar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn" },
+	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn" },
+	{ "name": "Lifeboat", "folder": "Props", "scene": "res://scenes/entities/lifeboat.tscn" },
+	{ "name": "Portal", "folder": "Props", "scene": "res://scenes/entities/portal.tscn" },
+]
+
+var viewport: SubViewport
+var camera: Camera3D
+
+
+func _initialize() -> void:
+	viewport = SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(1, 1, 1)
+	env.environment.ambient_light_energy = 0.55
+	viewport.add_child(env)
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	viewport.add_child(camera)
+	var light := DirectionalLight3D.new()
+	light.light_energy = 0.8
+	camera.add_child(light)
+	light.rotation_degrees = Vector3(-35, 30, 0) # from over the viewer's shoulder
+	_render_all.call_deferred()
+
+
+func _render_all() -> void:
+	var only := OS.get_environment("SPRITES") # a comma-separated list of names, or all
+	for s in SHEETS:
+		if not only.is_empty() and not (s["name"] in only.split(",")):
+			continue
+		var made: Array = await _render(s)
+		var base := "res://assets/sprites/%s/%s" % [s["folder"], s["name"].to_lower()]
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base.get_base_dir()))
+		made[0].save_png(ProjectSettings.globalize_path(base + ".png"))
+		var f := FileAccess.open(ProjectSettings.globalize_path(base + ".json"), FileAccess.WRITE)
+		f.store_string(JSON.stringify(made[1], "\t") + "\n")
+		print("wrote ", base, ".png ", made[0].get_size())
+	quit()
+
+
+## Every mesh's box, in the thing's own space: its parts as they stand now.
+func _bounds(node: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		if not (mi as MeshInstance3D).is_visible_in_tree() or mi.mesh == null:
+			continue
+		var b: AABB = node.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+func _render(s: Dictionary) -> Array:
+	var thing: Node3D = (load(s["scene"]) as PackedScene).instantiate()
+	if s.has("ent") and thing.has_method("setup"):
+		thing.setup(s["ent"])
+	if thing is RigidBody3D:
+		thing.freeze = true
+	viewport.add_child(thing)
+	await process_frame
+	await process_frame
+	thing.set_physics_process(false)
+	thing.set_process(false)
+	var anims: Array = s.get("anims", [["idle", {}, 1, 1000]])
+	var player: AnimationPlayer = thing.get("animation_player") if "animation_player" in thing else null
+
+	# The cell: wide enough for the thing turned any way, tall enough for all of it.
+	var box := _bounds(thing)
+	var reach := 0.0
+	for c in 8:
+		var corner := box.get_endpoint(c)
+		reach = max(reach, Vector2(corner.x, corner.z).length())
+	var lo := minf(box.position.y, 0.0)
+	var span: float = s.get("span", maxf(2.0 * reach, box.end.y - lo) * 1.04)
+	var cell := mini(MAX_CELL, ceili(span / DENSITY))
+	var below := clampi(ceili(-lo / span * cell), 0, cell / 2)
+	viewport.size = Vector2i(cell * SS, cell * SS)
+	camera.size = span
+	var centre_y := span / 2.0 - span * below / cell
+
+	var columns := 0
+	for a in anims:
+		columns += a[2]
+	var sheet := Image.create(cell * columns, cell * 8, false, Image.FORMAT_RGBA8)
+	var column := 0
+	for a in anims:
+		var anim: String = a[1].get(s["name"], a[1].get("", ""))
+		var length := player.get_animation(anim).length if player and not anim.is_empty() else 0.0
+		for f in a[2]:
+			if length > 0.0:
+				player.play(anim)
+				player.seek(length * f / a[2], true)
+				player.pause()
+			for d in 8:
+				var angle := deg_to_rad(45.0 * d)
+				camera.position = Vector3(sin(angle) * 50, centre_y, cos(angle) * 50)
+				camera.look_at(Vector3(0, centre_y, 0))
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				sheet.blit_rect(_shrink(viewport.get_texture().get_image(), cell),
+						Rect2i(0, 0, cell, cell), Vector2i(column * cell, d * cell))
+			column += 1
+	thing.queue_free()
+	await process_frame
+	var info := { "cell": cell, "span": span, "below": below, "anims": [] }
+	for a in anims:
+		info["anims"].append([a[0], a[2], a[3]])
+	return [sheet, info]
+
+
+## SS x SS pixels to one, by area with alpha weighting.
+func _shrink(src: Image, cell: int) -> Image:
+	src.convert(Image.FORMAT_RGBA8)
+	var out := Image.create(cell, cell, false, Image.FORMAT_RGBA8)
+	for y in cell:
+		for x in cell:
+			var r := 0.0
+			var g := 0.0
+			var b := 0.0
+			var cover := 0.0
+			for j in SS:
+				for i in SS:
+					var c := src.get_pixel(x * SS + i, y * SS + j)
+					r += c.r * c.a
+					g += c.g * c.a
+					b += c.b * c.a
+					cover += c.a
+			if cover > 0:
+				out.set_pixel(x, y, Color(r / cover, g / cover, b / cover, cover / (SS * SS)))
+	return out

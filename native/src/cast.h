@@ -1,9 +1,11 @@
-// The story's soldiers on a native build (Bob, Jeff and Fred on the island): where the map puts
-// them, the story's commands carried out (walking to its points, turning, speaking), what the
-// story sees of them, and their sprites. The game's scripts/soldier.gd and story_manager.gd do
+// What a map's things do on a native build: the story's soldiers (Bob, Jeff and Fred on the
+// island), where the map puts them, the story's commands carried out (walking to its points,
+// turning, speaking) and what the story sees of them; and its props, which stand where the map
+// puts them (the lifeboat and the weapons, which fall into place in the game, on the ground). All
+// are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
 // this in Godot; this is the same as far as a demo needs. Soldiers walk straight to a point over
 // the island's ground (no physics: nothing stops them), and a line is a caption shown for as long
-// as the game's recording of it plays.
+// as the game's recording of it plays. The portal shows when the story says.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -11,6 +13,7 @@
 #include "angle.h"
 #include "ground_trace.h"
 #include "map.h"
+#include "render.h"
 #include "sprites.h"
 #include "story.h"
 
@@ -31,6 +34,19 @@ inline uint32_t line_ms(story::actor who, int line) {
 	return line >= 1 && line <= n ? t[line - 1] : 2000;
 }
 
+// The game's models face their local +X; level_loader.gd turns each a quarter turn on from its
+// entity's yaw, so their sprites' +Z (row 0) faces the yaw less a quarter turn.
+constexpr int model_facing = 256;
+
+struct prop {
+	int sheet = -1;
+	int32_t pos[3] {}; // Q16 map units: where its origin stands
+	int yaw = 0; // 1024 to a turn: its sprite's row 0
+	bool shown = true;
+	bool portal = false; // shown when the story says
+};
+constexpr int max_props = 32;
+
 struct soldier {
 	bool here = false;
 	int sheet = -1;
@@ -45,27 +61,56 @@ struct soldier {
 
 class troupe {
 public:
-	// The map's soldiers (a map without any has none), on its ground.
+	// The map's soldiers and props (a map without any has none), on its ground.
 	void enter(const uint8_t * blob) {
 		for (soldier & s : cast_)
 			s = soldier {};
+		num_props_ = 0;
 		const map::ground * g = map::ground_of(blob);
 		has_ground_ = g != nullptr;
-		if (g)
+		if (g) {
 			floor_ = ground_trace::field_of(*g, 0);
-		int n;
-		const map::actor * a = map::actors(blob, n);
-		for (int i = 0; i < n; i++) {
-			const story::actor who = who_of(a[i].name);
-			if (who == story::nobody)
-				continue;
-			soldier & s = cast_[who];
-			s.here = true;
-			s.sheet = sprites::sheet_of(a[i].name);
-			memcpy(s.pos, a[i].pos, sizeof s.pos);
-			s.pos[2] = feet_at(s.pos);
-			s.yaw = a[i].yaw << 8;
+			water_ = ground_trace::water_level(*g).raw;
 		}
+		int n;
+		const map::thing * t = map::things(blob, n);
+		for (int i = 0; i < n; i++) {
+			const int yaw = (t[i].yaw - model_facing) & 1023;
+			if (strcmp(t[i].kind, "Soldier") == 0) {
+				const story::actor who = who_of(t[i].name);
+				if (who == story::nobody)
+					continue;
+				soldier & s = cast_[who];
+				s.here = true;
+				s.sheet = sprites::sheet_of(t[i].name);
+				memcpy(s.pos, t[i].pos, sizeof s.pos);
+				s.pos[2] = feet_at(s.pos);
+				s.yaw = yaw << 8;
+			} else if (num_props_ < max_props) {
+				prop & p = props_[num_props_];
+				p.sheet = sprites::sheet_of(t[i].kind);
+				if (p.sheet < 0)
+					continue;
+				num_props_++;
+				memcpy(p.pos, t[i].pos, sizeof p.pos);
+				p.yaw = yaw;
+				p.portal = strcmp(t[i].kind, "Portal") == 0;
+				p.shown = !p.portal;
+				// What falls into place in the game (its RigidBody3D) falls here too, to the first
+				// floor under it: the map's solid, or the ground or the water.
+				if (strcmp(t[i].kind, "Lifeboat") == 0 || strcmp(t[i].kind, "Sword") == 0 ||
+				    strcmp(t[i].kind, "Oar") == 0)
+					drop(p.pos);
+			}
+		}
+	}
+
+	// Anything to draw: the renderer then keeps depth even without ground (render.h's keep_depth).
+	bool has_sprites() const {
+		for (int a = story::bob; a < story::actors; a++)
+			if (cast_[a].here && cast_[a].sheet >= 0)
+				return true;
+		return num_props_ > 0;
 	}
 
 	// What the story sees: the soldiers there, where, and who is speaking.
@@ -101,6 +146,13 @@ public:
 		default:
 			break;
 		}
+	}
+	// The story's commands for the scene rather than a soldier.
+	void see(const story::command & c) {
+		if (c.what == story::act::show_portal)
+			for (int i = 0; i < num_props_; i++)
+				if (props_[i].portal)
+					props_[i].shown = true;
 	}
 
 	// dt_ms on: walking, turning, speaking, animating. f: where everyone and every point is.
@@ -142,25 +194,33 @@ public:
 		}
 	}
 
-	// The soldiers' sprites over the renderer's last frame, on the screen, the farthest first.
+	// The soldiers' and props' sprites over the renderer's last frame, on the screen, the
+	// farthest first.
 	void draw(const sprites::screen & to, const int32_t eye[3]) const {
-		int order[story::actors], n = 0;
-		int64_t dist[story::actors];
+		struct item {
+			int sheet, column, yaw;
+			const int32_t * pos;
+			int64_t dist;
+		} items[story::actors + max_props];
+		int n = 0;
+		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
+			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
+			const item it { sheet, column, yaw, pos, (dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) };
+			int i = n++;
+			for (; i > 0 && items[i - 1].dist < it.dist; i--)
+				items[i] = items[i - 1];
+			items[i] = it;
+		};
 		for (int a = story::bob; a < story::actors; a++) {
 			const soldier & s = cast_[a];
-			if (!s.here || s.sheet < 0)
-				continue;
-			const int64_t dx = int64_t(s.pos[0]) - eye[0], dy = int64_t(s.pos[1]) - eye[1];
-			dist[a] = (dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8);
-			int i = n++;
-			for (; i > 0 && dist[order[i - 1]] < dist[a]; i--)
-				order[i] = order[i - 1];
-			order[i] = a;
+			if (s.here && s.sheet >= 0)
+				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
 		}
-		for (int i = 0; i < n; i++) {
-			const soldier & s = cast_[order[i]];
-			sprites::draw(to, s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), sprites::dir_of(s.yaw >> 8, s.pos, eye), s.pos);
-		}
+		for (int i = 0; i < num_props_; i++)
+			if (props_[i].shown)
+				add(props_[i].sheet, 0, props_[i].yaw, props_[i].pos);
+		for (int i = 0; i < n; i++)
+			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
 	}
 
 	// "BOB: LINE 2" while someone speaks, else null.
@@ -186,8 +246,11 @@ public:
 
 private:
 	soldier cast_[story::actors];
+	prop props_[max_props];
+	int num_props_ = 0;
 	bool has_ground_ = false;
 	ground_trace::field floor_ {};
+	int32_t water_ = 0;
 
 	static story::actor who_of(const char * name) {
 		return strcmp(name, "Bob") == 0 ? story::bob : strcmp(name, "Jeff") == 0 ? story::jeff
@@ -196,6 +259,22 @@ private:
 	// Where the feet are at pos: on the ground, or (without one) the origin's floor.
 	int32_t feet_at(const int32_t pos[3]) const {
 		return has_ground_ ? ground_trace::height(floor_, pos[0], pos[1]) : pos[2] - (36 << 16);
+	}
+	// pos falls until it meets the map's solid, or the ground or the water, a few metres at most.
+	void drop(int32_t pos[3]) const {
+		int32_t floor = pos[2] - 8 * metre;
+		if (has_ground_) {
+			const int32_t z = ground_trace::height(floor_, pos[0], pos[1]);
+			floor = z > water_ ? z : water_;
+		}
+		const int32_t step = 1 << 16;
+		int32_t p[3] = { pos[0], pos[1], pos[2] };
+		while (p[2] - step > floor) {
+			p[2] -= step;
+			if (renderer::point_leaf(p) == 0) // into the solid: back to the floor's top
+				break;
+		}
+		pos[2] = renderer::point_leaf(p) == 0 ? p[2] + step : p[2] > floor ? p[2] : floor;
 	}
 	static void turn(soldier & s, int target, uint32_t dt_ms) {
 		int gap = ((target << 8) - s.yaw) & 0x3FFFF;

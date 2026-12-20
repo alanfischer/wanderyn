@@ -22,7 +22,7 @@ enum section_id {
 	sec_fogmaps, // count: fog levels
 	sec_ground, // count 1 with ground (the island's terrain), else 0
 	sec_story, // count: story points
-	sec_actors, // count: the map's characters (soldiers)
+	sec_things, // count: the map's things (soldiers and props)
 	sec_count
 };
 
@@ -159,19 +159,21 @@ inline const story_point * story_points(const uint8_t * blob, int & count) {
 	return reinterpret_cast<const story_point *>(blob + h->sec[sec_story].offset);
 }
 
-// A character the map places: one of its wanderyn_monster_soldier entities.
-struct actor {
-	char name[12]; // its targetname, ended by a zero: "Bob"
+// A thing the map places: a soldier (wanderyn_monster_soldier) or a prop (wanderyn_item_* and
+// wanderyn_weapon_*: torches, the book, the weapons, the lifeboat, the portal).
+struct thing {
+	char kind[12]; // its classname's last word, capitalised, ended by a zero: "Soldier", "Torch"
+	char name[12]; // its targetname, ended by a zero: "Bob" ("" if it has none)
 	int16_t body; // its skin
 	int16_t yaw; // the way it faces, 1024 to a turn
 	int32_t pos[3]; // Q16 map units: its origin
 };
 
-// A blob's characters, count of them.
-inline const actor * actors(const uint8_t * blob, int & count) {
+// A blob's things, count of them.
+inline const thing * things(const uint8_t * blob, int & count) {
 	const header * h = reinterpret_cast<const header *>(blob);
-	count = static_cast<int>(h->sec[sec_actors].count);
-	return reinterpret_cast<const actor *>(blob + h->sec[sec_actors].offset);
+	count = static_cast<int>(h->sec[sec_things].count);
+	return reinterpret_cast<const thing *>(blob + h->sec[sec_things].offset);
 }
 
 static_assert(sizeof(plane) == 16, "");
@@ -181,7 +183,7 @@ static_assert(sizeof(face) == 44, "");
 static_assert(sizeof(texture) == 12, "");
 static_assert(sizeof(camera) == 16, "");
 static_assert(sizeof(story_point) == 28, "");
-static_assert(sizeof(actor) == 28, "");
+static_assert(sizeof(thing) == 40, "");
 static_assert(sizeof(ground_hull) == 44, "");
 
 } // namespace map

@@ -1,9 +1,10 @@
 // Sprites drawn over the renderer's frame once it is on the screen, at the screen's own
-// resolution: the soldiers, prerendered from the game's own model (native/tools/render_soldiers.gd)
-// and packed by native/tools/sprites.py, which describes the data. A sprite stands on a point,
-// seen from one of eight directions, scaled with distance and faded into the map's fog. With
-// RENDER_DEPTH (the fx-CG50's build) each pixel is tested against the frame's depth, so walls,
-// hills and the HUD's text hide it; without, it is drawn over all.
+// resolution: the soldiers and the props, prerendered from the game's own scenes
+// (native/tools/render_sprites.gd) and packed by native/tools/sprites.py, which describes the
+// data. A sprite stands on a point (the thing's origin), seen from one of eight directions,
+// scaled with distance and faded into the map's fog. With RENDER_DEPTH (the fx-CG50's build) each
+// pixel is tested against the frame's depth, so walls, hills and the HUD's text hide it; without,
+// it is drawn over all.
 #pragma once
 #include <stdint.h>
 
@@ -32,7 +33,7 @@ int sheet_of(const char * name);
 int column_of(int s, anim a, uint32_t ms);
 // Which direction a sprite facing yaw is seen from, by a camera at eye (1024 to a turn).
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
-// Draws column c of sheet s, seen from direction d, its feet at feet (Q16 map units), over the
+// Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the
 // renderer's last frame where it lies on s. Draw the farthest first.
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]);
 

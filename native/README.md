@@ -23,14 +23,14 @@ code; `godot/build.sh` builds the extension.
 | `src/walk_script.h` | the player's numbers, start and test script | the walk ROM, the lite bench, the calculator |
 | `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the benches, the calculator |
 | `src/story.h` | the story's steps and what moves it on: it sees the player, the soldiers, the story points and the golem, and says who speaks, who walks where and when the cathedral loads | the Godot game (through `godot/`), the calculator |
-| `src/cast.h`, `angle.h` | the story's soldiers on a native build: where the map puts them, the story's commands carried out (walking, turning, captions for their lines), what the story sees of them | the calculator |
+| `src/cast.h`, `angle.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them) and its props | the calculator |
 | `src/sprites.cpp`, `sprites.h` | sprites at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the calculator |
 | `src/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`) | the calculator |
 | `godot/` | Wanderyn's GDExtension: `WanderynStory`, the story for GDScript (`scripts/story_manager.gd`), into `addons/wanderyn/bin` | the Godot game |
 | `tests/run.sh` | plays the story through on the PC (`tests/test_story.cpp`) | |
 | `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
 | `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` for the calculator | both |
-| `tools/render_soldiers.gd` | renders the soldiers' sprite sheets (`assets/sprites/Soldier/`) from the game's soldier in Godot: run it again when the model changes | |
+| `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Props/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
 | `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet, `--big-endian` for the calculator | the calculator |
 | `tools/resources.py` | blobs into a resource pack, `--big-endian` for the calculator | the calculator |
 | `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |

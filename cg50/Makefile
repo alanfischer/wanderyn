@@ -38,10 +38,12 @@ MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
 # The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
-# soldiers' sprites, a sheet to an entry (native/tools/render_soldiers.gd renders the sheets from
-# the game's model); more sprites go in the same way.
-SHEETS := bob jeff fred
-SHEET_PNG = ../assets/sprites/Soldier/$(1).png
+# soldiers' and props' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
+# has rendered from the game's scenes into these folders.
+SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props
+SHEETS := $(basename $(notdir $(foreach d,$(SPRITE_DIRS),$(wildcard $(d)/*.png))))
+vpath %.png $(SPRITE_DIRS)
+vpath %.json $(SPRITE_DIRS)
 RES_LE := $(B)/resources_le.res
 RES_BE := Wanderyn.res
 
@@ -72,10 +74,10 @@ $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.
 $(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
 
-$(B)/sheet_%_le.bin: ../assets/sprites/Soldier/%.png $(NT)/sprites.py | $(B)
+$(B)/sheet_%_le.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< -o $@
 
-$(B)/sheet_%_be.bin: ../assets/sprites/Soldier/%.png $(NT)/sprites.py | $(B)
+$(B)/sheet_%_be.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< --big-endian -o $@
 
 $(RES_LE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_le.bin)

@@ -48,7 +48,8 @@ namespace renderer {
 
 #ifdef RENDER_DEPTH
 uint16_t zbuf[width * max_rows];
-static bool depth_on; // this frame: the map has ground, so the BSP keeps depth
+static bool depth_on; // this frame: the map has ground or sprites are wanted, so the BSP keeps depth
+static bool depth_wanted; // keep_depth()
 #endif
 
 frame_stats stats;
@@ -1344,6 +1345,10 @@ int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
 const uint16_t * palette() { return pal; }
 int num_cameras() { return num_cams; }
+#ifdef RENDER_DEPTH
+void keep_depth(bool on) { depth_wanted = on; }
+#endif
+
 COLD void to_view(const int32_t p[3], int32_t v[3]) {
 	int32_t q[3] = { p[0] >> 12, p[1] >> 12, p[2] >> 12 }; // as transform(): Q4 against Q14
 	v[0] = ((q[0] * cR[0] + q[1] * cR[1] + q[2] * cR[2]) >> 2) - cam_view[0];
@@ -1378,7 +1383,7 @@ COLD void render(const camera & c, uint16_t * target) {
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);
 	cy = vh / 2;
 #ifdef RENDER_DEPTH
-	depth_on = ground::present();
+	depth_on = ground::present() || depth_wanted;
 	if (depth_on) // the sky keeps 0: nothing is farther
 		memset(zbuf, 0, sizeof(uint16_t) * width * vh);
 #endif

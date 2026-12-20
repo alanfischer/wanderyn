@@ -122,6 +122,16 @@ const uint8_t * load_resource(const resources::entry & e) {
 	return got_;
 }
 
+uint32_t free_ram() {
+	static const char * const arenas[] = { "_uram", "_ostk" };
+	uint32_t n = 0;
+	for (const char * name : arenas)
+		if (kmalloc_arena_t * a = kmalloc_get_arena(name))
+			if (const kmalloc_gint_stats_t * st = kmalloc_get_gint_stats(a))
+				n += st->free_memory;
+	return n;
+}
+
 // The profiler's TMU counts down from 0xffffffff at Pphi / 4: negated, it counts up.
 uint32_t ticks() { return ~*prof_tcnt; }
 

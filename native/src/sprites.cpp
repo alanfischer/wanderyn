@@ -1,5 +1,5 @@
 // See sprites.h. A sprite's cell is cell x cell square pixels covering span map units up and
-// across. It is projected as the renderer projects (60 / z columns across, fy / z rows down), and
+// across, the thing's origin on its middle column, `below` rows above its bottom. It is projected as the renderer projects (60 / z columns across, fy / z rows down), and
 // those columns and rows are mapped onto the screen as the frame was, so a sprite lands where the
 // renderer would have drawn it but in the screen's finer pixels. Its depth and fog are its feet's;
 // each screen pixel is tested against the depth of the renderer pixel under it.
@@ -17,7 +17,8 @@ constexpr uint32_t magic = 0x53505232; // "SPR2"
 
 struct header {
 	uint32_t magic, version;
-	uint16_t sheets, dirs, columns, cell, anims, pad;
+	uint16_t sheets, dirs, columns, cell, anims;
+	uint16_t below; // rows of the cell under the thing's origin
 	int32_t span; // Q16 map units
 };
 struct anim_info {
@@ -115,8 +116,8 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const int64_t cw = (60 * span << 16) / z * to.xscale, ch = (fy * span << 16) / z * to.yscale2 / 2;
 	if (cw < (1 << 16) || ch < (1 << 16))
 		return; // too far to show
-	const int64_t left = sx - cw / 2, top = sy - ch;
 	const int cell = h->cell;
+	const int64_t left = sx - cw / 2, top = sy + ch * h->below / cell - ch;
 	const int64_t du = (int64_t(cell) << 32) / cw, dv = (int64_t(cell) << 32) / ch; // Q16 a pixel
 	// The frame's own pixels: the sprite stays inside them.
 	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale;

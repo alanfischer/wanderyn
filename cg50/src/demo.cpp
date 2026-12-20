@@ -36,6 +36,8 @@ story::facts<int32_t> seen;
 cast::troupe troupe;
 const char * banner = nullptr; // the map's name, shown a while on entering it
 const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
+uint32_t sprite_bytes = 0; // read into RAM from the resource pack
+char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the island's banner
 uint32_t banner_us = 0;
 
 int view_index = 0;
@@ -178,9 +180,13 @@ void draw_hud() {
 	char said[24];
 	if (const char * c = troupe.caption(said))
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
-	if (banner_us && banner)
+	if (banner_us && banner) {
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
 		    hud::white, over);
+		if (level_now == island) // how much the sprites took, and what is left
+			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2,
+			    renderer::view_rows() / 3 + 12, memory_line, hud::white, over);
+	}
 	if (help_us) {
 		int y = renderer::view_rows() - 36;
 		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK", hud::white, over);
@@ -238,6 +244,7 @@ bool tell_story(uint32_t dt_us) {
 		if (said[i].what == story::act::load_level_2)
 			cathedral = true;
 		troupe.obey(said[i]);
+		troupe.see(said[i]);
 	}
 	return cathedral;
 }
@@ -260,8 +267,10 @@ const char * load_sprites() {
 	for (int i = 0; i < n; i++)
 		if (e[i].kind == resources::kind_sprites) {
 			wanted++;
-			if (const uint8_t * blob = platform::load_resource(e[i]))
+			if (const uint8_t * blob = platform::load_resource(e[i])) {
 				added += sprites::add(blob);
+				sprite_bytes += e[i].size;
+			}
 		}
 	return added < wanted ? "SPRITES DID NOT ALL LOAD" : nullptr;
 }
@@ -270,6 +279,15 @@ const char * load_sprites() {
 
 bool init(const level & island_level, const level & cathedral_level) {
 	sprites_missing = load_sprites();
+	char num[12];
+	char * p = hud::cat(memory_line, "SPRITES ");
+	p = hud::cat(p, hud::utoa((sprite_bytes + 512) / 1024, num));
+	p = hud::cat(p, "K");
+	if (const uint32_t left = platform::free_ram(); left != UINT32_MAX) {
+		p = hud::cat(p, " RAM FREE ");
+		p = hud::cat(p, hud::utoa(left / 1024, num));
+		hud::cat(p, "K");
+	}
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
@@ -286,6 +304,7 @@ bool enter(int l) {
 	level_now = l;
 	see_points(levels[l].map);
 	troupe.enter(levels[l].map);
+	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls
 	if (l == island)
 		tale.set_step(story::first_step);
 	const uint16_t * pal = renderer::palette();

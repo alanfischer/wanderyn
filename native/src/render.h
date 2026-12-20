@@ -68,10 +68,12 @@ int point_leaf(const int32_t pos[3]);
 // On a map with ground, each pixel the BSP draws also gets its depth in zbuf, as depth_k / z
 // (z in map units, so nearer is larger), and the ground draws over a BSP pixel it is nearer
 // than: hills hide buildings behind them, and the ground hides faces below it. Without
-// RENDER_DEPTH the BSP always wins, as on the GBA. With ground, every pixel's depth is this
-// frame's: 0 (farthest) where only sky is, so that sprites can be tested against it.
+// RENDER_DEPTH the BSP always wins, as on the GBA. With ground (or keep_depth), every pixel's
+// depth is this frame's: 0 (farthest) where only sky is, so that sprites can be tested against it.
 constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
 extern uint16_t zbuf[width * max_rows];
+// Depth on a map without ground too, for sprites drawn over it (the cathedral's props).
+void keep_depth(bool on);
 #endif
 
 // The last render's view, for what is drawn over it (sprites.h): a point in view space (Q16
