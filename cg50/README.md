@@ -11,7 +11,7 @@ The demo starts as the game does, on the island at the lifeboat (the game's play
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
 hole at the foot of the stone tower's north wall, by a small torch. Drop into it (or fly close
 to it) and the cathedral loads, within 2 m of the map's `LoadLevel2` story point: the game's own
-story decides it (`native/src/story.h`, the same C++ the Godot game runs), reading the point
+story decides it (`scripts/story/story.gd`, which the Godot game runs too, as C++ here), reading the point
 from the map.
 
 Bob, Jeff and Fred are on the island too, where the map puts them, and play their part of the
@@ -229,7 +229,7 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the story (`story.h`, which the Godot game shares too), the
+the renderer, ground and HUD, the story (`story.h`, `story_gen.h`, made from the Godot game's `story.gd`), the
 soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
 camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and

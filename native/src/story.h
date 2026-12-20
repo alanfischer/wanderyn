@@ -1,107 +1,55 @@
-// Wanderyn's goals and objectives: the story's steps, from Bob waiting for the player on the
-// island to the portal after the golem, and what moves it from one step to the next. One copy
-// for every build: the Godot game calls it through the wanderyn extension (native/godot,
-// scripts/story_manager.gd), and the calculator demo (cg50/src/demo.cpp) runs it for its way
-// into the cathedral.
+// Wanderyn's story for the native builds: the C++ that native/tools/gdsub.py makes of
+// scripts/story/story.gd (story_gen.h, the one copy of the story's steps and what moves them),
+// and its host here, which is the twin of scripts/story/story_host.gd. The calculator demo
+// (cg50/src/demo.cpp) and its cast (cast.h) run it; Godot runs story.gd itself.
 //
 // The story only decides. Each think, the game reports what it sees (facts: where the player,
 // the soldiers and the story points are, who is speaking, the golem), and think() moves the
 // step on and says what should happen (commands: who speaks which line, who walks where, which
-// music plays). The game carries the commands out with its own voices, scenes and music; a
-// build without soldiers (the calculator) reports none and the story waits for them, but the
-// way into the cathedral works there as in the game.
+// music plays). The game carries the commands out with its own voices, scenes and music.
+//
+// Each host function below has its twin in story_host.gd, by the same name, doing the same:
+// native/tests/run.sh plays the same scenarios through both, and through this in Q16 too, and
+// they must say the same.
 //
 // Plain C++17 for every target, the GBA and the calculator included: no heap, no exceptions,
-// no library beyond <stdint.h> and <type_traits>. Templated on the game's scalar: Godot's float
-// in metres, y up; the native builds' Q16 map units (40 to the metre), z up.
+// no library beyond <stdint.h>, <string.h> and <type_traits>. Templated on the game's scalar:
+// float in metres, y up, as Godot; the native builds' Q16 map units (40 to the metre), z up.
+// The story's own distances (its floats) are whole millimetres here, so it is integer on both.
 #pragma once
 #include <stdint.h>
 #include <string.h>
 
 #include <type_traits>
 
+#include "story_gen.h"
+
 namespace story {
 
-// The steps, in the order of scripts/story_manager.gd's State, which shares the numbers.
-enum step : uint8_t {
-	none,
-	title_screen,
-	controls_screen,
-	bob_wait_for_player_1,
-	bob_talk_to_player_1,
-	bob_walk_to_point_1,
-	bob_talk_to_player_2,
-	bob_walk_to_point_2,
-	bob_walk_to_point_3,
-	jeff_wait_for_player_1,
-	jeff_talk_to_player_1,
-	fred_talk_to_player_1,
-	jeff_talk_to_player_2,
-	fred_talk_to_player_2,
-	jeff_talk_to_player_3,
-	fred_talk_to_player_3,
-	jeff_talk_to_player_4,
-	jeff_fred_walk_to_point_1,
-	jeff_talk_to_player_5,
-	jeff_wait_for_weapon,
-	jeff_fred_walk_to_point_2,
-	jeff_fred_walk_to_point_3,
-	jeff_walk_to_point_4,
-	wait_for_cellar,
-	level_2,
-	golem_roar,
-	golem_battle,
-	golem_dead,
-	credits_screen_1,
-	credits_screen_2,
-	credits_screen_3,
-	credits_screen_4,
-	credits_screen_5,
-	credits_screen_6,
-	credits_done,
-};
+constexpr int actors = Actor_size;
+constexpr int points = Point_size;
+constexpr Actor nobody = static_cast<Actor>(0xFF);
+constexpr Point no_point = static_cast<Point>(0xFF);
 
-// The first step of play, after the title and controls screens.
-constexpr step first_step = bob_wait_for_player_1;
-
-// Who the story moves. The player is reported, never commanded.
-enum actor : uint8_t { player, bob, jeff, fred, actors, nobody = 0xFF };
-
-// The map's story points (its wanderyn_story entities: a targetname and a number), and the
-// portal the golem leaves.
-enum point : uint8_t {
-	bob_1,
-	bob_2,
-	bob_3,
-	jeff_1,
-	jeff_2,
-	jeff_3,
-	jeff_4,
-	fred_1,
-	fred_2,
-	fred_3,
-	load_level_2, // the cellar: the way into the cathedral
-	portal,
-	points,
-	no_point = 0xFF
-};
-
-// A wanderyn_story entity's point: "Jeff" 2 is jeff_2, "LoadLevel2" 0 is load_level_2.
-inline point point_of(const char * name, int number) {
-	struct entry {
-		const char * name;
-		uint8_t first, count;
-	};
-	static const entry names[] = { { "Bob", bob_1, 3 }, { "Jeff", jeff_1, 4 }, { "Fred", fred_1, 3 } };
-	for (const entry & e : names)
-		if (strcmp(name, e.name) == 0)
-			return number >= 1 && number <= e.count ? static_cast<point>(e.first + number - 1) : no_point;
-	if (strcmp(name, "LoadLevel2") == 0 && number == 0)
-		return load_level_2;
+// A wanderyn_story entity's point, by the rule story_manager.gd's has: "Jeff" 2 is JEFF_2,
+// "LoadLevel2" 0 is LOAD_LEVEL_2.
+inline Point point_of(const char * name, int number) {
+	if (strcmp(name, "LoadLevel2") == 0)
+		return number == 0 ? LOAD_LEVEL_2 : no_point;
+	if (number < 0 || number > 9)
+		return no_point;
+	char key[16];
+	size_t n = 0;
+	for (; name[n] && n < sizeof key - 3; ++n)
+		key[n] = name[n] >= 'a' && name[n] <= 'z' ? static_cast<char>(name[n] - 'a' + 'A') : name[n];
+	key[n++] = '_';
+	key[n++] = static_cast<char>('0' + number);
+	key[n] = 0;
+	for (int p = 0; p < points; ++p)
+		if (p != PORTAL && strcmp(Point_names[p], key) == 0)
+			return static_cast<Point>(p);
 	return no_point;
 }
-
-enum music : uint8_t { music_cathedral, music_stop, music_battle, music_fallen };
 
 enum class act : uint8_t {
 	face, // who turns to target (an actor)
@@ -138,12 +86,6 @@ template <typename T> struct space {
 constexpr space<float> godot_space { 1.0f, 1 };
 constexpr space<int32_t> map_space { 40 << 16, 2 }; // Q16 map units, z up
 
-// The story's distances, in millimetres.
-constexpr int32_t talk_mm = 4000; // a soldier starts talking when the player is this near
-constexpr int32_t cellar_mm = 2000; // into the cathedral, this near the cellar's point
-constexpr int32_t arrive_mm = 1250; // a soldier has reached a point
-constexpr int32_t portal_mm = 4000; // the credits, this near the portal
-
 namespace detail {
 
 template <typename T> using wide = std::conditional_t<std::is_integral_v<T>, int64_t, T>;
@@ -164,229 +106,86 @@ template <typename T> bool within(const T * a, const T * b, int32_t mm, bool fla
 
 } // namespace detail
 
-// The story itself: its step, moved on by think().
-template <typename T> class machine {
+// The story's host: what story.gd's run() can ask and do, as story_host.gd's functions.
+template <typename T> class host {
 public:
-	constexpr explicit machine(const space<T> & s, step at = title_screen) : space_(s), step_(at) {}
+	// The story's floats: whole millimetres, from its metres at compile time.
+	using real = int32_t;
+	static constexpr real lit(double metres) { return static_cast<real>(metres * 1000 + (metres < 0 ? -0.5 : 0.5)); }
 
-	step get_step() const { return step_; }
-	// The game moves through the title, controls and credits screens itself.
-	void set_step(step s) { step_ = s; }
+	constexpr explicit host(const space<T> & s) : space_(s) {}
 
-	// One look at the facts: moves the step on, and fills out with what should happen, up to
-	// max_out commands (eight is always enough). Returns how many. The game thinks every tenth
-	// of a second (the calculator every frame).
-	int think(const facts<T> & f, command * out, int max_out) {
+protected:
+	bool voice_waiting() const { return f_->voice_waiting; }
+	bool here(Actor a) const { return f_->present[a]; }
+	bool talking(Actor a) const { return f_->speaking[a]; }
+	bool has_point(Point p) const { return f_->has[p]; }
+	// Both there, and nearer than mm across the ground.
+	bool near_actor(Actor a, Actor b, real mm) const {
+		return here(a) && here(b) && detail::within(f_->pos[a], f_->pos[b], mm, true, space_);
+	}
+	// There, the point there too, and nearer to it than mm: across the ground only when flat.
+	bool at_point(Actor a, Point p, real mm, bool flat) const {
+		return here(a) && has_point(p) && detail::within(f_->pos[a], f_->at[p], mm, flat, space_);
+	}
+	bool golem() const { return f_->golem; }
+	bool golem_roaring() const { return f_->golem_roaring; }
+	bool golem_dead() const { return f_->golem_dead; }
+
+	void face(Actor who, Actor target) {
+		if (here(who))
+			emit(act::face, who, 0, target);
+	}
+	void say(Actor who, int32_t line) {
+		if (here(who))
+			emit(act::say, who, static_cast<uint8_t>(line), PLAYER);
+	}
+	void walk(Actor who, Point p) {
+		if (here(who) && has_point(p))
+			emit(act::walk, who, p);
+	}
+	void play(Music m) { emit(act::play, nobody, m); }
+	void load_level_2() { emit(act::load_level_2); }
+	void show_portal() { emit(act::show_portal); }
+	void credits() { emit(act::credits); }
+
+	// A think's facts, and where its commands go.
+	void begin(const facts<T> & f, command * out, int max_out) {
 		f_ = &f;
 		out_ = out;
 		max_ = max_out;
 		n_ = 0;
-		run();
-		return n_;
 	}
+	int said() const { return n_; }
 
 private:
 	const space<T> space_;
-	step step_;
 	const facts<T> * f_ = nullptr;
 	command * out_ = nullptr;
 	int max_ = 0, n_ = 0;
-
-	bool here(actor a) const { return f_->present[a]; }
-	bool talking(actor a) const { return f_->speaking[a]; }
-	bool near_player(actor a, int32_t mm) const {
-		return here(a) && here(player) && detail::within(f_->pos[a], f_->pos[player], mm, true, space_);
-	}
-	// At a point, or nothing to wait for: the actor or the point is missing.
-	bool arrived(actor a, point p) const {
-		return !here(a) || !f_->has[p] || detail::within(f_->pos[a], f_->at[p], arrive_mm, true, space_);
-	}
-	bool player_near(point p, int32_t mm, bool flat) const {
-		return here(player) && f_->has[p] && detail::within(f_->pos[player], f_->at[p], mm, flat, space_);
-	}
 
 	void emit(act what, uint8_t who = nobody, uint8_t arg = 0, uint8_t target = nobody) {
 		if (n_ < max_)
 			out_[n_++] = { what, who, arg, target };
 	}
-	void face(actor who, actor target) {
-		if (here(who))
-			emit(act::face, who, 0, target);
-	}
-	void say(actor who, int line) {
-		if (here(who))
-			emit(act::say, who, static_cast<uint8_t>(line), player);
-	}
-	void walk(actor who, point p) {
-		if (here(who) && f_->has[p])
-			emit(act::walk, who, p);
-	}
-	// One soldier speaks to the player, the other turns to him.
-	void exchange(actor speaker, actor listener, int line, step next) {
-		face(listener, speaker);
-		say(speaker, line);
-		step_ = next;
-	}
+};
 
-	// Jeff and Fred take turns: when the one who spoke last has finished, the other speaks.
-	void take_turn() {
-		struct turn {
-			step at;
-			actor speaker, listener;
-			uint8_t line;
-			step next;
-		};
-		static constexpr turn turns[] = {
-			{ jeff_talk_to_player_1, fred, jeff, 1, fred_talk_to_player_1 },
-			{ fred_talk_to_player_1, jeff, fred, 2, jeff_talk_to_player_2 },
-			{ jeff_talk_to_player_2, fred, jeff, 2, fred_talk_to_player_2 },
-			{ fred_talk_to_player_2, jeff, fred, 3, jeff_talk_to_player_3 },
-			{ jeff_talk_to_player_3, fred, jeff, 3, fred_talk_to_player_3 },
-			{ fred_talk_to_player_3, jeff, fred, 4, jeff_talk_to_player_4 },
-		};
-		for (const turn & t : turns)
-			if (t.at == step_) {
-				if (here(t.listener) && !talking(t.listener))
-					exchange(t.speaker, t.listener, t.line, t.next);
-				return;
-			}
-	}
-	// At a point that is there: what a lone walker waits for.
-	bool reached(actor a, point p) const { return here(a) && f_->has[p] && arrived(a, p); }
+// The story itself, on its host: its step, moved on by think().
+template <typename T> class machine : public Story<host<T>> {
+public:
+	explicit machine(const space<T> & s, Step at = TITLE_SCREEN) : Story<host<T>>(s) { this->step = at; }
 
-	void run() {
-		if (f_->voice_waiting)
-			return;
-		if (step_ == title_screen || step_ == controls_screen || step_ >= credits_screen_1)
-			return; // the screens are the game's
-		// From anywhere before the cellar, the cellar itself: a player who finds the way in early
-		// goes in.
-		if (step_ < wait_for_cellar && player_near(load_level_2, cellar_mm, false))
-			step_ = wait_for_cellar;
+	Step get_step() const { return this->step; }
+	// The game moves through the title, controls and credits screens itself.
+	void set_step(Step s) { this->step = s; }
 
-		switch (step_) {
-		case bob_wait_for_player_1:
-			if (near_player(bob, talk_mm)) {
-				say(bob, 1);
-				step_ = bob_talk_to_player_1;
-			}
-			break;
-		case bob_talk_to_player_1:
-			if (here(bob) && !talking(bob)) {
-				walk(bob, bob_1);
-				step_ = bob_walk_to_point_1;
-			}
-			break;
-		case bob_walk_to_point_1:
-			if (reached(bob, bob_1)) {
-				say(bob, 2);
-				step_ = bob_talk_to_player_2;
-			}
-			break;
-		case bob_talk_to_player_2:
-			if (here(bob) && !talking(bob)) {
-				walk(bob, bob_2);
-				step_ = bob_walk_to_point_2;
-			}
-			break;
-		case bob_walk_to_point_2:
-			if (reached(bob, bob_2)) {
-				walk(bob, bob_3);
-				step_ = bob_walk_to_point_3;
-			}
-			break;
-		case bob_walk_to_point_3: // Bob walks off; Jeff's turn
-			step_ = jeff_wait_for_player_1;
-			break;
-		case jeff_wait_for_player_1:
-			if (near_player(jeff, talk_mm))
-				exchange(jeff, fred, 1, jeff_talk_to_player_1);
-			break;
-		case jeff_talk_to_player_1:
-		case fred_talk_to_player_1:
-		case jeff_talk_to_player_2:
-		case fred_talk_to_player_2:
-		case jeff_talk_to_player_3:
-		case fred_talk_to_player_3:
-			take_turn();
-			break;
-		case jeff_talk_to_player_4:
-			if (here(jeff) && !talking(jeff)) {
-				walk(jeff, jeff_1);
-				walk(fred, fred_1);
-				step_ = jeff_fred_walk_to_point_1;
-			}
-			break;
-		case jeff_fred_walk_to_point_1:
-			if (arrived(jeff, jeff_1) && arrived(fred, fred_1)) {
-				face(fred, player);
-				say(jeff, 5);
-				step_ = jeff_talk_to_player_5;
-			}
-			break;
-		case jeff_talk_to_player_5:
-			if (here(jeff) && !talking(jeff))
-				step_ = jeff_wait_for_weapon;
-			break;
-		case jeff_wait_for_weapon: // the original waited for a sword; here, for the player to come close
-			if (near_player(jeff, talk_mm / 2)) {
-				walk(jeff, jeff_2);
-				walk(fred, fred_2);
-				step_ = jeff_fred_walk_to_point_2;
-			}
-			break;
-		case jeff_fred_walk_to_point_2:
-			if (arrived(jeff, jeff_2) && arrived(fred, fred_2)) {
-				walk(jeff, jeff_3);
-				walk(fred, fred_3);
-				step_ = jeff_fred_walk_to_point_3;
-			}
-			break;
-		case jeff_fred_walk_to_point_3:
-			if (arrived(jeff, jeff_3) && arrived(fred, fred_3)) {
-				walk(jeff, jeff_4);
-				step_ = jeff_walk_to_point_4;
-			}
-			break;
-		case jeff_walk_to_point_4:
-			if (arrived(jeff, jeff_4))
-				step_ = wait_for_cellar;
-			break;
-		case wait_for_cellar:
-			if (player_near(load_level_2, cellar_mm, false)) {
-				emit(act::play, nobody, music_cathedral);
-				emit(act::load_level_2);
-				step_ = level_2;
-			}
-			break;
-		case level_2: // the golem roars when the player comes near
-			if (f_->golem && f_->golem_roaring) {
-				emit(act::play, nobody, music_stop);
-				step_ = golem_roar;
-			}
-			break;
-		case golem_roar:
-			if (f_->golem && !f_->golem_roaring) {
-				emit(act::play, nobody, music_battle);
-				step_ = golem_battle;
-			}
-			break;
-		case golem_battle:
-			if (f_->golem && f_->golem_dead) {
-				emit(act::play, nobody, music_fallen);
-				emit(act::show_portal);
-				step_ = golem_dead;
-			}
-			break;
-		case golem_dead:
-			if (player_near(portal, portal_mm, true)) {
-				emit(act::credits);
-				step_ = credits_screen_1;
-			}
-			break;
-		default:
-			break;
-		}
+	// One look at the facts: moves the step on, and fills out with what should happen, up to
+	// max_out commands (eight is always enough). Returns how many. The game thinks every tenth
+	// of a second (the calculator every frame).
+	int think(const facts<T> & f, command * out, int max_out) {
+		this->begin(f, out, max_out);
+		this->run();
+		return this->said();
 	}
 };
 

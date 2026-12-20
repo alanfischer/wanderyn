@@ -48,11 +48,6 @@ if [ ${#to_build[@]} -gt 0 ]; then
     "$ROOT/build.sh" "$platform"
 fi
 
-# Wanderyn's own extension (native/godot) has no release to download: build it for this machine,
-# with its own compiler, against hop-godot's godot-cpp.
-git -C extern/hop-godot submodule update --init extern/godot-cpp
-"$ROOT/native/godot/build.sh" host
-
 GODOT="${GODOT:-}"
 if [ -z "$GODOT" ]; then
     for candidate in "$(command -v godot 2>/dev/null || true)" \

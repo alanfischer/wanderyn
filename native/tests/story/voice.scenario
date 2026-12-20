@@ -1,0 +1,9 @@
+# While a line plays the story waits, whatever it sees.
+step BOB_WAIT_FOR_PLAYER_1
+here PLAYER 0 0 0
+here BOB 1 0 0
+voice 1
+think
+think
+voice 0
+think

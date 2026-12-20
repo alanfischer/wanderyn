@@ -2,12 +2,12 @@
 set -euo pipefail
 # Export Wanderyn for the browser, into build/web.
 #
-# goldsrc-godot, hop-godot and Wanderyn's own native/godot are GDExtensions, so the page needs them
-# as WebAssembly too: this compiles each with Emscripten as a side module, names it in the
-# extension's .gdextension, and exports with Godot's web template for extensions (dlink), without
-# threads, so the page runs on GitHub Pages, which cannot send the headers threads need.
+# goldsrc-godot and hop-godot are GDExtensions, so the page needs them as WebAssembly too: this
+# compiles each with Emscripten as a side module, names it in the extension's .gdextension, and
+# exports with Godot's web template for extensions (dlink), without threads, so the page runs on
+# GitHub Pages, which cannot send the headers threads need.
 #
-# The page loads the libraries into one symbol namespace, so each is built with its symbols hidden
+# The page loads both libraries into one symbol namespace, so each is built with its symbols hidden
 # but its entry point (as godot-cpp's SCons build does): left visible, the second library's
 # godot-cpp would bind to the first's, and its first object would fail to construct.
 #
@@ -20,34 +20,26 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# source:addon:library basename:the CMake option that names the platform in the file name. The
-# last is Wanderyn's own (native/godot: its shared native code), built against hop-godot's
-# godot-cpp.
-NATIVE=(extern/goldsrc-godot:extern/goldsrc-godot/addons/goldsrc:libgoldsrc:GOLDSRC_PLATFORM_NAME
-        extern/hop-godot:extern/hop-godot/addons/hop-physics:libhop-physics:HOP_PLATFORM_NAME
-        native/godot:addons/wanderyn:libwanderyn:WANDERYN_PLATFORM_NAME)
+# repo:addon:library basename:the CMake option that names the platform in the file name
+NATIVE=(goldsrc-godot:goldsrc:libgoldsrc:GOLDSRC_PLATFORM_NAME hop-godot:hop-physics:libhop-physics:HOP_PLATFORM_NAME)
 WASM_SUFFIX="web.template_release.wasm32.nothreads.wasm"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 for entry in "${NATIVE[@]}"; do
-    IFS=: read -r src addon_dir lib platform_opt <<< "$entry"
-    repo="${lib#lib}"
+    IFS=: read -r repo addon lib platform_opt <<< "$entry"
+    src="extern/$repo"
     [ -f "$src/CMakeLists.txt" ] || die "$src is empty: run ./setup.sh"
-    bin="$addon_dir/bin"
-    # A submodule's library is kept while the submodule stays at its commit; Wanderyn's own while
-    # native/ has no newer commit.
+    bin="$src/addons/$addon/bin"
+    # A library already built from the commit the submodule is at is kept.
     stamp="$bin/$lib.$WASM_SUFFIX.commit"
-    case "$src" in
-        extern/*) commit="$(git -C "$src" rev-parse HEAD)"; deps="$src" ;;
-        *) commit="$(git log -1 --format=%H -- native)"; deps=extern/hop-godot ;;
-    esac
+    commit="$(git -C "$src" rev-parse HEAD)"
     if [ -f "$bin/$lib.$WASM_SUFFIX" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$commit" ]; then
         echo "==> $repo (WebAssembly): built at ${commit:0:7}"
     else
         command -v emcmake &>/dev/null || die "'emcmake' not found: install and activate Emscripten 4.0.20 (emsdk)"
         command -v cmake &>/dev/null || die "'cmake' not found"
-        git submodule update --init --recursive "$deps" > /dev/null
+        git submodule update --init --recursive "$src" > /dev/null
         echo ""; echo "==> $repo (WebAssembly)"
         emcmake cmake -S "$src" -B "$src/build-web" -DCMAKE_BUILD_TYPE=Release \
             -DGODOTCPP_TARGET=template_release -DGODOTCPP_THREADS=OFF \
@@ -65,10 +57,10 @@ for entry in "${NATIVE[@]}"; do
     fi
 
     # Name it in the .gdextension, once.
-    ext="$(find "$addon_dir" -maxdepth 1 -name '*.gdextension' | head -n 1)"
-    [ -n "$ext" ] || die "no .gdextension in $addon_dir"
+    ext="$(find "$src/addons/$addon" -maxdepth 1 -name '*.gdextension' | head -n 1)"
+    [ -n "$ext" ] || die "no .gdextension in $src/addons/$addon"
     if ! grep -q '^web\.' "$ext"; then
-        awk -v lib="res://addons/${addon_dir##*/}/bin/$lib.$WASM_SUFFIX" '
+        awk -v lib="res://addons/$addon/bin/$lib.$WASM_SUFFIX" '
             { print }
             /^\[libraries\]/ {
                 print "web.debug.wasm32.nothreads = \"" lib "\""

@@ -1,0 +1,7 @@
+# A player who finds the cellar before Bob has said a word goes in.
+step BOB_WAIT_FOR_PLAYER_1
+here PLAYER 5 0 6
+here BOB 20 0 20
+point LOAD_LEVEL_2 5 0 5
+think
+think

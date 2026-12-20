@@ -31,7 +31,7 @@ int level_now = island;
 // native/src/cast.h) talk to the player and walk its points, and at the map's cellar it takes
 // the player into the cathedral. It sees the player (walking, the player's origin; flying, the
 // camera) and the cast.
-story::machine<int32_t> tale(story::map_space, story::first_step);
+story::machine<int32_t> tale(story::map_space, story::FIRST_STEP);
 story::facts<int32_t> seen;
 cast::troupe troupe;
 const char * banner = nullptr; // the map's name, shown a while on entering it
@@ -219,22 +219,22 @@ void see_points(const uint8_t * blob) {
 	int n;
 	const map::story_point * sp = map::story_points(blob, n);
 	for (int i = 0; i < n; i++) {
-		const story::point p = story::point_of(sp[i].name, sp[i].number);
+		const story::Point p = story::point_of(sp[i].name, sp[i].number);
 		if (p != story::no_point) {
 			memcpy(seen.at[p], sp[i].pos, sizeof seen.at[p]);
 			seen.has[p] = true;
 		}
 	}
-	seen.present[story::player] = true;
+	seen.present[story::PLAYER] = true;
 }
 
 // dt_us of the cast, then one think of the story with the player where it is now and the cast
 // doing what it says: true when it goes into the cathedral.
 bool tell_story(uint32_t dt_us) {
 	if (flying)
-		memcpy(seen.pos[story::player], cam.pos, sizeof cam.pos);
+		memcpy(seen.pos[story::PLAYER], cam.pos, sizeof cam.pos);
 	else
-		walk::origin(seen.pos[story::player]);
+		walk::origin(seen.pos[story::PLAYER]);
 	troupe.step(dt_us / 1000, seen);
 	troupe.report(seen);
 	story::command said[8];
@@ -306,7 +306,7 @@ bool enter(int l) {
 	troupe.enter(levels[l].map);
 	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls
 	if (l == island)
-		tale.set_step(story::first_step);
+		tale.set_step(story::FIRST_STEP);
 	const uint16_t * pal = renderer::palette();
 	for (int i = 0; i < 256; i++)
 		rgb2[i] = to_rgb565(pal[i]) * 0x10001u;

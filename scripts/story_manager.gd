@@ -3,64 +3,28 @@ extends Node
 ##
 ## Carries out the story for soldier NPCs: dialogue, voice playback, music ducking, waypoint
 ## navigation, and the title, controls and credits screens. The story's steps themselves, and
-## what moves it from one to the next, are native C++ (native/src/story.h, through the wanderyn
-## extension's WanderynStory), the same code the calculator build runs: each think this reports
-## what it sees and does what the story says.
+## what moves it from one to the next, are scripts/story/story.gd, which the calculator build
+## runs too, as the C++ native/tools/gdsub.py makes of it: each think this reports what it sees
+## and does what the story says.
 
-## The story's steps: native/src/story.h's story::step, number for number.
-enum State {
-	NONE,
-	TITLE_SCREEN,
-	CONTROLS_SCREEN,
-	BOB_WAIT_FOR_PLAYER_1,
-	BOB_TALK_TO_PLAYER_1,
-	BOB_WALK_TO_POINT_1,
-	BOB_TALK_TO_PLAYER_2,
-	BOB_WALK_TO_POINT_2,
-	BOB_WALK_TO_POINT_3,
-	JEFF_WAIT_FOR_PLAYER_1,
-	JEFF_TALK_TO_PLAYER_1,
-	FRED_TALK_TO_PLAYER_1,
-	JEFF_TALK_TO_PLAYER_2,
-	FRED_TALK_TO_PLAYER_2,
-	JEFF_TALK_TO_PLAYER_3,
-	FRED_TALK_TO_PLAYER_3,
-	JEFF_TALK_TO_PLAYER_4,
-	JEFF_FRED_WALK_TO_POINT_1,
-	JEFF_TALK_TO_PLAYER_5,
-	JEFF_WAIT_FOR_WEAPON,
-	JEFF_FRED_WALK_TO_POINT_2,
-	JEFF_FRED_WALK_TO_POINT_3,
-	JEFF_WALK_TO_POINT_4,
-	WAIT_FOR_CELLAR,
-	LEVEL_2,
-	GOLEM_ROAR,
-	GOLEM_BATTLE,
-	GOLEM_DEAD,
-	CREDITS_SCREEN_1,
-	CREDITS_SCREEN_2,
-	CREDITS_SCREEN_3,
-	CREDITS_SCREEN_4,
-	CREDITS_SCREEN_5,
-	CREDITS_SCREEN_6,
-	CREDITS_DONE,
-}
-
-## The soldiers by the story's actor numbers (WanderynStory.BOB is 1).
+const Story := preload("res://scripts/story/story.gd")
+## The story's steps.
+const State := Story.Step
+## The soldiers by the story's actor numbers (Story.Actor.BOB is 1).
 const SOLDIER_NAMES: Array[String] = ["", "Bob", "Jeff", "Fred"]
 const MUSIC: Dictionary = {
-	WanderynStory.MUSIC_CATHEDRAL: "res://assets/music/glynRBrownGordianTombAdventures.ogg",
-	WanderynStory.MUSIC_BATTLE: "res://assets/music/taximCooperationDemo.ogg",
-	WanderynStory.MUSIC_FALLEN: "res://assets/music/fallen.ogg",
+	Story.Music.MUSIC_CATHEDRAL: "res://assets/music/glynRBrownGordianTombAdventures.ogg",
+	Story.Music.MUSIC_BATTLE: "res://assets/music/taximCooperationDemo.ogg",
+	Story.Music.MUSIC_FALLEN: "res://assets/music/fallen.ogg",
 }
 
-var story: WanderynStory = WanderynStory.new()
+var story := Story.new()
 ## The story's step. The story moves it on in play; the screens below move it themselves.
-var current_state: State:
+var current_state: Story.Step:
 	get:
-		return story.get_step() as State
+		return story.step
 	set(value):
-		story.set_step(value)
+		story.step = value
 var point_nodes: Dictionary = {}  # the story's point id -> StoryPoint, this think
 var soldiers: Dictionary = {}  # name -> Soldier
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
@@ -217,8 +181,8 @@ func _think() -> void:
 ## What the story sees: the player, the soldiers, the story points, the portal and the golem.
 func _tell_story() -> void:
 	var p := _find_player()
-	story.set_actor(WanderynStory.PLAYER, p != null, p.global_position if p else Vector3.ZERO, false)
-	for who in [WanderynStory.BOB, WanderynStory.JEFF, WanderynStory.FRED]:
+	story.set_actor(Story.Actor.PLAYER, p != null, p.global_position if p else Vector3.ZERO, false)
+	for who in [Story.Actor.BOB, Story.Actor.JEFF, Story.Actor.FRED]:
 		var soldier := _get_soldier(SOLDIER_NAMES[who])
 		story.set_actor(who, soldier != null, soldier.global_position if soldier else Vector3.ZERO,
 				soldier != null and soldier.is_speaking())
@@ -226,19 +190,29 @@ func _tell_story() -> void:
 	point_nodes.clear()
 	for point in story_points.values():
 		if is_instance_valid(point):
-			var id: int = story.set_point(point.character_name, point.point_number, point.global_position)
+			var id := _point_of(point.character_name, point.point_number)
 			if id >= 0:
+				story.set_point(id, true, point.global_position)
 				point_nodes[id] = point
 	var portal_there: bool = portal_sprite != null and is_instance_valid(portal_sprite)
-	story.set_portal(portal_there, portal_sprite.global_position if portal_there else Vector3.ZERO)
+	story.set_point(Story.Point.PORTAL, portal_there, portal_sprite.global_position if portal_there else Vector3.ZERO)
 	var golem_there: bool = golem != null and is_instance_valid(golem)
 	story.set_golem(golem_there, golem_there and golem.current_state == Golem.State.ROAR,
 			golem_there and golem.is_dead)
 	story.set_voice_waiting(waiting_for_voice)
 
 
+## A wanderyn_story entity's point, or -1: "Jeff" 2 is JEFF_2, "LoadLevel2" 0 is LOAD_LEVEL_2
+## (native/src/story.h's point_of has the same rule).
+static func _point_of(character_name: String, number: int) -> int:
+	if character_name == "LoadLevel2":
+		return Story.Point.LOAD_LEVEL_2 if number == 0 else -1
+	var key := "%s_%d" % [character_name.to_upper(), number]
+	return Story.Point.get(key, -1) if key != "PORTAL" and number >= 0 and number <= 9 else -1
+
+
 func _actor_node(who: int) -> Node3D:
-	if who == WanderynStory.PLAYER:
+	if who == Story.Actor.PLAYER:
 		return _find_player()
 	return _get_soldier(SOLDIER_NAMES[who]) if who > 0 and who < SOLDIER_NAMES.size() else null
 
@@ -247,29 +221,29 @@ func _actor_node(who: int) -> Node3D:
 func _carry_out(command: Dictionary) -> void:
 	var what: int = command.what
 	var soldier := _actor_node(command.who) as Soldier
-	if what == WanderynStory.FACE:
+	if what == Story.Act.FACE:
 		if soldier:
 			soldier.target = _actor_node(command.target)
-	elif what == WanderynStory.SAY:
+	elif what == Story.Act.SAY:
 		_start_talking(soldier, command.arg)
-	elif what == WanderynStory.WALK:
+	elif what == Story.Act.WALK:
 		var point: StoryPoint = point_nodes.get(command.arg)
 		if soldier and point:
 			soldier.walk_to_story_point(point)
-	elif what == WanderynStory.LOAD_LEVEL_2:
+	elif what == Story.Act.LOAD_LEVEL_2:
 		_load_level_2()
-	elif what == WanderynStory.PLAY:
+	elif what == Story.Act.PLAY:
 		var am = _find_audio_manager()
 		if am == null:
 			return
-		if command.arg == WanderynStory.MUSIC_STOP:
+		if command.arg == Story.Music.MUSIC_STOP:
 			am.stop_music()
 		elif am.has_method("play_music"):
 			am.play_music(MUSIC[command.arg])
-	elif what == WanderynStory.SHOW_PORTAL:
+	elif what == Story.Act.SHOW_PORTAL:
 		if portal_sprite and is_instance_valid(portal_sprite):
 			portal_sprite.visible = true
-	elif what == WanderynStory.CREDITS:
+	elif what == Story.Act.CREDITS:
 		_fade_to_credits()
 
 
@@ -392,7 +366,7 @@ func _touch_controls_label() -> Label:
 
 
 func _start_game() -> void:
-	current_state = State.BOB_WAIT_FOR_PLAYER_1
+	current_state = Story.FIRST_STEP
 	game_started = true
 
 	# Fade out and remove title screen
@@ -470,7 +444,7 @@ func _fade_to_credits() -> void:
 	)
 
 
-func _credits_screen_behavior(_screen_num: int, texture_path: String, next_state: State) -> void:
+func _credits_screen_behavior(_screen_num: int, texture_path: String, next_state: Story.Step) -> void:
 	if credits_canvas == null:
 		return
 
@@ -503,7 +477,7 @@ func _show_credits_screen(texture_path: String) -> void:
 	)
 
 
-func _transition_to_next_credits(next_state: State) -> void:
+func _transition_to_next_credits(next_state: Story.Step) -> void:
 	credits_ready = false
 
 	if next_state == State.CREDITS_DONE:
@@ -531,7 +505,7 @@ func stop() -> void:
 
 
 func reset() -> void:
-	current_state = State.BOB_WAIT_FOR_PLAYER_1
+	current_state = Story.FIRST_STEP
 	waiting_for_voice = false
 	current_speaker = null
 	think_timer = 0.0

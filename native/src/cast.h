@@ -39,12 +39,12 @@ constexpr int32_t arrive = metre; // soldier.gd's target_distance: stops this ne
 constexpr int turn_rate = 5; // soldier.gd's turn_speed: the yaw closes this much of the gap a second
 
 // How long each recorded line lasts, ms (assets/voices/<name>Line<n>.ogg), from line 1.
-inline uint32_t line_ms(story::actor who, int line) {
+inline uint32_t line_ms(story::Actor who, int line) {
 	static constexpr uint16_t bob[] = { 15900, 11300, 1600 };
 	static constexpr uint16_t jeff[] = { 3800, 6500, 7000, 7000, 2600, 5500, 1900 };
 	static constexpr uint16_t fred[] = { 1500, 3500, 1000, 1000 };
-	const uint16_t * t = who == story::bob ? bob : who == story::jeff ? jeff : fred;
-	const int n = who == story::bob ? 3 : who == story::jeff ? 7 : 4;
+	const uint16_t * t = who == story::BOB ? bob : who == story::JEFF ? jeff : fred;
+	const int n = who == story::BOB ? 3 : who == story::JEFF ? 7 : 4;
 	return line >= 1 && line <= n ? t[line - 1] : 2000;
 }
 
@@ -71,8 +71,8 @@ struct soldier {
 	int sheet = -1;
 	int32_t pos[3] {}; // the feet, Q16 map units
 	int yaw = 0; // 1024 to a turn, Q8 (yaw >> 8 is the renderer's)
-	story::point going = story::no_point;
-	story::actor facing = story::nobody; // turns to them while standing
+	story::Point going = story::no_point;
+	story::Actor facing = story::nobody; // turns to them while standing
 	uint8_t line = 0; // speaking it while speak_ms is left
 	uint32_t speak_ms = 0, anim_ms = 0;
 	sprites::anim anim = sprites::idle;
@@ -96,7 +96,7 @@ public:
 		for (int i = 0; i < n; i++) {
 			const int yaw = (t[i].yaw - model_facing) & 1023;
 			if (strcmp(t[i].kind, "Soldier") == 0) {
-				const story::actor who = who_of(t[i].name);
+				const story::Actor who = who_of(t[i].name);
 				if (who == story::nobody)
 					continue;
 				soldier & s = cast_[who];
@@ -138,7 +138,7 @@ public:
 
 	// Anything to draw: the renderer then keeps depth even without ground (render.h's keep_depth).
 	bool has_sprites() const {
-		for (int a = story::bob; a < story::actors; a++)
+		for (int a = story::BOB; a < story::actors; a++)
 			if (cast_[a].here && cast_[a].sheet >= 0)
 				return true;
 		return num_props_ > 0;
@@ -147,7 +147,7 @@ public:
 	// What the story sees: the soldiers there, where, and who is speaking.
 	void report(story::facts<int32_t> & f) const {
 		f.voice_waiting = false;
-		for (int a = story::bob; a < story::actors; a++) {
+		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			f.present[a] = s.here;
 			f.speaking[a] = s.here && s.speak_ms > 0;
@@ -158,20 +158,20 @@ public:
 
 	// A command of the story's for a soldier; the rest are the game's.
 	void obey(const story::command & c) {
-		if (c.who < story::bob || c.who >= story::actors || !cast_[c.who].here)
+		if (c.who < story::BOB || c.who >= story::actors || !cast_[c.who].here)
 			return;
 		soldier & s = cast_[c.who];
 		switch (c.what) {
 		case story::act::face:
-			s.facing = static_cast<story::actor>(c.target);
+			s.facing = static_cast<story::Actor>(c.target);
 			break;
 		case story::act::say:
 			s.line = c.arg;
-			s.speak_ms = line_ms(static_cast<story::actor>(c.who), c.arg);
-			s.facing = static_cast<story::actor>(c.target);
+			s.speak_ms = line_ms(static_cast<story::Actor>(c.who), c.arg);
+			s.facing = static_cast<story::Actor>(c.target);
 			break;
 		case story::act::walk:
-			s.going = static_cast<story::point>(c.arg);
+			s.going = static_cast<story::Point>(c.arg);
 			s.facing = story::nobody;
 			break;
 		default:
@@ -189,7 +189,7 @@ public:
 	// dt_ms on: walking, turning, speaking, animating. f: where everyone and every point is.
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
 		clock_ms_ += dt_ms;
-		for (int a = story::bob; a < story::actors; a++) {
+		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
 			if (!s.here)
 				continue;
@@ -243,7 +243,7 @@ public:
 				items[i] = items[i - 1];
 			items[i] = it;
 		};
-		for (int a = story::bob; a < story::actors; a++) {
+		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			if (s.here && s.sheet >= 0)
 				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
@@ -259,7 +259,7 @@ public:
 	// "BOB: LINE 2" while someone speaks, else null.
 	const char * caption(char * out) const {
 		static const char * const names[] = { "", "BOB", "JEFF", "FRED" };
-		for (int a = story::bob; a < story::actors; a++) {
+		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			if (s.here && s.speak_ms) {
 				char * p = out;
@@ -275,7 +275,7 @@ public:
 		return nullptr;
 	}
 
-	const soldier & operator[](story::actor a) const { return cast_[a]; }
+	const soldier & operator[](story::Actor a) const { return cast_[a]; }
 
 private:
 	soldier cast_[story::actors];
@@ -286,9 +286,9 @@ private:
 	ground_trace::field floor_ {};
 	int32_t water_ = 0;
 
-	static story::actor who_of(const char * name) {
-		return strcmp(name, "Bob") == 0 ? story::bob : strcmp(name, "Jeff") == 0 ? story::jeff
-		     : strcmp(name, "Fred") == 0 ? story::fred : story::nobody;
+	static story::Actor who_of(const char * name) {
+		return strcmp(name, "Bob") == 0 ? story::BOB : strcmp(name, "Jeff") == 0 ? story::JEFF
+		     : strcmp(name, "Fred") == 0 ? story::FRED : story::nobody;
 	}
 	// Where the feet are at pos: on the ground, or (without one) the origin's floor.
 	int32_t feet_at(const int32_t pos[3]) const {

@@ -22,9 +22,8 @@ cd wanderyn
 
 `setup.sh` fetches the libraries. goldsrc-godot and hop-godot are native (GDExtension), so it
 downloads their prebuilt binaries for the release each submodule is pinned at, or compiles them
-with `./build.sh` (needs cmake and zig) when a submodule is not at a release. Wanderyn's own
-extension (`native/godot`) has no release, so it compiles that for your machine with its own
-compiler (needs cmake and a C++ compiler). It then runs Godot's first import. Open the project in Godot 4.7 and run it; `scenes/levels/island.tscn` is the main
+with `./build.sh` (needs cmake and zig) when a submodule is not at a release. It then runs Godot's
+first import. Open the project in Godot 4.7 and run it; `scenes/levels/island.tscn` is the main
 scene.
 
 WASD moves, Space jumps, Shift runs, the mouse looks, and left click uses what you hold; walk over
@@ -39,8 +38,7 @@ on the island, cycle the weather.
 
 `.github/workflows/pages.yml` exports the game for the web on each push to `master` and serves it
 from GitHub Pages (Settings, Pages, Source: GitHub Actions). The export is `web/build.sh`:
-goldsrc-godot, hop-godot and Wanderyn's own `native/godot` are GDExtensions, so it compiles them
-to WebAssembly side modules with
+goldsrc-godot and hop-godot are GDExtensions, so it compiles them to WebAssembly side modules with
 Emscripten 4.0.20 (the version Godot 4.7's web templates are built with), names them in their
 `.gdextension` files, and exports with the web template for extensions, without threads, so the
 page needs no special headers. The page (`web/shell.html`) fills the window; on a phone the first
@@ -77,12 +75,14 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
 - **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
-  it on (who is near whom, who has finished speaking, the golem), are C++ in `native/src/story.h`,
-  shared with the calculator build. The game reaches it through Wanderyn's own GDExtension
-  (`native/godot`, `addons/wanderyn`) as `WanderynStory`; `scripts/story_manager.gd`, an autoload,
-  reports what it sees each tenth of a second and carries out what the story says: it walks the
-  soldiers between story points, plays their lines and the music, and shows the title, controls
-  and credits screens. `native/tests/run.sh` plays the story through on the PC.
+  it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
+  It is written in a small subset of GDScript, so the calculator build can run it too, as the C++
+  that `native/tools/gdsub.py` makes of it ([native](native/README.md#gdsub-gdscript-for-the-native-builds)).
+  Its host, `scripts/story/story_host.gd`, is what it can see and do; `scripts/story_manager.gd`,
+  an autoload, tells the host what it sees each tenth of a second and carries out what the story
+  says: it walks the soldiers between story points, plays their lines and the music, and shows the
+  title, controls and credits screens. Edit `story.gd` and run `native/tests/run.sh`, which
+  remakes nothing but checks that the C++ is up to date and that both say the same.
 
 ## Assets
 

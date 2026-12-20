@@ -1,0 +1,2 @@
+BOB_WAIT_FOR_PLAYER_1: -
+LEVEL_2: play MUSIC_CATHEDRAL; load_level_2;
