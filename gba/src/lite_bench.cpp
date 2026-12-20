@@ -57,7 +57,7 @@ namespace {
 using F = lite_world::F;
 using V = lite_world::vec;
 using world_t = hop::lite::world<F, 16, 8, true>;
-using collider = hop::lite::collider<F>;
+using rounded_box = hop::rounded_box<F>;
 using player_world = pmove_lite::world<world_t, lite_world::level>;
 
 #if defined(__arm__)
@@ -146,7 +146,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 	fresh_world(lvl);
 	const F eye[3] = { F::from_raw(c.pos[0]), F::from_raw(c.pos[1]), F::from_raw(c.pos[2]) };
 	const V at = lite_world::to_metres(eye);
-	auto place = [&](const collider & shape, F mass, F up, F bounce) {
+	auto place = [&](const rounded_box & shape, F mass, F up, F bounce) {
 		// Within 1.5 m of the camera across, `up` above its eye, thrown at up to 3 m/s.
 		// One draw a statement: the order a call's arguments are worked out in is the compiler's.
 		const int32_t px = next(98304), py = next(98304);
@@ -155,9 +155,9 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 		world_.set_restitution(i, bounce);
 		world_.set_velocity(i, V(F::from_raw(vx), F::from_raw(vy), F::from_raw(vz)));
 	};
-	const collider creature = collider::capsule(2, F::from_raw(29491), F::from_raw(19661)); // 0.45, 0.3
-	const collider bolt = collider::sphere(F::from_raw(3277)); // 0.05
-	const collider crate = collider::box(V(F::from_raw(26214), F::from_raw(26214), F::from_raw(26214))); // 0.4
+	const rounded_box creature = rounded_box::capsule(2, F::from_raw(29491), F::from_raw(19661)); // 0.45, 0.3
+	const rounded_box bolt = rounded_box::sphere(F::from_raw(3277)); // 0.05
+	const rounded_box crate = rounded_box::box(V(F::from_raw(26214), F::from_raw(26214), F::from_raw(26214))); // 0.4
 	for (int k = 0; k < 4; ++k)
 		place(creature, F::from_int(40), F::from_int(1), F {});
 	for (int k = 0; k < 4; ++k)
@@ -187,7 +187,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 			hop::lite::trace_hit<F> up;
 			hop::segment<F> rise;
 			rise.set_start_dir(p, V(F {}, F {}, F::from_int(2)));
-			lvl.trace_solid(up, world_.get_collider(k), rise);
+			lvl.trace_solid(up, world_.get_shape(k), rise);
 			const F h = up.hit ? F::from_int(2) * up.time - F::from_raw(3277) : F::from_int(2); // 0.05 m clear
 			if (h > F {}) {
 				world_.set_position(k, V(p.x, p.y, p.z + h));
@@ -222,7 +222,7 @@ int run(int cam, const map::camera & c, lite_world::level & lvl, const map::grou
 		lost += lost_at(u, g);
 		// Which of the level's two it rests on, by a trace down past its feet: its box's
 		// depth, and 0.1 m.
-		const F depth = world_.get_collider(i).half.z + world_.get_collider(i).radius;
+		const F depth = world_.get_shape(i).half.z + world_.get_shape(i).radius;
 		hop::lite::trace_hit<F> hit;
 		hop::segment<F> down;
 		down.set_start_dir(p, V(F {}, F {}, -(depth + F::from_raw(6554))));
