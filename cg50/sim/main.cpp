@@ -112,6 +112,22 @@ const put darkling_puts[] = {
 const int darkling_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 bool darkling_mode = false;
 
+// One of the tables above, end to end.
+template <typename T> struct table {
+	const T * first;
+	const T * last;
+	const T * begin() const { return first; }
+	const T * end() const { return last; }
+};
+template <typename T, size_t N> table<T> all(const T (&a)[N]) { return { a, a + N }; }
+
+// The run's script: its keys, where the camera is put, and the frames saved.
+struct run_script {
+	table<step> steps;
+	table<put> puts;
+	table<int> saves;
+} run = { all(script), all(puts_), all(saves) };
+
 // The props' script: for each, the map, then (flying) the camera a few metres from it.
 struct look {
 	int level;
@@ -182,9 +198,7 @@ void present() {
 		demo::darklings(what, sizeof what);
 		printf("frame %d: darklings %s\n", frame_no, what);
 	}
-	for (int s : story_mode ? std::vector<int>(std::begin(story_saves), std::end(story_saves))
-	             : darkling_mode ? std::vector<int>(std::begin(darkling_saves), std::end(darkling_saves))
-	                             : std::vector<int>(std::begin(saves), std::end(saves)))
+	for (int s : run.saves)
 		if (s == frame_no) {
 			if (story_mode)
 				printf("frame %d: story step %d\n", frame_no, demo::story_step());
@@ -217,9 +231,7 @@ uint32_t keys() {
 		}
 		return 0;
 	}
-	for (const put & p : story_mode ? std::vector<put>(std::begin(story_puts), std::end(story_puts))
-	                     : darkling_mode ? std::vector<put>(std::begin(darkling_puts), std::end(darkling_puts))
-	                                     : std::vector<put>(std::begin(puts_), std::end(puts_)))
+	for (const put & p : run.puts)
 		if (p.frame == frame_no) {
 			int32_t eye[3];
 			for (int i = 0; i < 3; i++)
@@ -227,9 +239,7 @@ uint32_t keys() {
 			demo::place(eye, p.yaw);
 		}
 	held = 0;
-	for (const step & s : story_mode ? std::vector<step>(std::begin(story_script), std::end(story_script))
-	                      : darkling_mode ? std::vector<step>(std::begin(darkling_script), std::end(darkling_script))
-	                                      : std::vector<step>(std::begin(script), std::end(script)))
+	for (const step & s : run.steps)
 		if (frame_no >= s.from && frame_no < s.to)
 			held |= s.keys;
 	return held;
@@ -253,6 +263,10 @@ int main(int argc, char ** argv) {
 	story_mode = argc > 7 && std::string(argv[7]) == "story";
 	props_mode = argc > 7 && std::string(argv[7]) == "props";
 	darkling_mode = argc > 7 && std::string(argv[7]) == "darklings";
+	if (story_mode)
+		run = { all(story_script), all(story_puts), all(story_saves) };
+	else if (darkling_mode)
+		run = { all(darkling_script), all(darkling_puts), all(darkling_saves) };
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);

@@ -1,5 +1,6 @@
 # A darkling that falls from the sky: it waits unseen till its target is near its spawn, rolls at
 # it till it meets something, gets up, chases, strikes, leaps, and stands when its target is gone.
+brain darkling
 start sky
 sense target 0
 think 0.033

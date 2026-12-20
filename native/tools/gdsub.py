@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gdsub: a small subset of GDScript, turned into C++ for the builds that have no Godot.
 
-    gdsub.py script.gd out.h --namespace story [--check]
+    gdsub.py script.gd out.h --namespace story [--check] [--forward]
 
 The script stays the one copy: Godot runs it as it is, and the C++ this writes runs it on the
 GBA, the calculator, a server. It must extend a host script by path (extends "host.gd"): the
@@ -39,6 +39,16 @@ dictionaries, strings, signals, await, nodes. A host may take or give them later
 its own; the subset grows when a script needs it to.
 
 --check writes nothing, and fails if out.h isn't what the script makes now (for tests and CI).
+
+--forward also writes the C++ host, for a host whose every function just hands on to a body by
+the same name (`func f(x: float) -> bool: return body.f(x)`), as a game object's brain's does:
+
+    template <typename Body> struct host { Body * body; bool f(real x) { return body->f(x); } ... };
+    template <typename Body> using brain = Script<host<Body>>;
+
+Its reals are thousandths (Host::lit(1.5) is 1500), so the brain is integer on every target, and
+the body is any type with the host's functions; a host function the script defines itself is
+left to the script.
 """
 import argparse
 import os
@@ -661,8 +671,9 @@ INT, BOOL, REAL, VOID = "int", "bool", "float", "void"
 
 
 class Writer:
-    def __init__(self, script, host, path, namespace):
+    def __init__(self, script, host, path, namespace, forward=False):
         self.s, self.host, self.path, self.ns = script, host, path, namespace
+        self.forward = forward
         self.enums = {e.name: e for e in script.enums}
         self.values = {}  # C++ enumerator -> enum, for clashes
         for e in script.enums:
@@ -1082,8 +1093,42 @@ class Writer:
         body = top + [f"template <typename Host> struct {self.cls} : Host {{",
                       "\tusing real = typename Host::real;",
                       "\tusing Host::Host;",
-                      ""] + members + ["};", "", f"}} // namespace {self.ns}", ""]
+                      ""] + members + ["};", ""] + (self.forwarder(host_rel) if self.forward else []) + [
+                          f"}} // namespace {self.ns}", ""]
         return "\n".join(head + body)
+
+    def forwarder(self, host_rel):
+        """--forward: the C++ host, for a host whose every function hands on to its body by the
+        same name. Its floats are thousandths (metres as millimetres, seconds as milliseconds)."""
+        out = [f"// The host, as {host_rel}: each function hands on to the body",
+               "// by the same name. The script's floats are thousandths here: metres as millimetres,",
+               "// seconds as milliseconds.",
+               "template <typename Body> struct host {",
+               "\tusing real = int32_t;",
+               "\tstatic constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }",
+               "",
+               "\tBody * body = nullptr;",
+               "",
+               "protected:"]
+        for f in self.host.funcs:
+            if f.name.startswith("_") or f.name in self.funcs:
+                continue
+            params, args = [], []
+            for pname, ptype in f.params:
+                t = host_type(ptype)
+                if t is None:
+                    self.fail(f, f"the host's {f.name}()'s {pname} needs a type of the subset")
+                params.append(f"{self.ctype(t, f)} {self.cname(pname)}")
+                args.append(self.cname(pname))
+            ret = host_type(f.ret)
+            if ret is None:
+                self.fail(f, f"the host's {f.name}() needs a return type of the subset")
+            call = f"body->{self.cname(f.name)}({', '.join(args)})"
+            out.append(f"\t{self.ctype(ret, f)} {self.cname(f.name)}({', '.join(params)}) {{ "
+                       f"{'return ' if ret != VOID else ''}{call}; }}")
+        out += ["};", "", f"// The script on a body: {self.cls}<host<Body>>.",
+                f"template <typename Body> using brain = {self.cls}<host<Body>>;", ""]
+        return out
 
 
 def host_type(t):
@@ -1124,6 +1169,8 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--namespace", required=True)
     ap.add_argument("--check", action="store_true", help="fail if out is not up to date")
+    ap.add_argument("--forward", action="store_true", help="also write the C++ host, for a host "
+                    "whose every function hands on to its body by the same name (`body.f(...)`)")
     ap.add_argument("--root", help="paths in the header are written from here (by default the "
                     "Godot project's folder, the nearest above the script with a project.godot)")
     a = ap.parse_args()
@@ -1136,7 +1183,7 @@ def main():
         host = parse(open(host_path).read(), host_path, host=True)
         root = a.root or project_root(a.script)
         rel = lambda p: os.path.relpath(p, root).replace(os.sep, "/")
-        out = Writer(script, host, a.script, a.namespace).write(rel(a.script), rel(host_path))
+        out = Writer(script, host, a.script, a.namespace, a.forward).write(rel(a.script), rel(host_path))
     except Error as e:
         sys.exit(f"gdsub: {e}")
     if a.check:

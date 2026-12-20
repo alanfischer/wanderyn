@@ -84,21 +84,13 @@ int sheet_of(const char * name) {
 	return -1;
 }
 
-int column_of(int s, anim a, uint32_t ms) {
-	const header * h = set_of(s);
-	if (!h)
-		return 0;
-	const anim_info & i = anims_of(h)[a];
-	return i.first + static_cast<int>(ms / i.ms % i.count);
-}
-
-int column_once(int s, anim a, uint32_t ms) {
+int column_of(int s, anim a, uint32_t ms, bool once) {
 	const header * h = set_of(s);
 	if (!h)
 		return 0;
 	const anim_info & i = anims_of(h)[a];
 	const uint32_t c = ms / i.ms;
-	return i.first + static_cast<int>(c < i.count ? c : i.count - 1u);
+	return i.first + static_cast<int>(!once ? c % i.count : c < i.count ? c : i.count - 1u);
 }
 
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {

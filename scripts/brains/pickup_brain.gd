@@ -2,9 +2,9 @@ extends "pickup_brain_host.gd"
 ## When something lying in the world can be picked up: Wanderyn's oar, sword and crossbow, and
 ## the same rule for any pickup a game has (Wizardwars' spellbooks, mana and health). One copy
 ## for every build: Godot runs this file as it is (scripts/item.gd), and the calculator runs the
-## C++ native/tools/gdsub.py makes of it (native/src/pickup_gen.h, through native/src/item.h).
+## C++ native/tools/gdsub.py makes of it (native/src/pickup_gen.h).
 ##
-## It only decides. Its host (pickup_brain_host.gd, and native/src/item.h for C++) is the
+## It only decides. Its host (pickup_brain_host.gd, and the C++ gdsub writes from it) is the
 ## pickup's body: whoever touched it, whether they take it (what taking it means is the game's:
 ## held as a weapon, a spell learnt, mana poured), and showing or hiding it.
 ##

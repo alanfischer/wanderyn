@@ -3,9 +3,9 @@
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
 // puts them (the lifeboat and the weapons, which fall into place in the game, on the ground), and
 // its fires (its wanderyn_effect fires, and each wall torch's own), which burn; and its
-// darklings, whose brain is the game's own (darkling.h), with bodies here; and the player's oar
+// darklings, whose brain is the game's own (darkling_gen.h), with bodies here; and the player's oar
 // or sword. Who picks up what, what a swing does and how a blow lands are the game's own rules
-// too (item.h, creature.h), with their bodies here. All are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
+// too (pickup_gen.h, weapon_gen.h, health_gen.h), with their bodies here. All are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
 // this in Godot; this is the same as far as a demo needs. Soldiers walk straight to a point over
 // the island's ground (no physics: nothing stops them), and a line is a caption shown for as long
 // as the game's recording of it plays. The portal shows when the story says.
@@ -14,14 +14,15 @@
 #include <string.h>
 
 #include "angle.h"
-#include "creature.h"
-#include "darkling.h"
-#include "item.h"
+#include "darkling_gen.h"
 #include "ground_trace.h"
+#include "health_gen.h"
 #include "map.h"
+#include "pickup_gen.h"
 #include "render.h"
 #include "sprites.h"
 #include "story.h"
+#include "weapon_gen.h"
 
 namespace cast {
 
@@ -97,7 +98,9 @@ struct prop {
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
 	bool portal = false; // shown when the story says
-	bool kind_oar = false, kind_sword = false; // the player picks these up
+	const char * weapon = nullptr; // "Oar" or "Sword": the player picks it up
+	int32_t damage = 0; // a weapon's blow, thousandths (sword.tscn's 2, oar.tscn's 1)
+	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 
 	// The pickup brain's body (scripts/item.gd's): the player alone takes it, dropping what they
@@ -127,14 +130,11 @@ struct soldier {
 	uint8_t line = 0; // speaking it while speak_ms is left
 	uint32_t speak_ms = 0, anim_ms = 0;
 	sprites::anim anim = sprites::idle;
-	bool dead = false; // a darkling's blow: gone (the sheets have no fall)
 
-	// The health brain's body (scripts/creature.gd's and soldier.gd's).
+	// The health brain's body (scripts/creature.gd's and soldier.gd's): a darkling's blow, and
+	// it's gone (life.dead; the sheets have no fall).
 	void hit() {}
-	void die() {
-		dead = true;
-		speak_ms = 0;
-	}
+	void die() { speak_ms = 0; }
 	health::brain<soldier> life;
 };
 
@@ -152,7 +152,6 @@ struct darkling_body {
 	troupe * world = nullptr;
 	bool here = false; // on this map, and not yet gone after dying
 	bool hidden = false; // waiting unseen
-	bool dead = false;
 	int sheet = -1;
 	int32_t pos[3] {}, spawn[3] {}; // the feet, Q16 map units
 	int32_t vel[3] {}; // Q16 map units a second
@@ -168,10 +167,9 @@ struct darkling_body {
 	health::brain<darkling_body> life;
 
 	// The health brain's body (scripts/creature.gd's): hurt, it turns on the player, whose blows
-	// alone reach it here; dead, it falls, and is gone five seconds on.
+	// alone reach it here; dead (life.dead), it falls, and is gone five seconds on.
 	void hit() { target = story::PLAYER; }
 	void die() {
-		dead = true;
 		vel[0] = vel[1] = vel[2] = 0;
 		play(sprites::die, true);
 	}
@@ -200,7 +198,7 @@ struct darkling_body {
 	void stop() { vel[0] = vel[1] = 0; }
 	void face_target(real dt);
 	void walk_toward_target();
-	void animate(darkling::Anim a) {
+	void animate(int32_t a) { // darkling::Anim
 		const sprites::anim want = a == darkling::WALKING ? sprites::run : sprites::idle;
 		if (anim != want || once)
 			play(want, false);
@@ -215,7 +213,7 @@ struct darkling_body {
 		anim_ms = 0;
 	}
 	int column() const {
-		return once ? sprites::column_once(sheet, anim, anim_ms) : sprites::column_of(sheet, anim, anim_ms);
+		return sprites::column_of(sheet, anim, anim_ms, once);
 	}
 };
 constexpr int max_darklings = 16;
@@ -288,8 +286,10 @@ public:
 				memcpy(p.pos, t[i].pos, sizeof p.pos);
 				p.yaw = yaw;
 				p.portal = strcmp(t[i].kind, "Portal") == 0;
-				p.kind_oar = strcmp(t[i].kind, "Oar") == 0;
-				p.kind_sword = strcmp(t[i].kind, "Sword") == 0;
+				if (strcmp(t[i].kind, "Oar") == 0 || strcmp(t[i].kind, "Sword") == 0) {
+					p.weapon = t[i].kind[0] == 'O' ? "Oar" : "Sword";
+					p.damage = t[i].kind[0] == 'O' ? 1000 : 2000;
+				}
 				p.world = this;
 				p.index = num_props_ - 1;
 				p.grab.body = &p;
@@ -301,8 +301,7 @@ public:
 				}
 				// What falls into place in the game (its RigidBody3D) falls here too, to the first
 				// floor under it: the map's solid, or the ground or the water.
-				if (strcmp(t[i].kind, "Lifeboat") == 0 || strcmp(t[i].kind, "Sword") == 0 ||
-				    strcmp(t[i].kind, "Oar") == 0)
+				if (p.weapon || strcmp(t[i].kind, "Lifeboat") == 0)
 					drop(p.pos);
 			}
 		}
@@ -322,16 +321,16 @@ public:
 		int n = 0;
 		for (; n < num_darklings_ && n < size - 1; n++) {
 			const darkling_body & d = darklings_[n];
-			out[n] = !d.here ? '-' : d.dead ? 'x' : "SWRTICAJD"[d.mind.state];
+			out[n] = !d.here ? '-' : d.life.dead ? 'x' : "SWRTICAJD"[d.mind.state];
 		}
 		out[n] = 0;
 		return n;
 	}
 	// What the player holds ("Oar", "Sword"), or null.
-	const char * held_name() const { return held_ < 0 ? nullptr : held_kind_; }
+	const char * held_name() const { return held_ < 0 ? nullptr : props_[held_].weapon; }
 	// The darklings the last swing hit.
 	int hits() const { return hits_; }
-	bool swinging() const { return swing_ms_ > 0; }
+	bool swinging() const { return blow_.busy; }
 
 	// Anything to draw: the renderer then keeps depth even without ground (render.h's keep_depth).
 	bool has_sprites() const {
@@ -346,7 +345,7 @@ public:
 		f.voice_waiting = false;
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
-			f.present[a] = s.here && !s.dead;
+			f.present[a] = s.here && !s.life.dead;
 			f.speaking[a] = f.present[a] && s.speak_ms > 0;
 			f.voice_waiting |= f.speaking[a];
 			memcpy(f.pos[a], s.pos, sizeof s.pos);
@@ -355,7 +354,7 @@ public:
 
 	// A command of the story's for a soldier; the rest are the game's.
 	void obey(const story::command & c) {
-		if (c.who < story::BOB || c.who >= story::actors || !cast_[c.who].here || cast_[c.who].dead)
+		if (c.who < story::BOB || c.who >= story::actors || !cast_[c.who].here || cast_[c.who].life.dead)
 			return;
 		soldier & s = cast_[c.who];
 		switch (c.what) {
@@ -393,14 +392,14 @@ public:
 				blow_.finished();
 		}
 		for (int i = 0; i < num_props_; i++)
-			if (props_[i].kind_oar || props_[i].kind_sword)
+			if (props_[i].weapon)
 				props_[i].grab.think(static_cast<int32_t>(dt_ms));
 		pick_up();
 		step_darklings(dt_ms);
 		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
 			s.life.think(static_cast<int32_t>(dt_ms));
-			if (!s.here || s.dead)
+			if (!s.here || s.life.dead)
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
 			const sprites::anim was = s.anim;
@@ -426,7 +425,7 @@ public:
 			if (!to && s.facing != story::nobody && f.present[s.facing])
 				to = f.pos[s.facing];
 			if (to)
-				turn(s, angle_of(int64_t(to[0]) - s.pos[0], int64_t(to[1]) - s.pos[1]), dt_ms);
+				turn(s.yaw, angle_of(int64_t(to[0]) - s.pos[0], int64_t(to[1]) - s.pos[1]), dt_ms);
 			s.anim = speed ? sprites::run : s.speak_ms ? sprites::talk : sprites::idle;
 			if (s.anim != was)
 				s.anim_ms = 0;
@@ -454,7 +453,7 @@ public:
 		};
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
-			if (s.here && !s.dead && s.sheet >= 0)
+			if (s.here && !s.life.dead && s.sheet >= 0)
 				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
@@ -529,8 +528,6 @@ private:
 	int num_darklings_ = 0;
 	const story::facts<int32_t> * facts_ = nullptr; // this step's: where the player is
 	int held_ = -1; // the prop the player holds
-	char held_kind_[12] {};
-	bool near_[max_props] {}; // the player within a prop's reach, last step
 	uint32_t swing_ms_ = 0;
 	int hits_ = 0;
 	// The weapon brain's body (scripts/weapon.gd's): the swing lasts its time, and the blow hurts
@@ -562,12 +559,11 @@ private:
 		const int32_t * o = facts_->pos[story::PLAYER];
 		for (int i = 0; i < num_props_; i++) {
 			prop & p = props_[i];
-			const bool weapon = p.kind_oar || p.kind_sword;
-			const bool near = weapon && distance(o, p.pos, true) < pickup_reach &&
+			const bool near = p.weapon && distance(o, p.pos, true) < pickup_reach &&
 			                  o[2] - player_half - p.pos[2] < 2 * metre && p.pos[2] - o[2] < 2 * metre;
-			if (near && !near_[i]) // coming into its reach (item.gd's body_entered)
+			if (near && !p.near) // coming into its reach (item.gd's body_entered)
 				p.grab.touched();
-			near_[i] = near;
+			p.near = near;
 		}
 	}
 
@@ -582,23 +578,22 @@ private:
 			was.pos[1] = o[1];
 			was.pos[2] = o[2] - player_half;
 			was.grab.dropped();
-			near_[held_] = true;
+			was.near = true;
 		}
 		held_ = i;
-		strcpy(held_kind_, props_[i].kind_sword ? "Sword" : "Oar");
 	}
 
 	// The blow of what the player holds (scripts/weapon.gd's _do_attack): every darkling within
 	// reach of their chest is hurt.
 	void strike() {
-		const int32_t damage = strcmp(held_name(), "Sword") == 0 ? 2000 : 1000; // sword.tscn's 2, oar.tscn's 1
+		const int32_t damage = props_[held_].damage;
 		int32_t chest[3];
 		memcpy(chest, facts_->pos[story::PLAYER], sizeof chest);
 		chest[2] += player_chest_up;
 		hits_ = 0;
 		for (int i = 0; i < num_darklings_; i++) {
 			darkling_body & d = darklings_[i];
-			if (!d.here || d.hidden || d.dead)
+			if (!d.here || d.hidden || d.life.dead)
 				continue;
 			const int32_t centre[3] = { d.pos[0], d.pos[1], d.pos[2] + metre * 3 / 4 };
 			if (distance(chest, centre, false) < weapon_reach && d.life.hurt(damage))
@@ -615,7 +610,7 @@ private:
 				continue;
 			d.life.think(static_cast<int32_t>(dt_ms));
 			d.anim_ms += dt_ms;
-			if (d.dead) {
+			if (d.life.dead) {
 				d.dead_ms += dt_ms;
 				if (d.dead_ms >= 5000) // creature.gd: gone five seconds on
 					d.here = false;
@@ -627,7 +622,7 @@ private:
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			darkling_body & d = darklings_[i];
-			if (!d.here || d.dead || d.hidden || !d.mind.attacking())
+			if (!d.here || d.life.dead || d.hidden || !d.mind.attacking())
 				continue;
 			for (int a = story::BOB; a < story::actors; a++)
 				if (alive(a) && touching(d.pos, cast_[a].pos))
@@ -690,7 +685,7 @@ private:
 	bool alive(int a) const {
 		if (a == story::PLAYER)
 			return facts_ != nullptr;
-		return a > story::PLAYER && a < story::actors && cast_[a].here && !cast_[a].dead;
+		return a > story::PLAYER && a < story::actors && cast_[a].here && !cast_[a].life.dead;
 	}
 	// Where actor a stands: the player's feet, under its origin.
 	void feet_of(int a, int32_t out[3]) const {
@@ -707,9 +702,8 @@ private:
 	// A darkling's blow on actor a: on a soldier, its health brain weighs it (soldier.gd's
 	// health is 1, so one lands); the player, whom the game never hurts, carries on.
 	void hurt(int a) {
-		if (a <= story::PLAYER || a >= story::actors || cast_[a].dead)
-			return;
-		cast_[a].life.hurt(1000);
+		if (a > story::PLAYER && a < story::actors)
+			cast_[a].life.hurt(1000);
 	}
 	// Nothing of the map between a and b (the ground, or its solid), at points a few units apart.
 	bool clear_line(const int32_t a[3], const int32_t b[3]) const {
@@ -730,7 +724,10 @@ private:
 		return lo + static_cast<int32_t>((seed_ >> 16) % static_cast<uint32_t>(hi - lo + 1));
 	}
 	static int64_t distance(const int32_t a[3], const int32_t b[3], bool flat) {
-		const int64_t dx = int64_t(a[0]) - b[0], dy = int64_t(a[1]) - b[1], dz = flat ? 0 : int64_t(a[2]) - b[2];
+		return length(int64_t(a[0]) - b[0], int64_t(a[1]) - b[1], flat ? 0 : int64_t(a[2]) - b[2]);
+	}
+	// A vector's length, Q16 map units: to a sixteenth of a unit, so its squares fit.
+	static int64_t length(int64_t dx, int64_t dy, int64_t dz = 0) {
 		return isqrt((dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) + (dz >> 4) * (dz >> 4)) << 4;
 	}
 	uint32_t clock_ms_ = 0;
@@ -775,20 +772,19 @@ private:
 		}
 		pos[2] = renderer::point_leaf(p) == 0 ? p[2] + step : p[2] > floor ? p[2] : floor;
 	}
-	static void turn(soldier & s, int target, uint32_t dt_ms) {
-		int gap = ((target << 8) - s.yaw) & 0x3FFFF;
+	// yaw (Q8) toward target (1024 to a turn) at turn_rate (creature.gd's turn_speed).
+	static void turn(int & yaw, int target, int64_t dt_ms) {
+		int gap = ((target << 8) - yaw) & 0x3FFFF;
 		if (gap >= 0x20000)
 			gap -= 0x40000;
-		const int64_t k = int64_t(turn_rate) * dt_ms; // of 1000
-		s.yaw += k >= 1000 ? gap : static_cast<int>(gap * k / 1000);
-		s.yaw &= 0x3FFFF;
+		const int64_t k = turn_rate * dt_ms; // of 1000
+		yaw += k >= 1000 ? gap : static_cast<int>(gap * k / 1000);
+		yaw &= 0x3FFFF;
 	}
 	static int64_t isqrt(int64_t v) {
 		if (v <= 0)
 			return 0;
-		int64_t r = 0, bit = int64_t(1) << 62;
-		while (bit > v)
-			bit >>= 2;
+		int64_t r = 0, bit = int64_t(1) << ((63 - __builtin_clzll(static_cast<uint64_t>(v))) & ~1); // the highest power of 4 in v
 		for (; bit; bit >>= 2) {
 			if (v >= r + bit) {
 				v -= r + bit;
@@ -905,7 +901,7 @@ inline void darkling_body::roll_toward_target() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
-	int64_t l = troupe::isqrt((d[0] >> 4) * (d[0] >> 4) + (d[1] >> 4) * (d[1] >> 4) + (d[2] >> 4) * (d[2] >> 4)) << 4;
+	int64_t l = troupe::length(d[0], d[1], d[2]);
 	if (l == 0)
 		l = 1;
 	int64_t u[3] = { d[0] * 16384 / l, d[1] * 16384 / l, d[2] * 16384 / l }; // Q14
@@ -924,8 +920,7 @@ inline void darkling_body::roll_toward_target() {
 // Gravity back, and a bounce back across the ground at two metres a second.
 inline void darkling_body::land() {
 	gravity = true;
-	const int64_t l = troupe::isqrt(int64_t(vel[0] >> 4) * (vel[0] >> 4) + int64_t(vel[1] >> 4) * (vel[1] >> 4) +
-	                                int64_t(vel[2] >> 4) * (vel[2] >> 4)) << 4;
+	const int64_t l = troupe::length(vel[0], vel[1], vel[2]);
 	for (int i = 0; i < 2; i++)
 		vel[i] = l ? static_cast<int32_t>(-int64_t(vel[i]) * 2 * metre / l) : 0;
 	vel[2] = 0;
@@ -939,12 +934,7 @@ inline void darkling_body::face_target(real dt) {
 	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
 	if ((dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) < int64_t(metre >> 8) * (metre >> 8) / 10000) // 0.01 m
 		return;
-	int gap = ((angle_of(dx, dy) << 8) - yaw) & 0x3FFFF;
-	if (gap >= 0x20000)
-		gap -= 0x40000;
-	const int64_t k = int64_t(turn_rate) * dt; // of 1000: creature.gd's turn_speed
-	yaw += k >= 1000 ? gap : static_cast<int>(gap * k / 1000);
-	yaw &= 0x3FFFF;
+	troupe::turn(yaw, angle_of(dx, dy), dt);
 }
 
 // Across the ground at its walk (1.75 m/s, darkling.gd's).
@@ -952,7 +942,7 @@ inline void darkling_body::walk_toward_target() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
-	const int64_t l = troupe::isqrt((dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4)) << 4;
+	const int64_t l = troupe::length(dx, dy);
 	const int64_t speed = metre * 7 / 4;
 	vel[0] = l ? static_cast<int32_t>(dx * speed / l) : 0;
 	vel[1] = l ? static_cast<int32_t>(dy * speed / l) : 0;
@@ -966,7 +956,7 @@ inline void darkling_body::leap() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	const int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
-	const int64_t l = troupe::isqrt((d[0] >> 4) * (d[0] >> 4) + (d[1] >> 4) * (d[1] >> 4) + (d[2] >> 4) * (d[2] >> 4)) << 4;
+	const int64_t l = troupe::length(d[0], d[1], d[2]);
 	const int64_t speed = metre * 21 / 4;
 	vel[0] = l ? static_cast<int32_t>(d[0] * speed / l) : 0;
 	vel[1] = l ? static_cast<int32_t>(d[1] * speed / l) : 0;

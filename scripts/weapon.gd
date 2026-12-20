@@ -7,15 +7,10 @@ class_name Weapon
 @export var equipped_scale: float = 0.5
 
 ## A blow at a time: scripts/brains/weapon_brain.gd, which the calculator runs too (as the C++
-## native/tools/gdsub.py makes of it). is_attacking is the brain's.
+## native/tools/gdsub.py makes of it). A weapon of its own kind gives its swing() and strike().
 var attack := preload("res://scripts/brains/weapon_brain.gd").new()
 
 var animation_player: AnimationPlayer = null
-var is_attacking: bool:
-	get:
-		return attack.busy
-	set(value):
-		attack.busy = value
 var original_scale: Vector3
 
 

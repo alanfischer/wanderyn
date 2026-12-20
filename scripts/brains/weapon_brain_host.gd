@@ -1,7 +1,7 @@
 extends RefCounted
 ## What a weapon's brain (weapon_brain.gd) sees and does in Godot: its body (scripts/weapon.gd),
-## which each function here hands on to by the same name. native/src/item.h is the same host for
-## the C++ that native/tools/gdsub.py makes of weapon_brain.gd, function for function.
+## which each function here hands on to by the same name. native/tools/gdsub.py --forward writes
+## the same host, from this file, for the C++ it makes of weapon_brain.gd.
 
 var body  # the weapon
 

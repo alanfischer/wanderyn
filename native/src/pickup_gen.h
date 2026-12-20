@@ -4,9 +4,9 @@
 // When something lying in the world can be picked up: Wanderyn's oar, sword and crossbow, and
 // the same rule for any pickup a game has (Wizardwars' spellbooks, mana and health). One copy
 // for every build: Godot runs this file as it is (scripts/item.gd), and the calculator runs the
-// C++ native/tools/gdsub.py makes of it (native/src/pickup_gen.h, through native/src/item.h).
+// C++ native/tools/gdsub.py makes of it (native/src/pickup_gen.h).
 //
-// It only decides. Its host (pickup_brain_host.gd, and native/src/item.h for C++) is the
+// It only decides. Its host (pickup_brain_host.gd, and the C++ gdsub writes from it) is the
 // pickup's body: whoever touched it, whether they take it (what taking it means is the game's:
 // held as a weapon, a spell learnt, mana poured), and showing or hiding it.
 //
@@ -71,5 +71,25 @@ template <typename Host> struct PickupBrain : Host {
 		retake_wait = RETAKE;
 	}
 };
+
+// The host, as scripts/brains/pickup_brain_host.gd: each function hands on to the body
+// by the same name. The script's floats are thousandths here: metres as millimetres,
+// seconds as milliseconds.
+template <typename Body> struct host {
+	using real = int32_t;
+	static constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }
+
+	Body * body = nullptr;
+
+protected:
+	bool toucher_alive() { return body->toucher_alive(); }
+	bool give() { return body->give(); }
+	real respawn_time() { return body->respawn_time(); }
+	void disappear() { body->disappear(); }
+	void reappear() { body->reappear(); }
+};
+
+// The script on a body: PickupBrain<host<Body>>.
+template <typename Body> using brain = PickupBrain<host<Body>>;
 
 } // namespace pickup

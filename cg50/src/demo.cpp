@@ -177,11 +177,8 @@ void draw_hud() {
 	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
 	hud::text(fb, 2, 2, line, hud::white, over);
-	if (const char * held = troupe.held_name()) { // "OAR" under it, and "HIT" while a swing that hit lasts
-		p = line;
-		for (const char * c = held; *c; c++)
-			*p++ = *c >= 'a' && *c <= 'z' ? static_cast<char>(*c - 'a' + 'A') : *c;
-		*p = 0;
+	if (const char * held = troupe.held_name()) { // "OAR" under it (the font's letters are capitals), and "HIT" while a swing that hit lasts
+		p = hud::cat(line, held);
 		if (troupe.swinging() && troupe.hits())
 			hud::cat(p, " HIT");
 		hud::text(fb, 2, 14, line, hud::white, over);

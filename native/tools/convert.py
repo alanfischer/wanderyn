@@ -747,10 +747,10 @@ def main():
 
     sections["things"] = b"".join(
         struct.pack(OUT + "12s12shh3i", e["classname"].rsplit("_", 1)[1].capitalize().encode("latin1")[:11],
-                    thing_name_body(e)[0].encode("latin1")[:11], thing_name_body(e)[1],
+                    name.encode("latin1")[:11], body,
                     round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
                     *(q16(float(c)) for c in e["origin"].split()))
-        for e in things)
+        for e in things for name, body in [thing_name_body(e)])
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
     if ground:

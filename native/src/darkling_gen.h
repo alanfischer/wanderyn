@@ -4,9 +4,9 @@
 // What a darkling does: wait unseen till someone comes near, fall from the sky as a meteor and
 // roll at them, stand up, then chase, strike and leap. One copy for every build: Godot runs this
 // file as it is (scripts/darkling.gd), and the calculator runs the C++ native/tools/gdsub.py makes
-// of it (native/src/darkling_gen.h, through native/src/darkling.h), as with the story.
+// of it (native/src/darkling_gen.h), as with the story.
 //
-// It only decides. Its host (darkling_brain_host.gd, and native/src/darkling.h for C++) is the
+// It only decides. Its host (darkling_brain_host.gd, and the C++ gdsub writes from it) is the
 // darkling's body: what it sees (its target, how far, the ground) and what it does (moves, plays
 // its animations, hurts). Each think the game calls think() with the time since the last.
 // Distances are metres, times seconds.
@@ -244,5 +244,44 @@ template <typename Host> struct DarklingBrain : Host {
 		}
 	}
 };
+
+// The host, as scripts/darkling/darkling_brain_host.gd: each function hands on to the body
+// by the same name. The script's floats are thousandths here: metres as millimetres,
+// seconds as milliseconds.
+template <typename Body> struct host {
+	using real = int32_t;
+	static constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }
+
+	Body * body = nullptr;
+
+protected:
+	bool has_target() { return body->has_target(); }
+	real distance_to_target() { return body->distance_to_target(); }
+	real target_distance_from_spawn() { return body->target_distance_from_spawn(); }
+	bool sees_target() { return body->sees_target(); }
+	bool on_ground() { return body->on_ground(); }
+	bool rolled_into_something() { return body->rolled_into_something(); }
+	real height_above_spawn() { return body->height_above_spawn(); }
+	bool animation_over() { return body->animation_over(); }
+	real animation_time() { return body->animation_time(); }
+	void drop_dead_target() { body->drop_dead_target(); }
+	void target_player() { body->target_player(); }
+	void choose_target() { body->choose_target(); }
+	void hide_away() { body->hide_away(); }
+	void fall_from_sky() { body->fall_from_sky(); }
+	void roll_toward_target() { body->roll_toward_target(); }
+	void land() { body->land(); }
+	void stand_up() { body->stand_up(); }
+	void stop() { body->stop(); }
+	void face_target(real dt) { body->face_target(dt); }
+	void walk_toward_target() { body->walk_toward_target(); }
+	void animate(int32_t anim) { body->animate(anim); }
+	void strike() { body->strike(); }
+	void leap() { body->leap(); }
+	void hurt_target(real reach) { body->hurt_target(reach); }
+};
+
+// The script on a body: DarklingBrain<host<Body>>.
+template <typename Body> using brain = DarklingBrain<host<Body>>;
 
 } // namespace darkling

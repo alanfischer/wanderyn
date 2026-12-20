@@ -32,10 +32,9 @@ bool add(const uint8_t * blob);
 void clear();
 // The sheet named name ("Bob"), or -1.
 int sheet_of(const char * name);
-// The column of sheet s's anim a that shows ms into it (looping).
-int column_of(int s, anim a, uint32_t ms);
-// The same played once: its last column from its end on.
-int column_once(int s, anim a, uint32_t ms);
+// The column of sheet s's anim a that shows ms into it: looping, or played once (its last column
+// from its end on).
+int column_of(int s, anim a, uint32_t ms, bool once = false);
 // Which direction a sprite facing yaw is seen from, by a camera at eye (1024 to a turn).
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
 // Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the

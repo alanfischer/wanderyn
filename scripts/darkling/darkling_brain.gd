@@ -2,9 +2,9 @@ extends "darkling_brain_host.gd"
 ## What a darkling does: wait unseen till someone comes near, fall from the sky as a meteor and
 ## roll at them, stand up, then chase, strike and leap. One copy for every build: Godot runs this
 ## file as it is (scripts/darkling.gd), and the calculator runs the C++ native/tools/gdsub.py makes
-## of it (native/src/darkling_gen.h, through native/src/darkling.h), as with the story.
+## of it (native/src/darkling_gen.h), as with the story.
 ##
-## It only decides. Its host (darkling_brain_host.gd, and native/src/darkling.h for C++) is the
+## It only decides. Its host (darkling_brain_host.gd, and the C++ gdsub writes from it) is the
 ## darkling's body: what it sees (its target, how far, the ground) and what it does (moves, plays
 ## its animations, hurts). Each think the game calls think() with the time since the last.
 ## Distances are metres, times seconds.

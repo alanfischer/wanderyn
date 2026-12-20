@@ -3,10 +3,9 @@
 //
 // What a held weapon does when its holder uses it: a blow (or a shot) at a time, the next only
 // once the last has finished. One copy for every build, as pickup_brain.gd: Godot runs this
-// (scripts/weapon.gd), and the calculator its C++ (native/src/weapon_gen.h, through
-// native/src/item.h).
+// (scripts/weapon.gd), and the calculator its C++ (native/src/weapon_gen.h).
 //
-// Its host (weapon_brain_host.gd, native/src/item.h) is the weapon's body: its swing (an
+// Its host (weapon_brain_host.gd) is the weapon's body: its swing (an
 // animation, a sound), what its blow does (whoever is within its reach hurt, or a bolt fired),
 // and telling the brain when the swing is over.
 #pragma once
@@ -35,5 +34,22 @@ template <typename Host> struct WeaponBrain : Host {
 		busy = false;
 	}
 };
+
+// The host, as scripts/brains/weapon_brain_host.gd: each function hands on to the body
+// by the same name. The script's floats are thousandths here: metres as millimetres,
+// seconds as milliseconds.
+template <typename Body> struct host {
+	using real = int32_t;
+	static constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }
+
+	Body * body = nullptr;
+
+protected:
+	void swing() { body->swing(); }
+	void strike() { body->strike(); }
+};
+
+// The script on a body: WeaponBrain<host<Body>>.
+template <typename Body> using brain = WeaponBrain<host<Body>>;
 
 } // namespace weapon

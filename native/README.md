@@ -23,15 +23,13 @@ is templated on its scalar, so the devices run it in fixed point and the tests i
 | `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the benches, the calculator |
 | `src/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the calculator |
 | `src/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the calculator |
-| `src/darkling_gen.h` | what a darkling decides, made by `tools/gdsub.py` from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this | the calculator |
-| `src/pickup_gen.h`, `weapon_gen.h`, `health_gen.h` | when a pickup can be taken, a weapon's swing and blow, and how a blow lands on a creature's health, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `creature.gd` run): edit those, not these | the calculator |
-| `src/item.h`, `creature.h` | those brains' hosts (`scripts/brains/*_host.gd`'s twins): each hands its deeds on to the body | the calculator |
-| `src/darkling.h` | the darkling brain's host (`scripts/darkling/darkling_brain_host.gd`'s twin): hands each of its senses and deeds on to the darkling's body | the calculator |
+| `src/darkling_gen.h` | what a darkling decides, made by `tools/gdsub.py` from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this. With `--forward`, gdsub writes its host too, from `darkling_brain_host.gd`: each function hands on to the C++ body's of the same name | the calculator |
+| `src/pickup_gen.h`, `weapon_gen.h`, `health_gen.h` | when a pickup can be taken, a weapon's swing and blow, and how a blow lands on a creature's health, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `creature.gd` run): edit those, not these; their hosts are written the same way | the calculator |
 | `src/cast.h`, `angle.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its darklings' bodies, its props and its fires, and the player's oar or sword | the calculator |
 | `src/sprites.cpp`, `sprites.h` | sprites at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the calculator |
 | `src/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`) | the calculator |
 | `tools/gdsub.py` | a subset of GDScript to C++ (below) | the story |
-| `tests/run.sh` | checks every `*_gen.h` is up to date, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the darkling's (`tests/darkling/`) and the small brains' (`tests/brains/`) through their C++ and GDScript: all must say the same | |
+| `tests/run.sh` | checks every `*_gen.h` is up to date, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the game objects' brains (`tests/brains/`, the darkling's and the small ones) through their C++ and GDScript: all must say the same | |
 | `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
 | `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` for the calculator | both |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
@@ -84,7 +82,7 @@ that what is outside it is refused.
 
 The tool knows nothing of the story: another script, with its own host, goes through it the
 same way, and each object of the class it makes is one instance of the script, with its own
-variables. The darklings' brain does (`scripts/darkling/darkling_brain.gd`, `src/darkling.h`):
+variables. The darklings' brain does (`scripts/darkling/darkling_brain.gd`, `src/darkling_gen.h`):
 its host is the darkling's body, Godot's `scripts/darkling.gd` and `cast.h`'s here, so each
 darkling has a brain object of its own; its floats are thousandths, metres as millimetres and
 seconds as milliseconds. So do the small rules in `scripts/brains/`: when something lying in

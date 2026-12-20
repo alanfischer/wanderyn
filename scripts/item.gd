@@ -5,7 +5,7 @@ class_name Item
 signal picked_up(by: Node3D)
 
 ## When it can be picked up: scripts/brains/pickup_brain.gd, which the calculator runs too (as the
-## C++ native/tools/gdsub.py makes of it). is_equipped and pickup_cooldown are the brain's.
+## C++ native/tools/gdsub.py makes of it). is_equipped is the brain's.
 var pickup := preload("res://scripts/brains/pickup_brain.gd").new()
 
 var owner_entity: Node3D = null
@@ -14,9 +14,6 @@ var is_equipped: bool:
 		return not pickup.available
 var mesh_instance: Node3D = null
 var pickup_area: Area3D = null
-var pickup_cooldown: float:
-	get:
-		return pickup.retake_wait
 var _toucher: Node3D = null  # whoever's touch the pickup brain is weighing
 
 @export var pickup_sound: String = "res://assets/sounds/gunpickup2.ogg"

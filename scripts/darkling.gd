@@ -8,8 +8,6 @@ class_name Darkling
 ## native/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
 
 const Brain := preload("res://scripts/darkling/darkling_brain.gd")
-## The brain's states.
-const State := Brain.State
 
 @export_group("Darkling")
 @export var spawn_as_meteor: bool = true  # If true, spawn from sky as meteor
@@ -23,9 +21,6 @@ const ROLL_SPEED: float = 20.0  # Meteor roll speed (units/sec)
 const SPAWN_OFFSET: Vector3 = Vector3(5.0, 10.0, 0.0)  # Offset when spawning (horizontal, up)
 
 var brain := Brain.new()
-var current_state: State:
-	get:
-		return brain.state
 var meteor_effect: MeshInstance3D = null
 var rumble_audio: AudioStreamPlayer3D = null
 var spawn_position: Vector3 = Vector3.ZERO  # Original spawn position

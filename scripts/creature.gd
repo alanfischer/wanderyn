@@ -17,7 +17,7 @@ class_name Creature
 @export var friction: float = 0.5
 
 ## Its health: scripts/brains/health_brain.gd, which the calculator runs too (as the C++
-## native/tools/gdsub.py makes of it). health, is_dead and damage_cooldown are the brain's.
+## native/tools/gdsub.py makes of it). health and is_dead are the brain's.
 var health_brain := preload("res://scripts/brains/health_brain.gd").new()
 
 @export_group("Combat")
@@ -35,11 +35,6 @@ var is_dead: bool:
 		return health_brain.dead
 	set(value):
 		health_brain.dead = value
-var damage_cooldown: float:
-	get:
-		return health_brain.cooldown
-	set(value):
-		health_brain.cooldown = value
 var _attacker: Node3D = null  # whoever's blow the health brain is weighing
 
 @onready var animation_player: AnimationPlayer = null

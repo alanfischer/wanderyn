@@ -1,13 +1,10 @@
 extends RefCounted
 ## What a health brain (health_brain.gd) does in Godot: its body (scripts/creature.gd), which each
-## function here hands on to by the same name. native/src/creature.h is the same host for the C++
-## that native/tools/gdsub.py makes of health_brain.gd, function for function.
+## function here hands on to by the same name. native/tools/gdsub.py --forward
+## writes the same host, from this file, for the C++ it makes of health_brain.gd.
 
 var body  # the creature
 
-
-func think(_dt: float) -> void:
-	pass
 
 
 ## Hurt, and alive: it turns on whoever hurt it.
