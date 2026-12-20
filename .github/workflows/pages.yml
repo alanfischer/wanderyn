@@ -1,8 +1,8 @@
 name: pages
 
-# The game in the browser, exported for the web and served from GitHub Pages. goldsrc-godot and
-# hop-godot are GDExtensions, so web/build.sh compiles them to WebAssembly for the page, and the
-# import before the export needs them for Linux too.
+# The game in the browser, exported for the web and served from GitHub Pages. goldsrc-godot,
+# hop-godot and Wanderyn's own native/godot are GDExtensions, so web/build.sh compiles them to
+# WebAssembly for the page, and the import before the export needs them for Linux too.
 on:
   push:
     branches: [master]
@@ -65,7 +65,7 @@ jobs:
       # same commits.
       - name: Name the libraries' sources
         id: libs
-        run: echo "key=libs-$(git submodule status extern/goldsrc-godot extern/hop-godot | sha1sum | cut -c1-16)-em${EMSCRIPTEN}-${{ hashFiles('web/build.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=libs-$(git submodule status extern/goldsrc-godot extern/hop-godot | sha1sum | cut -c1-16)-em${EMSCRIPTEN}-${{ hashFiles('web/build.sh', 'native/src/**', 'native/godot/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the libraries
         id: libs-cache
@@ -74,6 +74,7 @@ jobs:
           path: |
             extern/goldsrc-godot/addons/goldsrc/bin
             extern/hop-godot/addons/hop-physics/bin
+            addons/wanderyn/bin
           key: ${{ steps.libs.outputs.key }}
 
       # The editor that imports the maps loads the libraries by the names their .gdextension
@@ -88,7 +89,8 @@ jobs:
           }
           build goldsrc-godot RelWithDebInfo template_debug
           build hop-godot Release template_release
-          ls extern/goldsrc-godot/addons/goldsrc/bin extern/hop-godot/addons/hop-physics/bin
+          BUILD_JOBS="$(nproc)" native/godot/build.sh host
+          ls extern/goldsrc-godot/addons/goldsrc/bin extern/hop-godot/addons/hop-physics/bin addons/wanderyn/bin
 
       - uses: emscripten-core/setup-emsdk@v16
         if: steps.libs-cache.outputs.cache-hit != 'true'
@@ -106,6 +108,7 @@ jobs:
           path: |
             extern/goldsrc-godot/addons/goldsrc/bin
             extern/hop-godot/addons/hop-physics/bin
+            addons/wanderyn/bin
           key: ${{ steps.libs.outputs.key }}
 
       - name: Export

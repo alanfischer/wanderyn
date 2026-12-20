@@ -37,6 +37,9 @@ What goes in, and how it changes on the way:
              the game's baked bot waypoints (places a player can reach: an open map's random
              floors are mostly mountain tops). Each has a random yaw. Seeded, so the same map
              always gives the same samples.
+  story      the map's story points (its wanderyn_story entities): a name of up to 11
+             characters (targetname), its number, and where it is, Q16 map units. The story
+             (native/src/story.h) reads them, as the game's story_manager.gd does.
 
 The layout is described by `HEADER` below and mirrored by native/src/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
@@ -74,7 +77,7 @@ MAGIC = 0x31424157    # 'WAB1'
 # The blob's byte order: "<" for the GBA and the PC, ">" (--big-endian) for the fx-CG50's SH4, which
 # runs add-ins big-endian. The renderer reads the blob in place, so it must be in the CPU's order.
 OUT = "<"
-VERSION = 4
+VERSION = 5
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
 FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
@@ -719,6 +722,11 @@ def main():
     sections["colormap"] = cmap.tobytes()
     sections["cameras"] = b"".join(
         struct.pack(OUT + "3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
+    story = [e for e in ents if e.get("classname") == "wanderyn_story"]
+    sections["story"] = b"".join(
+        struct.pack(OUT + "12shh3i", e.get("targetname", "").encode("latin1")[:11],
+                    int(e.get("number", "0")), 0, *(q16(float(c)) for c in e["origin"].split()))
+        for e in story)
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""
     if ground:
@@ -738,7 +746,7 @@ def main():
               "verts": len(verts), "textures": len(small), "texdata": len(texbytes),
               "vis": visrow, "palette": 256, "colormap": LIGHT_LEVELS, "cameras": len(cams),
               "fog": 1 if fog else 0, "fogmaps": FOG_LEVELS if fog else 0,
-              "ground": 1 if ground else 0}
+              "ground": 1 if ground else 0, "story": len(story)}
     order = list(counts)
     header_size = 8 + 8 * len(order)
     body, offsets = b"", {}

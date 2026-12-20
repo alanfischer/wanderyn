@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Rebuild every native library Wanderyn loads, by running each extern's own build.sh.
+# Rebuild every native library Wanderyn loads, by running each extern's own build.sh, then
+# Wanderyn's own (native/godot/build.sh: its shared native code, such as the story).
 # pmove-godot and overcast-godot are GDScript, so they have nothing to build.
 #
 # Usage:
@@ -56,5 +57,14 @@ for lib in "${LIBS[@]}"; do
     echo ""; echo "==> $lib (${platforms[*]:-default platforms}, $jobs jobs)"
     BUILD_JOBS="$jobs" "$script" ${platforms[@]+"${platforms[@]}"}
 done
+
+# Wanderyn's own, for the same platforms (all: its defaults).
+if [ "$clean" = 1 ]; then
+    for dir in "$ROOT/native/godot/build-"*/; do
+        [ -d "$dir" ] && { echo "    removing ${dir#"$ROOT/"}"; rm -rf "$dir"; }
+    done
+fi
+echo ""; echo "==> wanderyn (${platforms[*]:-default platforms}, $jobs jobs)"
+BUILD_JOBS="$jobs" "$ROOT/native/godot/build.sh" ${platforms[@]+"${platforms[@]}"}
 
 echo ""; echo "==> All libraries built."

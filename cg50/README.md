@@ -10,8 +10,9 @@ switches to flying through walls. The renderer's 120-column frame is scaled up t
 The demo starts as the game does, on the island at the lifeboat (the game's player start, the
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
 hole at the foot of the stone tower's north wall, by a small torch. Drop into it (or fly close
-to it) and the cathedral loads, within 2 m of the point the game uses (`LoadLevel2` in
-`story_manager.gd`).
+to it) and the cathedral loads, within 2 m of the map's `LoadLevel2` story point: the game's own
+story decides it (`native/src/story.h`, the same C++ the Godot game runs), reading the point
+from the map.
 
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
@@ -193,7 +194,8 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the free camera (`flight.h`), the player's world and its numbers
+the renderer, ground and HUD, the story (`story.h`, which the Godot game shares too), the free
+camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
 the PC renderers. The renderer and ground differ here only by two calculator-only switches,
 `RENDER_DEPTH` and `GROUND_SMOOTH`.

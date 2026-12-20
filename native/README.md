@@ -1,13 +1,17 @@
 # native: the code the GBA and fx-CG50 builds share
 
 Wanderyn's small-device engine, used by both the GBA build ([../gba](../gba/README.md)) and the
-fx-CG50 port ([../cg50](../cg50/README.md)). Neither build includes the other's files: each
+fx-CG50 port ([../cg50](../cg50/README.md)), and the game logic the Godot game shares with them
+(the story), which it reaches through Wanderyn's own GDExtension (`godot/`). Neither build includes the other's files: each
 includes these, and keeps only what its own platform has (start-up, screen, keys, clock, ARM
 loops, build files). A change here reaches both builds.
 
-Everything here is portable C++ (integer only, so every build draws the same pixels and walks the
-same steps) or a PC-side tool. Nothing here builds on its own: `gba/Makefile` and
-`cg50/Makefile` (and through it `cg50/CMakeLists.txt`) compile it.
+Everything here is portable C++ (integer only on the devices, so every build draws the same pixels
+and walks the same steps) or a PC-side tool. Shared game logic stays plain for the small targets:
+no heap, no exceptions, no library beyond `<stdint.h>`, `<string.h>` and `<type_traits>`, and it
+is templated on its scalar, so the devices run it in fixed point and Godot in float.
+`gba/Makefile` and `cg50/Makefile` (and through it `cg50/CMakeLists.txt`) compile the device
+code; `godot/build.sh` builds the extension.
 
 | Path | What | Used by |
 |---|---|---|
@@ -18,8 +22,11 @@ same steps) or a PC-side tool. Nothing here builds on its own: `gba/Makefile` an
 | `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk ROM and its PC check, the calculator |
 | `src/walk_script.h` | the player's numbers, start and test script | the walk ROM, the lite bench, the calculator |
 | `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the benches, the calculator |
+| `src/story.h` | the story's steps and what moves it on: it sees the player, the soldiers, the story points and the golem, and says who speaks, who walks where and when the cathedral loads | the Godot game (through `godot/`), the calculator |
+| `godot/` | Wanderyn's GDExtension: `WanderynStory`, the story for GDScript (`scripts/story_manager.gd`), into `addons/wanderyn/bin` | the Godot game |
+| `tests/run.sh` | plays the story through on the PC (`tests/test_story.cpp`) | |
 | `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
-| `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, `--big-endian` for the calculator | both |
+| `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points, `--big-endian` for the calculator | both |
 | `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob | both |
 | `tools/gen_tables.py` | sine and reciprocal tables (`tables.h`) | both |

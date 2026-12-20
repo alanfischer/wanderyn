@@ -9,6 +9,7 @@
 #include "hud.h"
 #include "platform.h"
 #include "render.h"
+#include "story.h"
 #include "walk.h"
 #include "walk_player.h"
 
@@ -24,11 +25,11 @@ uint32_t rgb2[256]; // the map's palette as RGB565, each colour twice: two pixel
 
 level levels[num_levels];
 int level_now = island;
-// The island's way into the cathedral: island.map's wanderyn_story "LoadLevel2" (Q16 map units).
-// The game loads the cathedral when the player comes within 2 m (exit_reach, map units) of it
-// (story_manager.gd): walking, the player's origin; flying, the camera.
-constexpr int32_t exit_point[3] = { 992 << 16, 3144 << 16, -176 << 16 };
-constexpr int32_t exit_reach = 80;
+// The story (native/src/story.h), the game's own: on the island it takes the player into the
+// cathedral at the map's cellar. The calculator has no soldiers, so their steps wait, and the
+// player (walking, the player's origin; flying, the camera) is all it sees.
+story::machine<int32_t> tale(story::map_space, story::first_step);
+story::facts<int32_t> seen;
 const char * banner = nullptr; // the map's name, shown a while on entering it
 uint32_t banner_us = 0;
 
@@ -195,19 +196,33 @@ void set_flying(bool f) {
 		land();
 }
 
-// Within exit_reach of the island's way into the cathedral: the player walking, the camera flying.
-bool at_exit() {
-	int32_t o[3];
-	if (flying)
-		memcpy(o, cam.pos, sizeof o);
-	else
-		walk::origin(o);
-	int64_t d2 = 0;
-	for (int i = 0; i < 3; i++) {
-		const int64_t d = (o[i] - exit_point[i]) >> 8; // Q8, so the squares stay in range
-		d2 += d * d;
+// The map's story points, for the story to see.
+void see_points(const uint8_t * blob) {
+	seen = story::facts<int32_t> {};
+	int n;
+	const map::story_point * sp = map::story_points(blob, n);
+	for (int i = 0; i < n; i++) {
+		const story::point p = story::point_of(sp[i].name, sp[i].number);
+		if (p != story::no_point) {
+			memcpy(seen.at[p], sp[i].pos, sizeof seen.at[p]);
+			seen.has[p] = true;
+		}
 	}
-	return d2 < static_cast<int64_t>(exit_reach << 8) * (exit_reach << 8);
+	seen.present[story::player] = true;
+}
+
+// One think of the story, with the player where it is now: true when it goes into the cathedral.
+bool story_says_cathedral() {
+	if (flying)
+		memcpy(seen.pos[story::player], cam.pos, sizeof cam.pos);
+	else
+		walk::origin(seen.pos[story::player]);
+	story::command said[8];
+	const int n = tale.think(seen, said, 8);
+	for (int i = 0; i < n; i++)
+		if (said[i].what == story::act::load_level_2)
+			return true;
+	return false;
 }
 
 // The next camera: the cathedral's tour, then (and elsewhere) the map's cameras in turn.
@@ -234,6 +249,9 @@ bool enter(int l) {
 	if (!renderer::init(levels[l].map) || !walk::init(levels[l].map, levels[l].hulls))
 		return false;
 	level_now = l;
+	see_points(levels[l].map);
+	if (l == island)
+		tale.set_step(story::first_step);
 	const uint16_t * pal = renderer::palette();
 	for (int i = 0; i < 256; i++)
 		rgb2[i] = to_rgb565(pal[i]) * 0x10001u;
@@ -303,7 +321,7 @@ bool frame() {
 		fly(k, dt_us);
 	else
 		walk_frame(k, dt_us);
-	if (level_now == island && at_exit())
+	if (story_says_cathedral())
 		enter(cathedral); // into the cathedral, as the game does
 
 	uint32_t t0 = ticks();

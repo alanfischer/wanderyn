@@ -21,11 +21,12 @@ enum section_id {
 	sec_fog, // count 1 with fog, else 0
 	sec_fogmaps, // count: fog levels
 	sec_ground, // count 1 with ground (the island's terrain), else 0
+	sec_story, // count: story points
 	sec_count
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 4;
+constexpr uint32_t blob_version = 5;
 constexpr int light_levels = 32;
 
 struct section {
@@ -143,12 +144,27 @@ inline const ground * ground_of(const uint8_t * blob) {
 	return h->sec[sec_ground].count ? reinterpret_cast<const ground *>(blob + h->sec[sec_ground].offset) : nullptr;
 }
 
+// A story point: one of the map's wanderyn_story entities (story::point_of names it).
+struct story_point {
+	char name[12]; // its targetname, ended by a zero
+	int16_t number, pad;
+	int32_t pos[3]; // Q16 map units
+};
+
+// A blob's story points, count of them.
+inline const story_point * story_points(const uint8_t * blob, int & count) {
+	const header * h = reinterpret_cast<const header *>(blob);
+	count = static_cast<int>(h->sec[sec_story].count);
+	return reinterpret_cast<const story_point *>(blob + h->sec[sec_story].offset);
+}
+
 static_assert(sizeof(plane) == 16, "");
 static_assert(sizeof(node) == 24, "");
 static_assert(sizeof(leaf) == 24, "");
 static_assert(sizeof(face) == 44, "");
 static_assert(sizeof(texture) == 12, "");
 static_assert(sizeof(camera) == 16, "");
+static_assert(sizeof(story_point) == 28, "");
 static_assert(sizeof(ground_hull) == 44, "");
 
 } // namespace map

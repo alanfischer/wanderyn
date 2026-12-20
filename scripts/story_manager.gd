@@ -1,9 +1,13 @@
 extends Node
 ## Story Manager
 ##
-## State machine coordinating narrative flow for soldier NPCs.
-## Handles dialogue triggers, voice playback, music ducking, and waypoint navigation.
+## Carries out the story for soldier NPCs: dialogue, voice playback, music ducking, waypoint
+## navigation, and the title, controls and credits screens. The story's steps themselves, and
+## what moves it from one to the next, are native C++ (native/src/story.h, through the wanderyn
+## extension's WanderynStory), the same code the calculator build runs: each think this reports
+## what it sees and does what the story says.
 
+## The story's steps: native/src/story.h's story::step, number for number.
 enum State {
 	NONE,
 	TITLE_SCREEN,
@@ -42,17 +46,22 @@ enum State {
 	CREDITS_DONE,
 }
 
-const TRIGGER_DISTANCE: float = 4.0  # Distance to trigger dialogue
-const CELLAR_TRIGGER_DISTANCE: float = 2.0  # Distance to trigger cathedral entrance
-const ARRIVAL_DISTANCE: float = 1.25  # C++ 50 units * 0.025 scale
+## The soldiers by the story's actor numbers (WanderynStory.BOB is 1).
+const SOLDIER_NAMES: Array[String] = ["", "Bob", "Jeff", "Fred"]
+const MUSIC: Dictionary = {
+	WanderynStory.MUSIC_CATHEDRAL: "res://assets/music/glynRBrownGordianTombAdventures.ogg",
+	WanderynStory.MUSIC_BATTLE: "res://assets/music/taximCooperationDemo.ogg",
+	WanderynStory.MUSIC_FALLEN: "res://assets/music/fallen.ogg",
+}
 
-
-## Horizontal distance only (ignore Y) for arrival checks
-func _xz_distance(a: Node3D, b: Node3D) -> float:
-	var diff = a.global_position - b.global_position
-	return Vector2(diff.x, diff.z).length()
-
-var current_state: State = State.NONE
+var story: WanderynStory = WanderynStory.new()
+## The story's step. The story moves it on in play; the screens below move it themselves.
+var current_state: State:
+	get:
+		return story.get_step() as State
+	set(value):
+		story.set_step(value)
+var point_nodes: Dictionary = {}  # the story's point id -> StoryPoint, this think
 var soldiers: Dictionary = {}  # name -> Soldier
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
 var player: Node3D = null
@@ -129,25 +138,11 @@ func _get_soldier(soldier_name: String) -> Soldier:
 	return null
 
 
-func _get_story_point(character_name: String, number: int) -> StoryPoint:
-	var key = "%s_%d" % [character_name, number]
-	return story_points.get(key) as StoryPoint
-
-
 func _get_player_position() -> Vector3:
 	var p = _find_player()
 	if p:
 		return p.global_position
 	return Vector3.ZERO
-
-
-func _distance_to_player(node: Node3D, use_3d: bool = false) -> float:
-	var p = _find_player()
-	if node == null or p == null:
-		return INF
-	if use_3d:
-		return node.global_position.distance_to(p.global_position)
-	return _xz_distance(node, p)
 
 
 func _start_talking(soldier: Soldier, line_number: int) -> void:
@@ -214,220 +209,72 @@ func _think() -> void:
 	if current_state == State.CREDITS_DONE:
 		return  # Game over
 
-	# Allow skipping to cellar from any pre-cellar state
-	if current_state < State.WAIT_FOR_CELLAR:
-		var load_level_point = story_points.get("LoadLevel2_0") as StoryPoint
-		if load_level_point and _distance_to_player(load_level_point, true) < CELLAR_TRIGGER_DISTANCE:
-			current_state = State.WAIT_FOR_CELLAR
+	_tell_story()
+	for command in story.think():
+		_carry_out(command)
 
-	var bob = _get_soldier("Bob")
-	var jeff = _get_soldier("Jeff")
-	var fred = _get_soldier("Fred")
 
-	match current_state:
-		State.BOB_WAIT_FOR_PLAYER_1:
-			if bob and _distance_to_player(bob) < TRIGGER_DISTANCE:
-				bob.target = _find_player()
-				_start_talking(bob, 1)
-				current_state = State.BOB_TALK_TO_PLAYER_1
+## What the story sees: the player, the soldiers, the story points, the portal and the golem.
+func _tell_story() -> void:
+	var p := _find_player()
+	story.set_actor(WanderynStory.PLAYER, p != null, p.global_position if p else Vector3.ZERO, false)
+	for who in [WanderynStory.BOB, WanderynStory.JEFF, WanderynStory.FRED]:
+		var soldier := _get_soldier(SOLDIER_NAMES[who])
+		story.set_actor(who, soldier != null, soldier.global_position if soldier else Vector3.ZERO,
+				soldier != null and soldier.is_speaking())
+	story.clear_points()
+	point_nodes.clear()
+	for point in story_points.values():
+		if is_instance_valid(point):
+			var id: int = story.set_point(point.character_name, point.point_number, point.global_position)
+			if id >= 0:
+				point_nodes[id] = point
+	var portal_there: bool = portal_sprite != null and is_instance_valid(portal_sprite)
+	story.set_portal(portal_there, portal_sprite.global_position if portal_there else Vector3.ZERO)
+	var golem_there: bool = golem != null and is_instance_valid(golem)
+	story.set_golem(golem_there, golem_there and golem.current_state == Golem.State.ROAR,
+			golem_there and golem.is_dead)
+	story.set_voice_waiting(waiting_for_voice)
 
-		State.BOB_TALK_TO_PLAYER_1:
-			if bob and not bob.is_speaking():
-				var point = _get_story_point("Bob", 1)
-				if point:
-					bob.walk_to_story_point(point)
-				current_state = State.BOB_WALK_TO_POINT_1
 
-		State.BOB_WALK_TO_POINT_1:
-			var point = _get_story_point("Bob", 1)
-			if bob and point and _xz_distance(bob, point) < ARRIVAL_DISTANCE:
-				bob.target = _find_player()
-				_start_talking(bob, 2)
-				current_state = State.BOB_TALK_TO_PLAYER_2
-			elif not point:
-				push_warning("Story: Bob_1 story point not found!")
+func _actor_node(who: int) -> Node3D:
+	if who == WanderynStory.PLAYER:
+		return _find_player()
+	return _get_soldier(SOLDIER_NAMES[who]) if who > 0 and who < SOLDIER_NAMES.size() else null
 
-		State.BOB_TALK_TO_PLAYER_2:
-			if bob and not bob.is_speaking():
-				var point = _get_story_point("Bob", 2)
-				if point:
-					bob.walk_to_story_point(point)
-				current_state = State.BOB_WALK_TO_POINT_2
 
-		State.BOB_WALK_TO_POINT_2:
-			var point = _get_story_point("Bob", 2)
-			if bob and point and _xz_distance(bob, point) < ARRIVAL_DISTANCE:
-				var point3 = _get_story_point("Bob", 3)
-				if point3:
-					bob.walk_to_story_point(point3)
-				current_state = State.BOB_WALK_TO_POINT_3
-
-		State.BOB_WALK_TO_POINT_3:
-			# Bob walks off, transition to Jeff's sequence
-			current_state = State.JEFF_WAIT_FOR_PLAYER_1
-
-		State.JEFF_WAIT_FOR_PLAYER_1:
-			if jeff and _distance_to_player(jeff) < TRIGGER_DISTANCE:
-				jeff.target = _find_player()
-				if fred:
-					fred.target = jeff
-				_start_talking(jeff, 1)
-				current_state = State.JEFF_TALK_TO_PLAYER_1
-
-		State.JEFF_TALK_TO_PLAYER_1:
-			if jeff and not jeff.is_speaking():
-				if jeff:
-					jeff.target = fred
-				if fred:
-					fred.target = _find_player()
-				_start_talking(fred, 1)
-				current_state = State.FRED_TALK_TO_PLAYER_1
-
-		State.FRED_TALK_TO_PLAYER_1:
-			if fred and not fred.is_speaking():
-				if jeff:
-					jeff.target = _find_player()
-				if fred:
-					fred.target = jeff
-				_start_talking(jeff, 2)
-				current_state = State.JEFF_TALK_TO_PLAYER_2
-
-		State.JEFF_TALK_TO_PLAYER_2:
-			if jeff and not jeff.is_speaking():
-				if jeff:
-					jeff.target = fred
-				if fred:
-					fred.target = _find_player()
-				_start_talking(fred, 2)
-				current_state = State.FRED_TALK_TO_PLAYER_2
-
-		State.FRED_TALK_TO_PLAYER_2:
-			if fred and not fred.is_speaking():
-				if jeff:
-					jeff.target = _find_player()
-				if fred:
-					fred.target = jeff
-				_start_talking(jeff, 3)
-				current_state = State.JEFF_TALK_TO_PLAYER_3
-
-		State.JEFF_TALK_TO_PLAYER_3:
-			if jeff and not jeff.is_speaking():
-				if jeff:
-					jeff.target = fred
-				if fred:
-					fred.target = _find_player()
-				_start_talking(fred, 3)
-				current_state = State.FRED_TALK_TO_PLAYER_3
-
-		State.FRED_TALK_TO_PLAYER_3:
-			if fred and not fred.is_speaking():
-				if jeff:
-					jeff.target = _find_player()
-				if fred:
-					fred.target = jeff
-				_start_talking(jeff, 4)
-				current_state = State.JEFF_TALK_TO_PLAYER_4
-
-		State.JEFF_TALK_TO_PLAYER_4:
-			if jeff and not jeff.is_speaking():
-				# Both walk to their first points
-				var jeff_point = _get_story_point("Jeff", 1)
-				var fred_point = _get_story_point("Fred", 1)
-				if jeff and jeff_point:
-					jeff.walk_to_story_point(jeff_point)
-				if fred and fred_point:
-					fred.walk_to_story_point(fred_point)
-				current_state = State.JEFF_FRED_WALK_TO_POINT_1
-
-		State.JEFF_FRED_WALK_TO_POINT_1:
-			var jeff_point = _get_story_point("Jeff", 1)
-			var fred_point = _get_story_point("Fred", 1)
-			var jeff_arrived = jeff == null or jeff_point == null or _xz_distance(jeff, jeff_point) < ARRIVAL_DISTANCE
-			var fred_arrived = fred == null or fred_point == null or _xz_distance(fred, fred_point) < ARRIVAL_DISTANCE
-			if jeff_arrived and fred_arrived:
-				if jeff:
-					jeff.target = _find_player()
-				if fred:
-					fred.target = _find_player()
-				_start_talking(jeff, 5)
-				current_state = State.JEFF_TALK_TO_PLAYER_5
-
-		State.JEFF_TALK_TO_PLAYER_5:
-			if jeff and not jeff.is_speaking():
-				# Wait for player to get a weapon
-				current_state = State.JEFF_WAIT_FOR_WEAPON
-
-		State.JEFF_WAIT_FOR_WEAPON:
-			# In the original, this checked if player has a sword
-			# For now, we'll just wait for player to approach Jeff again
-			if jeff and _distance_to_player(jeff) < TRIGGER_DISTANCE * 0.5:
-				var jeff_point = _get_story_point("Jeff", 2)
-				var fred_point = _get_story_point("Fred", 2)
-				if jeff and jeff_point:
-					jeff.walk_to_story_point(jeff_point)
-				if fred and fred_point:
-					fred.walk_to_story_point(fred_point)
-				current_state = State.JEFF_FRED_WALK_TO_POINT_2
-
-		State.JEFF_FRED_WALK_TO_POINT_2:
-			var jeff_point = _get_story_point("Jeff", 2)
-			var fred_point = _get_story_point("Fred", 2)
-			var jeff_arrived = jeff == null or jeff_point == null or _xz_distance(jeff, jeff_point) < ARRIVAL_DISTANCE
-			var fred_arrived = fred == null or fred_point == null or _xz_distance(fred, fred_point) < ARRIVAL_DISTANCE
-			if jeff_arrived and fred_arrived:
-				var jeff_point3 = _get_story_point("Jeff", 3)
-				var fred_point3 = _get_story_point("Fred", 3)
-				if jeff and jeff_point3:
-					jeff.walk_to_story_point(jeff_point3)
-				if fred and fred_point3:
-					fred.walk_to_story_point(fred_point3)
-				current_state = State.JEFF_FRED_WALK_TO_POINT_3
-
-		State.JEFF_FRED_WALK_TO_POINT_3:
-			var jeff_point = _get_story_point("Jeff", 3)
-			var fred_point = _get_story_point("Fred", 3)
-			var jeff_arrived = jeff == null or jeff_point == null or _xz_distance(jeff, jeff_point) < ARRIVAL_DISTANCE
-			var fred_arrived = fred == null or fred_point == null or _xz_distance(fred, fred_point) < ARRIVAL_DISTANCE
-			if jeff_arrived and fred_arrived:
-				var jeff_point4 = _get_story_point("Jeff", 4)
-				if jeff and jeff_point4:
-					jeff.walk_to_story_point(jeff_point4)
-				current_state = State.JEFF_WALK_TO_POINT_4
-
-		State.JEFF_WALK_TO_POINT_4:
-			# Wait for Jeff to reach point 4, then wait for cellar
-			var jeff_point4 = _get_story_point("Jeff", 4)
-			if jeff == null or jeff_point4 == null or _xz_distance(jeff, jeff_point4) < ARRIVAL_DISTANCE:
-				current_state = State.WAIT_FOR_CELLAR
-
-		State.WAIT_FOR_CELLAR:
-			# Check for level 2 transition point (cellar)
-			var load_level_point = story_points.get("LoadLevel2_0") as StoryPoint
-			if load_level_point and _distance_to_player(load_level_point, true) < CELLAR_TRIGGER_DISTANCE:
-				_load_level_2()
-				current_state = State.LEVEL_2
-
-		State.LEVEL_2:
-			# Wait for golem to start roaring (player got close)
-			_level_2_behavior()
-
-		State.GOLEM_ROAR:
-			# Wait for roar to finish, then start battle music
-			_golem_roar_behavior()
-
-		State.GOLEM_BATTLE:
-			_golem_battle_behavior()
-
-		State.GOLEM_DEAD:
-			_golem_dead_behavior()
+## One thing the story says should happen.
+func _carry_out(command: Dictionary) -> void:
+	var what: int = command.what
+	var soldier: Soldier = _get_soldier(SOLDIER_NAMES[command.who]) if command.who > 0 else null
+	if what == WanderynStory.FACE:
+		if soldier:
+			soldier.target = _actor_node(command.target)
+	elif what == WanderynStory.SAY:
+		_start_talking(soldier, command.arg)
+	elif what == WanderynStory.WALK:
+		var point: StoryPoint = point_nodes.get(command.arg)
+		if soldier and point:
+			soldier.walk_to_story_point(point)
+	elif what == WanderynStory.LOAD_LEVEL_2:
+		_load_level_2()
+	elif what == WanderynStory.PLAY:
+		var am = _find_audio_manager()
+		if am == null:
+			return
+		if command.arg == WanderynStory.MUSIC_STOP:
+			am.stop_music()
+		elif am.has_method("play_music"):
+			am.play_music(MUSIC[command.arg])
+	elif what == WanderynStory.SHOW_PORTAL:
+		if portal_sprite and is_instance_valid(portal_sprite):
+			portal_sprite.visible = true
+	elif what == WanderynStory.CREDITS:
+		_fade_to_credits()
 
 
 func _load_level_2() -> void:
-	# Change background music for cathedral
-	var am = _find_audio_manager()
-	if am and am.has_method("play_music"):
-		am.play_music("res://assets/music/glynRBrownGordianTombAdventures.ogg")
-
+	# (The story has already put on the cathedral's music.)
 	# Preserve player's weapon by reparenting to StoryManager
 	var p = _find_player()
 	if p and p.held_item:
@@ -458,44 +305,6 @@ func register_portal_sprite(sprite: Node) -> void:
 	portal_sprite = sprite
 	if portal_sprite:
 		portal_sprite.visible = false
-
-
-func _level_2_behavior() -> void:
-	if golem == null or not is_instance_valid(golem):
-		return
-
-	if golem.current_state == Golem.State.ROAR:
-		var am = _find_audio_manager()
-		if am:
-			am.stop_music()
-		current_state = State.GOLEM_ROAR
-
-
-func _golem_roar_behavior() -> void:
-	if golem == null or not is_instance_valid(golem):
-		return
-
-	if golem.current_state != Golem.State.ROAR:
-		var am = _find_audio_manager()
-		if am:
-			am.play_music("res://assets/music/taximCooperationDemo.ogg")
-		current_state = State.GOLEM_BATTLE
-
-
-func _golem_battle_behavior() -> void:
-	if golem == null or not is_instance_valid(golem):
-		return
-
-	if golem.is_dead:
-		# Golem died! Change music and show portal
-		var am = _find_audio_manager()
-		if am:
-			am.play_music("res://assets/music/fallen.ogg")
-
-		if portal_sprite and is_instance_valid(portal_sprite):
-			portal_sprite.visible = true
-
-		current_state = State.GOLEM_DEAD
 
 
 func _title_screen_behavior() -> void:
@@ -622,14 +431,6 @@ func _resume_gameplay() -> void:
 	for creature in get_tree().get_nodes_in_group("creatures"):
 		creature.set_process(true)
 		creature.set_physics_process(true)
-
-
-func _golem_dead_behavior() -> void:
-	if portal_sprite == null or not is_instance_valid(portal_sprite):
-		return
-
-	if _distance_to_player(portal_sprite) < 4.0:
-		_fade_to_credits()
 
 
 func _fade_to_credits() -> void:
