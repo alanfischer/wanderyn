@@ -24,6 +24,8 @@ over the ground, with nothing to stop them. `make sim` runs the same island and 
 before; `build/cg50_sim ... OUTDIR story` (the simulator's own story script) flies along to watch
 the soldiers' scenes through to the cellar.
 
+![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
+
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
 it. The terrain is also smoothed: heights blend from cell to cell and colours are dithered
