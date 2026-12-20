@@ -8,9 +8,9 @@ extends SceneTree
 ## It writes assets/sprites/Soldier/<name>.png for Bob, Jeff and Fred: 8 rows, one for each
 ## direction the soldier is seen from (row k: from k * 45 degrees counterclockwise of the way it
 ## faces, seen from above), and a column for each frame of the animations in ANIMS, in order.
-## A cell is CELL_W x CELL_H of the native builds' pixels, which are twice as wide as tall: it
-## covers SPAN metres each way, the feet on its bottom row. native/tools/sprites.py turns the
-## sheets into the builds' sprite data, against the map's palette.
+## A cell is CELL x CELL square pixels covering SPAN metres each way, the feet on its bottom row:
+## about the calculator's screen pixels at talking distance. native/tools/sprites.py turns the
+## sheets into the builds' sprite data.
 
 const NAMES := ["Bob", "Jeff", "Fred"]
 const BODIES := { "Bob": 0, "Jeff": 2, "Fred": 1 } # the island's soldiers' "body" keys
@@ -21,10 +21,9 @@ const ANIMS := [
 	["run", { "": "run" }, 6],
 	["talk", { "": "talk" }, 3],
 ]
-const CELL_W := 32
-const CELL_H := 64
+const CELL := 96
 const SPAN := 2.2 # metres a cell covers, up and across
-const SS := 8 # rendered SS times finer across and SS / 2 up, then averaged down
+const SS := 4 # rendered SS times finer each way, then averaged down
 
 var viewport: SubViewport
 var camera: Camera3D
@@ -32,7 +31,7 @@ var camera: Camera3D
 
 func _initialize() -> void:
 	viewport = SubViewport.new()
-	viewport.size = Vector2i(CELL_W * SS, CELL_H * SS / 2)
+	viewport.size = Vector2i(CELL * SS, CELL * SS)
 	viewport.transparent_bg = true
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -76,7 +75,7 @@ func _render(soldier_name: String) -> Image:
 	var columns := 0
 	for a in ANIMS:
 		columns += a[2]
-	var sheet := Image.create(CELL_W * columns, CELL_H * 8, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(CELL * columns, CELL * 8, false, Image.FORMAT_RGBA8)
 	var column := 0
 	for a in ANIMS:
 		var anim: String = a[1].get(soldier_name, a[1][""])
@@ -92,20 +91,20 @@ func _render(soldier_name: String) -> Image:
 				await RenderingServer.frame_post_draw
 				await RenderingServer.frame_post_draw
 				sheet.blit_rect(_shrink(viewport.get_texture().get_image()),
-						Rect2i(0, 0, CELL_W, CELL_H), Vector2i(column * CELL_W, d * CELL_H))
+						Rect2i(0, 0, CELL, CELL), Vector2i(column * CELL, d * CELL))
 			column += 1
 	soldier.queue_free()
 	await process_frame
 	return sheet
 
 
-## SS x SS / 2 pixels to one, by area with alpha weighting: what lies on a wide native pixel.
+## SS x SS pixels to one, by area with alpha weighting.
 func _shrink(src: Image) -> Image:
 	src.convert(Image.FORMAT_RGBA8)
-	var out := Image.create(CELL_W, CELL_H, false, Image.FORMAT_RGBA8)
-	var sy := SS / 2
-	for y in CELL_H:
-		for x in CELL_W:
+	var out := Image.create(CELL, CELL, false, Image.FORMAT_RGBA8)
+	var sy := SS
+	for y in CELL:
+		for x in CELL:
 			var r := 0.0
 			var g := 0.0
 			var b := 0.0

@@ -9,7 +9,7 @@
 // cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
 // the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin SPRITES.bin OUTDIR [story]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -93,6 +93,7 @@ const put story_puts[] = {
 };
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 bool story_mode = false;
+std::vector<uint8_t> pack; // the resource pack, read whole
 
 } // namespace
 
@@ -131,19 +132,24 @@ uint32_t keys() {
 }
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
+const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
+const uint8_t * load_resource(const resources::entry & e) {
+	return e.offset + e.size <= pack.size() ? pack.data() + e.offset : nullptr;
+}
 } // namespace platform
 
 int main(int argc, char ** argv) {
 	if (argc < 7) {
-		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin SPRITES.bin OUTDIR\n", argv[0]);
+		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story]\n",
+		    argv[0]);
 		return 2;
 	}
 	out_dir = argv[6];
 	story_mode = argc > 7 && std::string(argv[7]) == "story";
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
-	std::vector<uint8_t> sprites = host::read_file(argv[5]);
-	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() }, sprites.data())) {
+	pack = host::read_file(argv[5]);
+	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() })) {
 		fprintf(stderr, "a map or hull blob rejected (the wrong byte order for this CPU?)\n");
 		return 1;
 	}

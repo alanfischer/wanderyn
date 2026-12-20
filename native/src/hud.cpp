@@ -37,24 +37,26 @@ uint16_t glyph(char c) {
 	}
 }
 
-void dot(uint16_t * fb, int x, int y, uint8_t c) {
+void dot(uint16_t * fb, int x, int y, uint8_t c, uint16_t * over) {
 	if (x < 0 || x >= renderer::width || y < 0 || y + 1 >= renderer::max_rows)
 		return;
 	uint16_t v = static_cast<uint16_t>(c | (c << 8));
 	fb[y * renderer::width + x] = v;
 	fb[(y + 1) * renderer::width + x] = v;
+	if (over)
+		over[y * renderer::width + x] = over[(y + 1) * renderer::width + x] = 0xFFFF;
 }
 
 } // namespace
 
-int text(uint16_t * fb, int x, int y, const char * s, uint8_t colour) {
+int text(uint16_t * fb, int x, int y, const char * s, uint8_t colour, uint16_t * over) {
 	for (; *s; s++, x += 4) {
 		uint16_t g = glyph(*s);
 		for (int row = 0; row < 5; row++)
 			for (int col = 0; col < 3; col++)
 				if (g & (1 << (14 - row * 3 - col))) {
-					dot(fb, x + col + 1, y + row * 2 + 1, black);
-					dot(fb, x + col, y + row * 2, colour);
+					dot(fb, x + col + 1, y + row * 2 + 1, black, over);
+					dot(fb, x + col, y + row * 2, colour, over);
 				}
 	}
 	return x;

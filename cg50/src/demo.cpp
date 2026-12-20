@@ -35,6 +35,7 @@ story::machine<int32_t> tale(story::map_space, story::first_step);
 story::facts<int32_t> seen;
 cast::troupe troupe;
 const char * banner = nullptr; // the map's name, shown a while on entering it
+const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
 uint32_t banner_us = 0;
 
 int view_index = 0;
@@ -171,17 +172,20 @@ void draw_hud() {
 	p = hud::cat(p, "MS ");
 	p = hud::cat(p, views[view_index].label);
 	hud::cat(p, flying ? " FLY" : " WALK");
-	hud::text(fb, 2, 2, line);
+	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
+	uint16_t * const over = renderer::zbuf;
+	hud::text(fb, 2, 2, line, hud::white, over);
 	char said[24];
 	if (const char * c = troupe.caption(said))
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c);
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
 	if (banner_us && banner)
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner);
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
+		    hud::white, over);
 	if (help_us) {
 		int y = renderer::view_rows() - 36;
-		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK");
-		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK");
-		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT");
+		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK", hud::white, over);
+		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK", hud::white, over);
+		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT", hud::white, over);
 	}
 }
 
@@ -245,11 +249,27 @@ void next_camera() {
 	jump_to(level_now == cathedral && n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
 }
 
+// Every sprite sheet in the resource pack, read into RAM. Null, or why there are none or not all.
+const char * load_sprites() {
+	const uint8_t * index = platform::resource_index();
+	int n;
+	const resources::entry * e = resources::entries(index, n);
+	if (!e)
+		return "NO WANDERYN.RES: NO SOLDIERS";
+	int wanted = 0, added = 0;
+	for (int i = 0; i < n; i++)
+		if (e[i].kind == resources::kind_sprites) {
+			wanted++;
+			if (const uint8_t * blob = platform::load_resource(e[i]))
+				added += sprites::add(blob);
+		}
+	return added < wanted ? "SPRITES DID NOT ALL LOAD" : nullptr;
+}
+
 } // namespace
 
-bool init(const level & island_level, const level & cathedral_level, const uint8_t * sprite_blob) {
-	if (sprite_blob && !sprites::init(sprite_blob))
-		return false;
+bool init(const level & island_level, const level & cathedral_level) {
+	sprites_missing = load_sprites();
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
@@ -275,7 +295,7 @@ bool enter(int l) {
 	tour_pos = -1; // EXE then tours the map's cameras
 	flying = false;
 	jump_to(0); // the player start, as in the game: on the island, the lifeboat at its south tip
-	banner = l == island ? "THE ISLAND" : "THE CATHEDRAL";
+	banner = l == island ? (sprites_missing ? sprites_missing : "THE ISLAND") : "THE CATHEDRAL";
 	banner_us = 2000000;
 	return true;
 }
@@ -344,10 +364,14 @@ bool frame() {
 
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
-	troupe.draw(fb, cam.pos);
 	info.render_us = ticks_to_us(ticks() - t0);
 	draw_hud();
-	blit(vram());
+	uint16_t * const screen = vram();
+	blit(screen);
+	// The soldiers at the screen's own resolution, over the frame where blit() put it.
+	const view & v = views[view_index];
+	const placement p = place(v);
+	troupe.draw(sprites::screen { screen, screen_w, p.x0, p.y0, v.xscale, v.yscale2 }, cam.pos);
 	present();
 	return true;
 }

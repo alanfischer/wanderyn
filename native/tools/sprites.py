@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""The soldiers' sprites for the native builds: the sheets native/tools/render_soldiers.gd
-renders from the game's soldier (assets/sprites/Soldier/*.png), in a map's palette.
+"""Sprites for the native builds: sheets such as the ones native/tools/render_soldiers.gd renders
+from the game's soldier (assets/sprites/Soldier/*.png), as data for native/src/sprites.h. The
+calculator keeps them in its resource pack (resources.py), one sheet to an entry.
 
-    sprites.py MAP_BLOB SHEET.png... [--big-endian] -o OUT
+    sprites.py SHEET.png... [--big-endian] -o OUT
 
-MAP_BLOB is convert.py's output for the map the sprites are seen in (the island): its palette is
-theirs. Each sheet is 8 rows, one a direction the sprite is seen from, of COLUMNS cells of
-CELL_W x CELL_H pixels (twice as wide as tall), feet on the bottom row; ANIMS says which columns
-are which animation. A pixel is drawn where it is at least half covered, as its nearest colour
-in the palette (never 0, the renderer's "undrawn").
+Each sheet is 8 rows, one a direction the sprite is seen from, of COLUMNS cells of CELL x CELL
+square pixels, feet on the bottom row; ANIMS says which columns are which animation. A pixel is
+drawn where it is at least half covered, in one of its sheet's 15 colours (RGB565, chosen for
+that sheet), four bits a pixel.
 
 The output, which native/src/sprites.h reads in place (every offset from its start):
 
-  header     magic, version, sheets, dirs, columns, cell_w, cell_h, anims, span (Q16 map units
-             a cell covers up and across)
+  header     magic, version, sheets, dirs, columns, cell, anims, span (Q16 map units a cell
+             covers up and across)
   anims      first column, columns, and ms a column shows (a loop), for each animation
-  sheets     a name of up to 11 characters (the sheet's file name, capitalised: "Bob") and the
-             offset of its frame table
+  sheets     a name of up to 11 characters (the sheet's file name, capitalised: "Bob"), the
+             offset of its frame table, and its 16 colours (0 is never drawn)
   frames     for each sheet, dirs x columns offsets of frames, direction after direction
   frame      x0 and w (the columns that have pixels: x0 to x0 + w of the cell), then w offsets
-             (16-bit, from the frame's start) of each column's runs: a row, a count, that many
-             palette indices; a row of 255 ends the column
+             (16-bit, from the frame's start) of each column's runs: a row, a count, and that
+             many colours, two to a byte, the first in the high four bits; a row of 255 ends
+             the column
 """
 import argparse
 import struct
@@ -29,108 +30,104 @@ import sys
 import numpy as np
 from PIL import Image
 
-MAGIC = 0x53505231  # "SPR1"
-VERSION = 1
+MAGIC = 0x53505232  # "SPR2"
+VERSION = 2
 DIRS = 8
-CELL_W, CELL_H = 32, 64
+CELL = 96
 SPAN_METRES = 2.2  # render_soldiers.gd's SPAN
 UNITS_PER_METRE = 40
 # render_soldiers.gd's ANIMS: name, columns, and ms a column shows.
 ANIMS = [("idle", 1, 1000), ("run", 6, 120), ("talk", 3, 250)]
 COLUMNS = sum(a[1] for a in ANIMS)
-SEC_PALETTE = 10  # convert.py's sections: planes ... vis, then palette
-MAP_MAGIC = 0x31424157  # convert.py's
+COLOURS = 15
 
 
-def palette_of(blob):
-    for e in "<>":
-        magic, version = struct.unpack_from(e + "II", blob, 0)
-        if magic == MAP_MAGIC:
-            off, count = struct.unpack_from(e + "II", blob, 8 + 8 * SEC_PALETTE)
-            bgr = np.frombuffer(blob, dtype=e + "u2", count=256, offset=off).astype(np.int32)
-            rgb = np.stack([bgr & 31, (bgr >> 5) & 31, (bgr >> 10) & 31], axis=1) * 255 / 31
-            return rgb
-    sys.exit("not a map blob")
+def rgb565(c):
+    r, g, b = (int(round(v)) for v in c)
+    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
 
 
-def frame(cell, pal):
-    """A cell (CELL_H x CELL_W RGBA) as a frame's bytes."""
-    alpha = cell[:, :, 3] >= 128
+def colours_of(img, alpha):
+    """The sheet's COLOURS colours: PIL's median cut over its drawn pixels."""
+    px = img[alpha][:, :3]
+    strip = Image.fromarray(px.reshape(1, -1, 3).astype(np.uint8), "RGB")
+    pal = strip.quantize(colors=COLOURS, method=Image.Quantize.MEDIANCUT).getpalette()[:COLOURS * 3]
+    pal = np.array(pal, dtype=np.float32).reshape(-1, 3)
+    return np.vstack([pal, np.zeros((COLOURS - len(pal), 3), np.float32)]) if len(pal) < COLOURS else pal
+
+
+def frame(idx, alpha, out):
+    """A cell's palette indices (1 to 15) where alpha, as a frame's bytes."""
     cols = np.where(alpha.any(axis=0))[0]
     if len(cols) == 0:
         return struct.pack("BB", 0, 0)
     x0, x1 = int(cols[0]), int(cols[-1]) + 1
-    rgb = cell[:, :, :3].astype(np.float32)
-    d = ((rgb[:, :, None, :] - pal[None, None, 1:, :]) ** 2).sum(axis=3)
-    idx = d.argmin(axis=2) + 1
     data = []
     for x in range(x0, x1):
         runs, y = b"", 0
-        while y < CELL_H:
+        while y < CELL:
             if not alpha[y, x]:
                 y += 1
                 continue
             n = 0
-            while y + n < CELL_H and alpha[y + n, x] and n < 254:
+            while y + n < CELL and alpha[y + n, x]:
                 n += 1
-            runs += struct.pack("BB", y, n) + bytes(int(i) for i in idx[y:y + n, x])
+            v = [int(i) for i in idx[y:y + n, x]] + [0]
+            runs += struct.pack("BB", y, n) + bytes(v[i] << 4 | v[i + 1] for i in range(0, n, 2))
             y += n
         data.append(runs + b"\xff")
     head = 2 + 2 * (x1 - x0)
-    head += head % 2
-    offs, at = [], head
+    offs, at = b"", head
     for runs in data:
-        offs.append(at)
+        offs += struct.pack(out + "H", at)
         at += len(runs)
-    return struct.pack("BB", x0, x1 - x0) + b"".join(struct.pack(OUT + "H", o) for o in offs), data, head
+    return struct.pack("BB", x0, x1 - x0) + offs + b"".join(data)
 
 
 def main():
-    global OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("map")
     ap.add_argument("sheets", nargs="+")
     ap.add_argument("--big-endian", action="store_true")
     ap.add_argument("-o", "--output", required=True)
     args = ap.parse_args()
-    OUT = ">" if args.big_endian else "<"
-    pal = palette_of(open(args.map, "rb").read())
+    out = ">" if args.big_endian else "<"
 
-    names, frames = [], []
+    names, palettes, frames = [], [], []
     for path in args.sheets:
-        img = np.asarray(Image.open(path).convert("RGBA"))
-        if img.shape != (CELL_H * DIRS, CELL_W * COLUMNS, 4):
-            sys.exit(f"{path}: expected {CELL_W * COLUMNS} x {CELL_H * DIRS}")
+        img = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32)
+        if img.shape != (CELL * DIRS, CELL * COLUMNS, 4):
+            sys.exit(f"{path}: expected {CELL * COLUMNS} x {CELL * DIRS}")
+        alpha = img[:, :, 3] >= 128
+        pal = colours_of(img, alpha)
+        d = ((img[:, :, None, :3] - pal[None, None, :, :]) ** 2).sum(axis=3)
+        idx = d.argmin(axis=2) + 1
         names.append(path.rsplit("/", 1)[-1].split(".")[0].capitalize())
-        for d in range(DIRS):
+        palettes.append([0] + [rgb565(c) for c in pal])
+        for dr in range(DIRS):
             for c in range(COLUMNS):
-                frames.append(img[d * CELL_H:(d + 1) * CELL_H, c * CELL_W:(c + 1) * CELL_W])
+                ys, xs = slice(dr * CELL, (dr + 1) * CELL), slice(c * CELL, (c + 1) * CELL)
+                frames.append(frame(idx[ys, xs], alpha[ys, xs], out))
 
-    head = struct.pack(OUT + "IIHHHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL_W, CELL_H,
-                       len(ANIMS), 0, 0, round(SPAN_METRES * UNITS_PER_METRE * 65536))
+    head = struct.pack(out + "IIHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIMS), 0,
+                       round(SPAN_METRES * UNITS_PER_METRE * 65536))
     first = 0
     for _, n, ms in ANIMS:
-        head += struct.pack(OUT + "BBH", first, n, ms)
+        head += struct.pack(out + "BBH", first, n, ms)
         first += n
-    table_at = len(head) + 16 * len(names)
-    tables = b""
+    sheet_size = 16 + 32
+    table_at = len(head) + sheet_size * len(names)
     body_at = table_at + 4 * len(frames)
-    body = b""
-    sheets = b""
+    sheets, tables, body = b"", b"", b""
     for s, name in enumerate(names):
-        sheets += struct.pack(OUT + "12sI", name.encode("latin1")[:11], table_at + 4 * s * DIRS * COLUMNS)
+        sheets += struct.pack(out + "12sI", name.encode("latin1")[:11], table_at + 4 * s * DIRS * COLUMNS)
+        sheets += struct.pack(out + "16H", *palettes[s])
     for f in frames:
-        made = frame(f, pal)
         body += bytes(-(body_at + len(body)) % 2)
-        tables += struct.pack(OUT + "I", body_at + len(body))
-        if isinstance(made, bytes):
-            body += made
-        else:
-            offs, data, h = made
-            body += offs + bytes(h - len(offs)) + b"".join(data)
-    out = head + sheets + tables + body
-    open(args.output, "wb").write(out)
-    print(f"{args.output}: {len(names)} sheets, {len(frames)} frames, {len(out)} bytes")
+        tables += struct.pack(out + "I", body_at + len(body))
+        body += f
+    data = head + sheets + tables + body
+    open(args.output, "wb").write(data)
+    print(f"{args.output}: {len(names)} sheets, {len(frames)} frames, {len(data)} bytes")
 
 
 if __name__ == "__main__":

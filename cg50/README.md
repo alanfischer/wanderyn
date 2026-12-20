@@ -18,11 +18,19 @@ Bob, Jeff and Fred are on the island too, where the map puts them, and play thei
 story: walk up to Bob, who talks to you, walks to the next points and runs off; Jeff and Fred take
 turns talking, then run ahead through their points to the cellar. They are sprites rendered from
 the game's own soldier model (`native/tools/render_soldiers.gd`), from 8 directions, standing,
-running and talking; walls and hills hide them. There is no sound, so a line shows as a caption
+running and talking, and drawn at the screen's own resolution over the scaled-up frame: walls and
+hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption
 ("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
-over the ground, with nothing to stop them. `make sim` runs the same island and cathedral walk as
-before; `build/cg50_sim ... OUTDIR story` (the simulator's own story script) flies along to watch
-the soldiers' scenes through to the cellar.
+over the ground, with nothing to stop them.
+
+The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
+the calculator's storage memory next to `Wanderyn.g3a`**. It holds a sheet for each soldier
+(about 95 KB each, 15 colours to a soldier), and is where more models' sprites go later
+(`native/src/resources.h`, written by `native/tools/resources.py`); each entry is read into RAM
+when the add-in starts. Without it the soldiers still play their part, unseen, and the island's
+banner says so. `make sim` runs the same island and cathedral walk as before;
+`build/cg50_sim ... OUTDIR story` (the simulator's own story script) flies along to watch the
+soldiers' scenes through to the cellar.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
 

@@ -75,13 +75,14 @@ extern uint16_t zbuf[width * max_rows];
 #endif
 
 // The last render's view, for what is drawn over it (sprites.h): a point in view space (Q16
-// map units: x right, y down, z forward), the centre row, the vertical focal length, and the
-// colormap row for a colour at view depth z (Q16) and light level `light` (map::light_levels - 1
-// is as painted), through the map's fog. far_plane() is where the fog ends (Q16 view z).
+// map units: x right, y down, z forward), the centre row and the vertical focal length. And the
+// map's fog: how much of it lies before view depth z (Q16), 0 to 256, its colour (BGR555), and
+// where it ends (Q16 view z).
 void to_view(const int32_t p[3], int32_t v[3]);
 int centre_row();
 int focal_rows();
-const uint8_t * shade(int32_t z, int light);
+int fog_of(int32_t z);
+uint16_t fog_colour();
 int32_t far_plane();
 constexpr int32_t near_plane = 4 << 16; // Q16 view z
 

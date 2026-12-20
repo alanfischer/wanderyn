@@ -34,11 +34,16 @@ HDRS := src/*.h $(NS)/*.h $(B)/tables.h
 FLAGS := -DRENDER_DEPTH -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
-# Then the soldiers' sprites, in the island's palette.
-MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin $(B)/sprites_le.bin
-MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin $(B)/sprites_be.bin
-# The soldiers' sheets (native/tools/render_soldiers.gd renders them from the game's model).
-SOLDIERS := $(addprefix ../assets/sprites/Soldier/,bob.png jeff.png fred.png)
+MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
+MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
+# The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
+# is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
+# soldiers' sprites, a sheet to an entry (native/tools/render_soldiers.gd renders the sheets from
+# the game's model); more sprites go in the same way.
+SHEETS := bob jeff fred
+SHEET_PNG = ../assets/sprites/Soldier/$(1).png
+RES_LE := $(B)/resources_le.res
+RES_BE := Wanderyn.res
 
 all: sim
 
@@ -67,8 +72,17 @@ $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.
 $(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
 
-$(B)/sprites_le.bin $(B)/sprites_be.bin: $(B)/sprites_%.bin: $(NT)/sprites.py $(B)/island_%.bin $(SOLDIERS)
-	$(PYTHON) $(NT)/sprites.py $(B)/island_$*.bin $(SOLDIERS) $(BE_$*) -o $@
+$(B)/sheet_%_le.bin: ../assets/sprites/Soldier/%.png $(NT)/sprites.py | $(B)
+	$(PYTHON) $(NT)/sprites.py $< -o $@
+
+$(B)/sheet_%_be.bin: ../assets/sprites/Soldier/%.png $(NT)/sprites.py | $(B)
+	$(PYTHON) $(NT)/sprites.py $< --big-endian -o $@
+
+$(RES_LE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_le.bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_le.bin) -o $@
+
+$(RES_BE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_be.bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_be.bin) --big-endian -o $@
 
 $(B)/cg50_sim: $(SRCS) $(HDRS)
 	$(HOSTCXX) $(FLAGS) $(SRCS) -o $@
@@ -76,16 +90,16 @@ $(B)/cg50_sim: $(SRCS) $(HDRS)
 $(B)/cg50_sim_be: $(SRCS) $(HDRS)
 	$(BECXX) $(FLAGS) -static $(SRCS) -o $@
 
-sim: $(B)/cg50_sim $(MAPS_LE)
+sim: $(B)/cg50_sim $(MAPS_LE) $(RES_LE)
 	rm -rf $(B)/sim && mkdir -p $(B)/sim
-	$(B)/cg50_sim $(MAPS_LE) $(B)/sim | tee $(B)/sim.txt
+	$(B)/cg50_sim $(MAPS_LE) $(RES_LE) $(B)/sim | tee $(B)/sim.txt
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/sim.png 2 $(B)/sim/frame*.ppm
 
-maps-be: $(MAPS_BE)
+maps-be: $(MAPS_BE) $(RES_BE)
 
-sim-be: sim $(B)/cg50_sim_be $(MAPS_BE)
+sim-be: sim $(B)/cg50_sim_be $(MAPS_BE) $(RES_BE)
 	rm -rf $(B)/sim_be && mkdir -p $(B)/sim_be
-	$(QEMU) $(B)/cg50_sim_be $(MAPS_BE) $(B)/sim_be | tee $(B)/sim_be.txt
+	$(QEMU) $(B)/cg50_sim_be $(MAPS_BE) $(RES_BE) $(B)/sim_be | tee $(B)/sim_be.txt
 	@for f in $(B)/sim/frame*.ppm; do cmp -s $$f $(B)/sim_be/$$(basename $$f) || { echo "DIFFER: $$f"; exit 1; }; done
 	@echo "big-endian frames match the PC's pixel for pixel"
 	@diff <(grep WALK_HASH $(B)/sim.txt) <(grep WALK_HASH $(B)/sim_be.txt) > /dev/null || { echo "WALK_HASH DIFFERS"; exit 1; }
@@ -96,6 +110,6 @@ g3a:
 	fxsdk build-cg
 
 clean:
-	rm -rf $(B) build-cg
+	rm -rf $(B) build-cg $(RES_BE)
 
 .PHONY: all sim sim-be maps-be g3a clean

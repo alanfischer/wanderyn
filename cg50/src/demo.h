@@ -34,10 +34,10 @@ struct level {
 };
 enum { island = 0, cathedral = 1, num_levels = 2 };
 
-// The maps, island first, and the player at the island's start; sprites: the soldiers'
-// (native/tools/sprites.py, against the island's palette), or null for none. False if a blob is
-// rejected.
-bool init(const level & island_level, const level & cathedral_level, const uint8_t * sprites = nullptr);
+// The maps, island first, and the player at the island's start, with the sprites in the
+// platform's resource pack (without one, the soldiers play their part unseen). False if a map's
+// blob is rejected.
+bool init(const level & island_level, const level & cathedral_level);
 // The player at map l's start (island or cathedral), walking: the map's info_player_start, its
 // camera 0. False if its blob is rejected.
 bool enter(int l);

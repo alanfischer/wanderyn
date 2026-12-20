@@ -142,8 +142,8 @@ public:
 		}
 	}
 
-	// The soldiers' sprites over the renderer's last frame, the farthest first.
-	void draw(uint16_t * fb, const int32_t eye[3]) const {
+	// The soldiers' sprites over the renderer's last frame, on the screen, the farthest first.
+	void draw(const sprites::screen & to, const int32_t eye[3]) const {
 		int order[story::actors], n = 0;
 		int64_t dist[story::actors];
 		for (int a = story::bob; a < story::actors; a++) {
@@ -159,7 +159,7 @@ public:
 		}
 		for (int i = 0; i < n; i++) {
 			const soldier & s = cast_[order[i]];
-			sprites::draw(fb, s.sheet, sprites::column_of(s.anim, s.anim_ms), sprites::dir_of(s.yaw >> 8, s.pos, eye), s.pos);
+			sprites::draw(to, s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), sprites::dir_of(s.yaw >> 8, s.pos, eye), s.pos);
 		}
 	}
 

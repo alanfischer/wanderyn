@@ -111,6 +111,7 @@ int32_t far_z = INT32_MAX, fog_start_z = INT32_MAX; // Q16 view z
 int32_t fog_g, fog_c, fog_k;
 int fog_bins, fog_bin_bits;
 uint8_t fog_index; // what is past the far plane, and anything else nothing covers
+int fog_levels = 0; // levels of fog, the last all fog
 uint8_t fog_bin_level[max_fog_bins + 1];
 int32_t recip_tab[257] IWRAM_DATA;
 int32_t inv_len[seg_len] IWRAM_DATA; // 65536 / n
@@ -1317,6 +1318,7 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 		fog_bins = fg.bins;
 		fog_bin_bits = fg.bin_bits;
 		fog_index = fg.index;
+		fog_levels = fg.levels;
 		memcpy(fog_bin_level, fg.level, fg.bins + 1);
 	}
 	if (!ground::init(hdr, blob))
@@ -1350,7 +1352,8 @@ COLD void to_view(const int32_t p[3], int32_t v[3]) {
 }
 int centre_row() { return cy; }
 int focal_rows() { return fy; }
-COLD const uint8_t * shade(int32_t z, int light) { return cmap_for(z >= fog_start_z ? fog_level_z(z) : 0, light); }
+COLD int fog_of(int32_t z) { return z >= fog_start_z && fog_levels ? fog_level_z(z) * 256 / fog_levels : 0; }
+uint16_t fog_colour() { return pal[fog_index]; }
 int32_t far_plane() { return far_z; }
 
 COLD camera get_camera(int i) {
