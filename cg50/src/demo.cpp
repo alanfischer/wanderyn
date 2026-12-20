@@ -5,10 +5,13 @@
 
 #include <string.h>
 
+#include "cast.h"
 #include "flight.h"
 #include "hud.h"
 #include "platform.h"
 #include "render.h"
+#include "sprites.h"
+#include "story.h"
 #include "walk.h"
 #include "walk_player.h"
 
@@ -24,12 +27,17 @@ uint32_t rgb2[256]; // the map's palette as RGB565, each colour twice: two pixel
 
 level levels[num_levels];
 int level_now = island;
-// The island's way into the cathedral: island.map's wanderyn_story "LoadLevel2" (Q16 map units).
-// The game loads the cathedral when the player comes within 2 m (exit_reach, map units) of it
-// (story_manager.gd): walking, the player's origin; flying, the camera.
-constexpr int32_t exit_point[3] = { 992 << 16, 3144 << 16, -176 << 16 };
-constexpr int32_t exit_reach = 80;
+// The story (native/src/story.h), the game's own: on the island Bob, Jeff and Fred (the cast,
+// native/src/cast.h) talk to the player and walk its points, and at the map's cellar it takes
+// the player into the cathedral. It sees the player (walking, the player's origin; flying, the
+// camera) and the cast.
+story::machine<int32_t> tale(story::map_space, story::FIRST_STEP);
+story::facts<int32_t> seen;
+cast::troupe troupe;
 const char * banner = nullptr; // the map's name, shown a while on entering it
+const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
+uint32_t sprite_bytes = 0; // read into RAM from the resource pack
+char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the island's banner
 uint32_t banner_us = 0;
 
 int view_index = 0;
@@ -166,14 +174,24 @@ void draw_hud() {
 	p = hud::cat(p, "MS ");
 	p = hud::cat(p, views[view_index].label);
 	hud::cat(p, flying ? " FLY" : " WALK");
-	hud::text(fb, 2, 2, line);
-	if (banner_us && banner)
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner);
+	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
+	uint16_t * const over = renderer::zbuf;
+	hud::text(fb, 2, 2, line, hud::white, over);
+	char said[24];
+	if (const char * c = troupe.caption(said))
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
+	if (banner_us && banner) {
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
+		    hud::white, over);
+		if (level_now == island) // how much the sprites took, and what is left
+			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2,
+			    renderer::view_rows() / 3 + 12, memory_line, hud::white, over);
+	}
 	if (help_us) {
 		int y = renderer::view_rows() - 36;
-		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK");
-		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK");
-		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT");
+		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK", hud::white, over);
+		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK", hud::white, over);
+		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT", hud::white, over);
 	}
 }
 
@@ -195,19 +213,40 @@ void set_flying(bool f) {
 		land();
 }
 
-// Within exit_reach of the island's way into the cathedral: the player walking, the camera flying.
-bool at_exit() {
-	int32_t o[3];
-	if (flying)
-		memcpy(o, cam.pos, sizeof o);
-	else
-		walk::origin(o);
-	int64_t d2 = 0;
-	for (int i = 0; i < 3; i++) {
-		const int64_t d = (o[i] - exit_point[i]) >> 8; // Q8, so the squares stay in range
-		d2 += d * d;
+// The map's story points, for the story to see.
+void see_points(const uint8_t * blob) {
+	seen = story::facts<int32_t> {};
+	int n;
+	const map::story_point * sp = map::story_points(blob, n);
+	for (int i = 0; i < n; i++) {
+		const story::Point p = story::point_of(sp[i].name, sp[i].number);
+		if (p != story::no_point) {
+			memcpy(seen.at[p], sp[i].pos, sizeof seen.at[p]);
+			seen.has[p] = true;
+		}
 	}
-	return d2 < static_cast<int64_t>(exit_reach << 8) * (exit_reach << 8);
+	seen.present[story::PLAYER] = true;
+}
+
+// dt_us of the cast, then one think of the story with the player where it is now and the cast
+// doing what it says: true when it goes into the cathedral.
+bool tell_story(uint32_t dt_us) {
+	if (flying)
+		memcpy(seen.pos[story::PLAYER], cam.pos, sizeof cam.pos);
+	else
+		walk::origin(seen.pos[story::PLAYER]);
+	troupe.step(dt_us / 1000, seen);
+	troupe.report(seen);
+	story::command said[8];
+	const int n = tale.think(seen, said, 8);
+	bool cathedral = false;
+	for (int i = 0; i < n; i++) {
+		if (said[i].what == story::act::load_level_2)
+			cathedral = true;
+		troupe.obey(said[i]);
+		troupe.see(said[i]);
+	}
+	return cathedral;
 }
 
 // The next camera: the cathedral's tour, then (and elsewhere) the map's cameras in turn.
@@ -217,9 +256,38 @@ void next_camera() {
 	jump_to(level_now == cathedral && n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
 }
 
+// Every sprite sheet in the resource pack, read into RAM. Null, or why there are none or not all.
+const char * load_sprites() {
+	const uint8_t * index = platform::resource_index();
+	int n;
+	const resources::entry * e = resources::entries(index, n);
+	if (!e)
+		return "NO WANDERYN.RES: NO SOLDIERS";
+	int wanted = 0, added = 0;
+	for (int i = 0; i < n; i++)
+		if (e[i].kind == resources::kind_sprites) {
+			wanted++;
+			if (const uint8_t * blob = platform::load_resource(e[i])) {
+				added += sprites::add(blob);
+				sprite_bytes += e[i].size;
+			}
+		}
+	return added < wanted ? "SPRITES DID NOT ALL LOAD" : nullptr;
+}
+
 } // namespace
 
 bool init(const level & island_level, const level & cathedral_level) {
+	sprites_missing = load_sprites();
+	char num[12];
+	char * p = hud::cat(memory_line, "SPRITES ");
+	p = hud::cat(p, hud::utoa((sprite_bytes + 512) / 1024, num));
+	p = hud::cat(p, "K");
+	if (const uint32_t left = platform::free_ram(); left != UINT32_MAX) {
+		p = hud::cat(p, " RAM FREE ");
+		p = hud::cat(p, hud::utoa(left / 1024, num));
+		hud::cat(p, "K");
+	}
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
@@ -234,6 +302,11 @@ bool enter(int l) {
 	if (!renderer::init(levels[l].map) || !walk::init(levels[l].map, levels[l].hulls))
 		return false;
 	level_now = l;
+	see_points(levels[l].map);
+	troupe.enter(levels[l].map);
+	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls
+	if (l == island)
+		tale.set_step(story::FIRST_STEP);
 	const uint16_t * pal = renderer::palette();
 	for (int i = 0; i < 256; i++)
 		rgb2[i] = to_rgb565(pal[i]) * 0x10001u;
@@ -241,12 +314,14 @@ bool enter(int l) {
 	tour_pos = -1; // EXE then tours the map's cameras
 	flying = false;
 	jump_to(0); // the player start, as in the game: on the island, the lifeboat at its south tip
-	banner = l == island ? "THE ISLAND" : "THE CATHEDRAL";
+	banner = l == island ? (sprites_missing ? sprites_missing : "THE ISLAND") : "THE CATHEDRAL";
 	banner_us = 2000000;
 	return true;
 }
 
 int current_level() { return level_now; }
+
+int story_step() { return tale.get_step(); }
 
 void set_view(int v) {
 	view_index = v;
@@ -303,14 +378,19 @@ bool frame() {
 		fly(k, dt_us);
 	else
 		walk_frame(k, dt_us);
-	if (level_now == island && at_exit())
+	if (tell_story(dt_us))
 		enter(cathedral); // into the cathedral, as the game does
 
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
 	info.render_us = ticks_to_us(ticks() - t0);
 	draw_hud();
-	blit(vram());
+	uint16_t * const screen = vram();
+	blit(screen);
+	// The soldiers at the screen's own resolution, over the frame where blit() put it.
+	const view & v = views[view_index];
+	const placement p = place(v);
+	troupe.draw(sprites::screen { screen, screen_w, p.x0, p.y0, v.xscale, v.yscale2 }, cam.pos);
 	present();
 	return true;
 }

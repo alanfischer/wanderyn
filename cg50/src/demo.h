@@ -1,8 +1,9 @@
 // The fx-CG50 demo: the renderer the GBA uses (native/src/render.cpp) on the island and then in the
 // cathedral, its 120-column frame scaled up onto the calculator's 396 x 224 screen. The player
 // walks with the GBA walk's physics and collision (walk.h), or flies. As in the game, the player
-// starts on the island and goes down into the cathedral at the island's way in (the game's
-// story_manager.gd, LoadLevel2). Platform free: platform.h is all it calls, so the PC simulator
+// starts on the island, where Bob, Jeff and Fred play their parts in the story (native/src/story.h,
+// carried out by native/src/cast.h, drawn as sprites), and goes down into the cathedral at the
+// island's way in (the game's story_manager.gd, LoadLevel2). Platform free: platform.h is all it calls, so the PC simulator
 // runs exactly this.
 #pragma once
 #include <stdint.h>
@@ -33,12 +34,16 @@ struct level {
 };
 enum { island = 0, cathedral = 1, num_levels = 2 };
 
-// The maps, island first, and the player at the island's start. False if a blob is rejected.
+// The maps, island first, and the player at the island's start, with the sprites in the
+// platform's resource pack (without one, the soldiers play their part unseen). False if a map's
+// blob is rejected.
 bool init(const level & island_level, const level & cathedral_level);
 // The player at map l's start (island or cathedral), walking: the map's info_player_start, its
 // camera 0. False if its blob is rejected.
 bool enter(int l);
 int current_level();
+// Where the story is (native/src/story.h's step).
+int story_step();
 // One frame: read the keys, move, render, scale onto vram() and present(). False once EXIT is
 // pressed.
 bool frame();

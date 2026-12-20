@@ -10,8 +10,44 @@ switches to flying through walls. The renderer's 120-column frame is scaled up t
 The demo starts as the game does, on the island at the lifeboat (the game's player start, the
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
 hole at the foot of the stone tower's north wall, by a small torch. Drop into it (or fly close
-to it) and the cathedral loads, within 2 m of the point the game uses (`LoadLevel2` in
-`story_manager.gd`).
+to it) and the cathedral loads, within 2 m of the map's `LoadLevel2` story point: the game's own
+story decides it (`scripts/story/story.gd`, which the Godot game runs too, as C++ here), reading the point
+from the map.
+
+Bob, Jeff and Fred are on the island too, where the map puts them, and play their part of the
+story: walk up to Bob, who talks to you, walks to the next points and runs off; Jeff and Fred take
+turns talking, then run ahead through their points to the cellar. They are sprites rendered from
+the game's own soldier model (`native/tools/render_sprites.gd`), from 8 directions, standing,
+running and talking, and drawn at the screen's own resolution over the scaled-up frame: walls and
+hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption
+("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
+over the ground, with nothing to stop them.
+
+The props the maps place are sprites too, rendered from their game scenes the same way and
+standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
+candle, the book, the sword, the oar, the crossbow and the lifeboat, on both maps. The sword, the
+oar and the lifeboat, which fall into place in the game, drop to the floor under them. The
+portal is there too, hidden until the story shows it. In the cathedral the renderer now keeps
+depth as on the island, so walls hide the props there too. The fires burn: each wall torch's,
+the tall torches' and the campfires, as the game's flame sprites looping, their light added to
+what is behind them.
+
+The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
+the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
+(about 95 KB each, 15 colours to a soldier), each prop (91 KB for all nine, the portal 53 KB
+of it) and each fire (13 KB for the three): 386 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
+`native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
+about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
+55 KB to spare; under the island's name at the start, the add-in shows how much the sprites
+took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
+the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
+island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
+script) flies along to watch the soldiers' scenes through to the cellar, and `... OUTDIR props`
+flies round the props.
+
+![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
+
+![Props on the PC simulator: the lifeboat, the candle by Bob, the book, a torch on the island, the cathedral's tall torch and crossbow](docs/props.png)
 
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
@@ -209,7 +245,9 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the free camera (`flight.h`), the player's world and its numbers
+the renderer, ground and HUD, the story (`story.h`, `story_gen.h`, made from the Godot game's `story.gd`), the
+soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
+camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
 the PC renderers. The renderer and ground differ here only by two calculator-only switches,
 `RENDER_DEPTH` and `GROUND_SMOOTH`.

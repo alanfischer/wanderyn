@@ -1,7 +1,10 @@
-// What the demo needs of a platform: a 16-bit RGB565 screen, the keys, and a clock. The
-// calculator's is platform_gint.cpp (gint, from the fxSDK); the PC's is sim/main.cpp.
+// What the demo needs of a platform: a 16-bit RGB565 screen, the keys, a clock, and the resource
+// pack beside it. The calculator's is platform_gint.cpp (gint, from the fxSDK); the PC's is
+// sim/main.cpp.
 #pragma once
 #include <stdint.h>
+
+#include "resources.h"
 
 namespace platform {
 
@@ -31,5 +34,13 @@ void present();
 uint32_t keys(); // key_bits held now
 uint32_t ticks(); // a free-running counter that counts up, wrapping
 uint32_t ticks_to_us(uint32_t ticks); // a difference of ticks() in microseconds
+
+// The resource pack (native/src/resources.h; on the calculator, Wanderyn.res beside the add-in):
+// its header and entries, in RAM, or null if there is none. And an entry's data, read into RAM,
+// where it stays; null if it can't be.
+const uint8_t * resource_index();
+const uint8_t * load_resource(const resources::entry & e);
+// Bytes of RAM still free for more (UINT32_MAX where it isn't counted, as on the PC).
+uint32_t free_ram();
 
 } // namespace platform

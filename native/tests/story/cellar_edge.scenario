@@ -1,0 +1,7 @@
+# The cellar's 2 m, either side of it (the calculator's own check, 79 and 81 map units off).
+step BOB_WAIT_FOR_PLAYER_1
+point LOAD_LEVEL_2 24.8 -4.4 78.6
+here PLAYER 24.8 -4.4 76.575
+think
+here PLAYER 24.8 -4.4 76.625
+think

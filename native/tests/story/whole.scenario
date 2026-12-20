@@ -1,0 +1,79 @@
+# The whole story, from Bob on the island to the credits (native/tests/test_story.cpp's
+# whole_story, as it was). Godot's space: metres, y up.
+step BOB_WAIT_FOR_PLAYER_1
+here PLAYER 0 0 0
+here BOB 10 0 0
+here JEFF 30 0 0
+here FRED 31 0 0
+point BOB_1 12 0 0
+point BOB_2 14 0 0
+point BOB_3 20 0 0
+point JEFF_1 40 0 0
+point JEFF_2 42 0 0
+point JEFF_3 44 0 0
+point JEFF_4 46 0 0
+point FRED_1 40 0 1
+point FRED_2 42 0 1
+point FRED_3 44 0 1
+point LOAD_LEVEL_2 60 0 0
+# Bob is 10 m off: nothing
+think
+# 3 m: Bob speaks
+here PLAYER 7 0 0
+think
+speaking BOB
+think
+silent BOB
+think
+# 0.7 m off the point, high above it: height doesn't count
+here BOB 12.5 5 0.5
+think
+think
+here BOB 14 0 0
+think
+think
+# Near Jeff: Fred turns to him, he speaks; then they take turns
+here PLAYER 28 0 0
+think
+think
+think
+think
+think
+think
+think
+think
+here JEFF 40 0 0
+# Fred still on his way
+think
+here FRED 40 0 1
+think
+think
+# 3 m: not near enough to go on
+here PLAYER 37 0 0
+think
+here PLAYER 39 0 0
+think
+here JEFF 42 0 0
+here FRED 42 0 1
+think
+here JEFF 44 0 0
+here FRED 44 0 1
+think
+here JEFF 46 0 0
+think
+# The cellar counts height: 1.8 m away
+here PLAYER 60 1 1.5
+think
+# The golem
+think
+golem 1 1 0
+think
+golem 1 0 0
+think
+golem 1 0 1
+think
+point PORTAL 80 0 0
+here PLAYER 77 0 0
+think
+# The screens are the game's
+think

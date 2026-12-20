@@ -3,7 +3,11 @@
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
+#include <gint/kmalloc.h>
 #include <gint/prof.h>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "demo.h"
 #include "platform.h"
@@ -58,6 +62,74 @@ uint32_t keys() {
 		return 0;
 	}
 	return k;
+}
+
+// Wanderyn.res is read with the OS's filesystem, which gint reaches only from the OS's world.
+// Each entry gets a block of its own from gint's allocator, so that the entries can sit in
+// whichever of its RAM areas have room.
+namespace {
+const char pack_path[] = "/Wanderyn.res";
+uint8_t * index_ = nullptr;
+bool index_read = false;
+
+int read_index() {
+	int fd = open(pack_path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	resources::header h;
+	if (read(fd, &h, sizeof h) == static_cast<int>(sizeof h) && h.magic == resources::magic && h.count < 256) {
+		const uint32_t n = resources::index_size(h);
+		index_ = static_cast<uint8_t *>(kmalloc(n, nullptr));
+		if (index_ && (lseek(fd, 0, SEEK_SET) != 0 || read(fd, index_, n) != static_cast<int>(n))) {
+			kfree(index_);
+			index_ = nullptr;
+		}
+	}
+	close(fd);
+	return 0;
+}
+
+const resources::entry * want_;
+uint8_t * got_;
+
+int read_entry() {
+	int fd = open(pack_path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	got_ = static_cast<uint8_t *>(kmalloc(want_->size, nullptr));
+	if (got_ && (lseek(fd, want_->offset, SEEK_SET) != static_cast<off_t>(want_->offset) ||
+	                read(fd, got_, want_->size) != static_cast<int>(want_->size))) {
+		kfree(got_);
+		got_ = nullptr;
+	}
+	close(fd);
+	return 0;
+}
+} // namespace
+
+const uint8_t * resource_index() {
+	if (!index_read) {
+		index_read = true;
+		gint_world_switch(GINT_CALL(read_index));
+	}
+	return index_;
+}
+
+const uint8_t * load_resource(const resources::entry & e) {
+	want_ = &e;
+	got_ = nullptr;
+	gint_world_switch(GINT_CALL(read_entry));
+	return got_;
+}
+
+uint32_t free_ram() {
+	static const char * const arenas[] = { "_uram", "_ostk" };
+	uint32_t n = 0;
+	for (const char * name : arenas)
+		if (kmalloc_arena_t * a = kmalloc_get_arena(name))
+			if (const kmalloc_gint_stats_t * st = kmalloc_get_gint_stats(a))
+				n += st->free_memory;
+	return n;
 }
 
 // The profiler's TMU counts down from 0xffffffff at Pphi / 4: negated, it counts up.

@@ -74,8 +74,15 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
-- **The story** (`scripts/story_manager.gd`, an autoload) walks the soldiers between story points
-  and plays their lines.
+- **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
+  it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
+  It is written in a small subset of GDScript, so the calculator build can run it too, as the C++
+  that `native/tools/gdsub.py` makes of it ([native](native/README.md#gdsub-gdscript-for-the-native-builds)).
+  Its host, `scripts/story/story_host.gd`, is what it can see and do; `scripts/story_manager.gd`,
+  an autoload, tells the host what it sees each tenth of a second and carries out what the story
+  says: it walks the soldiers between story points, plays their lines and the music, and shows the
+  title, controls and credits screens. Edit `story.gd` and run `native/tests/run.sh`, which
+  remakes nothing but checks that the C++ is up to date and that both say the same.
 
 ## Assets
 

@@ -23,7 +23,8 @@ add_custom_command(OUTPUT ${TABLES}
   DEPENDS ${NATIVE}/tools/gen_tables.py)
 
 # The maps and their collision hulls, big-endian: the SH4 runs add-ins big-endian and the renderer
-# reads a blob in place. cg50/Makefile converts them (`make maps-be`), with the settings the GBA
+# reads a blob in place. The same step writes the resource pack, Wanderyn.res, to copy beside the
+# add-in. cg50/Makefile converts them (`make maps-be`), with the settings the GBA
 # build uses (native/maps.mk), so they are written down once; make itself decides what is stale.
 find_program(GNU_MAKE NAMES make gmake REQUIRED)
 set(MAPS ${CMAKE_CURRENT_SOURCE_DIR}/build)
@@ -33,7 +34,7 @@ set(CATHEDRAL_BLOB ${MAPS}/cathedral_be.bin)
 set(CATHEDRAL_HULLS ${MAPS}/cathedral_hulls_be.bin)
 add_custom_target(maps ALL
   COMMAND ${GNU_MAKE} -C ${CMAKE_CURRENT_SOURCE_DIR} maps-be PYTHON=${Python3_EXECUTABLE}
-  BYPRODUCTS ${ISLAND_BLOB} ${ISLAND_HULLS} ${CATHEDRAL_BLOB} ${CATHEDRAL_HULLS}
+  BYPRODUCTS ${ISLAND_BLOB} ${ISLAND_HULLS} ${CATHEDRAL_BLOB} ${CATHEDRAL_HULLS} ${CMAKE_CURRENT_SOURCE_DIR}/Wanderyn.res
   COMMENT "Converting the maps (cg50/Makefile maps-be)")
 
 configure_file(src/mapdata.S.in ${CMAKE_CURRENT_BINARY_DIR}/mapdata.S @ONLY)
@@ -47,6 +48,7 @@ set(SOURCES
   ${NATIVE}/src/render.cpp
   ${NATIVE}/src/ground.cpp
   ${NATIVE}/src/hud.cpp
+  ${NATIVE}/src/sprites.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/mapdata.S
   ${TABLES}
 )

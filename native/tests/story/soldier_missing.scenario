@@ -1,0 +1,6 @@
+# Fred is gone: Jeff needn't wait for him, and nobody turns to Jeff for Fred.
+step JEFF_FRED_WALK_TO_POINT_1
+here PLAYER 0 0 0
+here JEFF 3 0 0
+point JEFF_1 50 0 0
+think

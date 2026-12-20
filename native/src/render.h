@@ -68,10 +68,25 @@ int point_leaf(const int32_t pos[3]);
 // On a map with ground, each pixel the BSP draws also gets its depth in zbuf, as depth_k / z
 // (z in map units, so nearer is larger), and the ground draws over a BSP pixel it is nearer
 // than: hills hide buildings behind them, and the ground hides faces below it. Without
-// RENDER_DEPTH the BSP always wins, as on the GBA. zbuf is read only where this frame drew.
+// RENDER_DEPTH the BSP always wins, as on the GBA. With ground (or keep_depth), every pixel's
+// depth is this frame's: 0 (farthest) where only sky is, so that sprites can be tested against it.
 constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
 extern uint16_t zbuf[width * max_rows];
+// Depth on a map without ground too, for sprites drawn over it (the cathedral's props).
+void keep_depth(bool on);
 #endif
+
+// The last render's view, for what is drawn over it (sprites.h): a point in view space (Q16
+// map units: x right, y down, z forward), the centre row and the vertical focal length. And the
+// map's fog: how much of it lies before view depth z (Q16), 0 to 256, its colour (BGR555), and
+// where it ends (Q16 view z).
+void to_view(const int32_t p[3], int32_t v[3]);
+int centre_row();
+int focal_rows();
+int fog_of(int32_t z);
+uint16_t fog_colour();
+int32_t far_plane();
+constexpr int32_t near_plane = 4 << 16; // Q16 view z
 
 const uint16_t * palette(); // 256 BGR555 colours
 int num_cameras();

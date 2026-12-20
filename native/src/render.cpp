@@ -48,7 +48,8 @@ namespace renderer {
 
 #ifdef RENDER_DEPTH
 uint16_t zbuf[width * max_rows];
-static bool depth_on; // this frame: the map has ground, so the BSP keeps depth
+static bool depth_on; // this frame: the map has ground or sprites are wanted, so the BSP keeps depth
+static bool depth_wanted; // keep_depth()
 #endif
 
 frame_stats stats;
@@ -77,7 +78,7 @@ constexpr int max_gaps = 12; // undrawn runs a scanline can hold
 // Vertices of a face after clipping: each of the six clip planes adds at most one to a convex
 // face, so the converter keeps faces to max_poly - 6 (MAX_FACE_VERTS in tools/convert.py).
 constexpr int max_poly = 17;
-constexpr int32_t near_z = 4 << 16; // near plane, map units
+constexpr int32_t near_z = near_plane; // near plane, map units
 constexpr int seg_len = 1 << SEG_SHIFT; // pixels between exact texture coordinates
 
 const map::header * hdr;
@@ -111,6 +112,7 @@ int32_t far_z = INT32_MAX, fog_start_z = INT32_MAX; // Q16 view z
 int32_t fog_g, fog_c, fog_k;
 int fog_bins, fog_bin_bits;
 uint8_t fog_index; // what is past the far plane, and anything else nothing covers
+int fog_levels = 0; // levels of fog, the last all fog
 uint8_t fog_bin_level[max_fog_bins + 1];
 int32_t recip_tab[257] IWRAM_DATA;
 int32_t inv_len[seg_len] IWRAM_DATA; // 65536 / n
@@ -1317,6 +1319,7 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 		fog_bins = fg.bins;
 		fog_bin_bits = fg.bin_bits;
 		fog_index = fg.index;
+		fog_levels = fg.levels;
 		memcpy(fog_bin_level, fg.level, fg.bins + 1);
 	}
 	if (!ground::init(hdr, blob))
@@ -1342,6 +1345,22 @@ int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
 const uint16_t * palette() { return pal; }
 int num_cameras() { return num_cams; }
+#ifdef RENDER_DEPTH
+void keep_depth(bool on) { depth_wanted = on; }
+#endif
+
+COLD void to_view(const int32_t p[3], int32_t v[3]) {
+	int32_t q[3] = { p[0] >> 12, p[1] >> 12, p[2] >> 12 }; // as transform(): Q4 against Q14
+	v[0] = ((q[0] * cR[0] + q[1] * cR[1] + q[2] * cR[2]) >> 2) - cam_view[0];
+	v[1] = ((q[0] * cD[0] + q[1] * cD[1] + q[2] * cD[2]) >> 2) - cam_view[1];
+	v[2] = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
+}
+int centre_row() { return cy; }
+int focal_rows() { return fy; }
+COLD int fog_of(int32_t z) { return z >= fog_start_z && fog_levels ? fog_level_z(z) * 256 / fog_levels : 0; }
+uint16_t fog_colour() { return pal[fog_index]; }
+int32_t far_plane() { return far_z; }
+
 COLD camera get_camera(int i) {
 	const map::camera & c = cams[i];
 	return camera { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw, c.pitch };
@@ -1364,7 +1383,9 @@ COLD void render(const camera & c, uint16_t * target) {
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);
 	cy = vh / 2;
 #ifdef RENDER_DEPTH
-	depth_on = ground::present();
+	depth_on = ground::present() || depth_wanted;
+	if (depth_on) // the sky keeps 0: nothing is farther
+		memset(zbuf, 0, sizeof(uint16_t) * width * vh);
 #endif
 	if (ground::present()) { // the pitch as a shear: the horizon moves, the view stays level
 		int shear = cp > 0 ? fy * sp / cp : vh;
