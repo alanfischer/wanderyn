@@ -22,6 +22,14 @@ uint16_t glyph(char c) {
 	switch (c) {
 	case '.':
 		return 0x0002;
+	case ',':
+		return 0x0014;
+	case '\'':
+		return 0x2400;
+	case '!':
+		return 0x2482;
+	case '?':
+		return 0x7282;
 	case ':':
 		return 0x0410;
 	case '%':

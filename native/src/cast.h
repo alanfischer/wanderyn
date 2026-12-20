@@ -48,6 +48,38 @@ inline uint32_t line_ms(story::Actor who, int line) {
 	return line >= 1 && line <= n ? t[line - 1] : 2000;
 }
 
+// What each recorded line says, from line 1. The game has only the recordings, so these were
+// written down from them by speech-to-text (faster-whisper) and checked by ear.
+inline const char * line_text(story::Actor who, int line) {
+	static const char * const bob[] = {
+		"Now that was an incredible storm. It's pretty hard to believe that you're the only survivor. "
+		"Well, we still take any help we can get. The others are all back at the outpost, so we had "
+		"better hurry. You can follow me.",
+		"Oh, by the way, my crossbow was broken on the way here, so I'm not much good on the way back. "
+		"You'd better be ready to use that oar. Let's make a run for it.",
+		"Look out! Here they come!",
+	};
+	static const char * const jeff[] = {
+		"Just you, huh? Well, at least someone made it back.",
+		"We go for it, that's what. That portal has to be closed before anything else gets through it.",
+		"We don't have to. There's a cellar on the north side. Hopefully it's still open. That is our "
+		"only chance.",
+		"Well okay then, we've got a sword back in the shack over there. Grab it and follow us.",
+		"Will you come with us or not? Man, you better hurry up.",
+		"Hey, Fred! Oh man, we lost another one. Unbelievable.",
+		"Oh man, not again!",
+	};
+	static const char * const fred[] = {
+		"Huh, so now what?",
+		"That castle's locked up tight. We can't just walk in.",
+		"You're the boss.",
+		"Incoming!",
+	};
+	const char * const * t = who == story::BOB ? bob : who == story::JEFF ? jeff : fred;
+	const int n = who == story::BOB ? 3 : who == story::JEFF ? 7 : 4;
+	return line >= 1 && line <= n ? t[line - 1] : "";
+}
+
 // The game's models face their local +X; level_loader.gd turns each a quarter turn on from its
 // entity's yaw, so their sprites' +Z (row 0) faces the yaw less a quarter turn.
 constexpr int model_facing = 256;
@@ -256,23 +288,52 @@ public:
 			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
 	}
 
-	// "BOB: LINE 2" while someone speaks, else null.
-	const char * caption(char * out) const {
-		static const char * const names[] = { "", "BOB", "JEFF", "FRED" };
+	// While someone speaks: "BOB: " and the line, wrapped into rows, the rows for how far into the
+	// recording they are, at most caption_rows. Returns how many rows; 0 when nobody speaks.
+	static constexpr int caption_cols = 29, caption_rows = 3;
+	int caption(char (&out)[caption_rows][caption_cols + 1]) const {
+		static const char * const names[] = { "", "BOB: ", "JEFF: ", "FRED: " };
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
-			if (s.here && s.speak_ms) {
-				char * p = out;
-				for (const char * c = names[a]; *c;)
-					*p++ = *c++;
-				memcpy(p, ": LINE ", 7);
-				p += 7;
-				*p++ = static_cast<char>('0' + s.line % 10);
-				*p = 0;
-				return out;
+			if (!s.here || !s.speak_ms)
+				continue;
+			char said[256];
+			size_t n = strlen(names[a]), t = strlen(line_text(static_cast<story::Actor>(a), s.line));
+			t = t < sizeof said - n ? t : sizeof said - n - 1;
+			memcpy(said, names[a], n);
+			memcpy(said + n, line_text(static_cast<story::Actor>(a), s.line), t);
+			said[n + t] = 0;
+			// Where each row starts and how long it is, breaking at the last space that fits.
+			constexpr int most = 12;
+			const char * start[most];
+			int len[most], rows = 0;
+			for (const char * c = said; *c && rows < most; rows++) {
+				int l = static_cast<int>(strlen(c));
+				if (l > caption_cols) {
+					l = caption_cols;
+					while (l > 0 && c[l] != ' ')
+						l--;
+					if (l == 0)
+						l = caption_cols;
+				}
+				start[rows] = c;
+				len[rows] = l;
+				for (c += l; *c == ' ';)
+					c++;
 			}
+			const int pages = (rows + caption_rows - 1) / caption_rows;
+			const uint32_t whole = line_ms(static_cast<story::Actor>(a), s.line);
+			const uint32_t gone = whole > s.speak_ms ? whole - s.speak_ms : 0;
+			int page = static_cast<int>(uint64_t(gone) * pages / (whole ? whole : 1));
+			page = page < pages ? page : pages - 1;
+			int shown = 0;
+			for (int r = page * caption_rows; r < rows && shown < caption_rows; r++, shown++) {
+				memcpy(out[shown], start[r], static_cast<size_t>(len[r]));
+				out[shown][len[r]] = 0;
+			}
+			return shown;
 		}
-		return nullptr;
+		return 0;
 	}
 
 	const soldier & operator[](story::Actor a) const { return cast_[a]; }

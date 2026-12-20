@@ -177,9 +177,12 @@ void draw_hud() {
 	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
 	hud::text(fb, 2, 2, line, hud::white, over);
-	char said[24];
-	if (const char * c = troupe.caption(said))
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
+	char said[cast::troupe::caption_rows][cast::troupe::caption_cols + 1];
+	const int rows = troupe.caption(said);
+	const int last = renderer::view_rows() - (help_us ? 50 : 14); // above the help while it shows
+	for (int i = 0; i < rows; i++)
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(said[i])) * 4) / 2, last - (rows - 1 - i) * 12,
+		    said[i], hud::white, over);
 	if (banner_us && banner) {
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
 		    hud::white, over);
