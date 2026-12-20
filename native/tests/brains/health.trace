@@ -1,0 +1,10 @@
+hurt -> 1: hit; | health 1.000 dead 0 cooldown 0.500
+hurt -> 0: - | health 1.000 dead 0 cooldown 0.500
+think: - | health 1.000 dead 0 cooldown 0.200
+hurt -> 0: - | health 1.000 dead 0 cooldown 0.200
+think: - | health 1.000 dead 0 cooldown -0.100
+hurt -> 1: hit; | health 0.500 dead 0 cooldown 0.500
+think: - | health 0.500 dead 0 cooldown -0.100
+hurt -> 1: die; | health -0.500 dead 1 cooldown 0.500
+think: - | health -0.500 dead 1 cooldown -0.100
+hurt -> 0: - | health -0.500 dead 1 cooldown -0.100

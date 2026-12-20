@@ -16,20 +16,38 @@ class_name Creature
 @export var gravity_multiplier: float = 1.5
 @export var friction: float = 0.5
 
+## Its health: scripts/brains/health_brain.gd, which the calculator runs too (as the C++
+## native/tools/gdsub.py makes of it). health, is_dead and damage_cooldown are the brain's.
+var health_brain := preload("res://scripts/brains/health_brain.gd").new()
+
 @export_group("Combat")
-@export var health: float = 1.0
+@export var health: float = 1.0:
+	get:
+		return health_brain.health
+	set(value):
+		health_brain.health = value
 @export var target_distance: float = 2.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var target: Node3D = null
-var is_dead: bool = false
-var damage_cooldown: float = 0.0
+var is_dead: bool:
+	get:
+		return health_brain.dead
+	set(value):
+		health_brain.dead = value
+var damage_cooldown: float:
+	get:
+		return health_brain.cooldown
+	set(value):
+		health_brain.cooldown = value
+var _attacker: Node3D = null  # whoever's blow the health brain is weighing
 
 @onready var animation_player: AnimationPlayer = null
 @onready var mesh_instance: Node3D = null
 
 
 func _ready() -> void:
+	health_brain.body = self
 	add_to_group("creatures")
 	_find_components()
 	_setup_collision()
@@ -93,8 +111,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 
-	if damage_cooldown > 0:
-		damage_cooldown -= delta
+	health_brain.think(delta)
 
 	_think(delta)
 	# Collision off means hidden (a darkling waiting to drop in): nothing to walk on.
@@ -173,17 +190,17 @@ func _check_attack_collision() -> void:
 
 
 func take_damage(amount: float, attacker: Node3D = null) -> void:
-	if is_dead or damage_cooldown > 0:
-		return
+	# The health brain decides: a blow lands unless dead or within half a second of the last,
+	# and then hit() or die() below.
+	_attacker = attacker
+	health_brain.hurt(amount)
+	_attacker = null
 
-	health -= amount
-	damage_cooldown = 0.5  # Half second invulnerability
 
-	if health <= 0:
-		die()
-	elif attacker:
-		# React to being attacked
-		target = attacker
+## Hurt and alive (the health brain's): react to being attacked.
+func hit() -> void:
+	if _attacker:
+		target = _attacker
 
 
 func die() -> void:

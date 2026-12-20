@@ -1,0 +1,13 @@
+# Health: a blow lands, none for half a second after, and none once dead.
+brain health
+sense health 2.0
+hurt 1.0
+hurt 1.0
+think 0.3
+hurt 1.0
+think 0.3
+hurt 0.5
+think 0.6
+hurt 1.0
+think 0.6
+hurt 1.0

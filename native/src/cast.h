@@ -3,8 +3,9 @@
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
 // puts them (the lifeboat and the weapons, which fall into place in the game, on the ground), and
 // its fires (its wanderyn_effect fires, and each wall torch's own), which burn; and its
-// darklings, whose brain is the game's own (darkling.h), with bodies here. All are drawn as
-// sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
+// darklings, whose brain is the game's own (darkling.h), with bodies here; and the player's oar
+// or sword. Who picks up what, what a swing does and how a blow lands are the game's own rules
+// too (item.h, creature.h), with their bodies here. All are drawn as sprites. The game's scripts/soldier.gd, story_manager.gd and level_loader.gd do
 // this in Godot; this is the same as far as a demo needs. Soldiers walk straight to a point over
 // the island's ground (no physics: nothing stops them), and a line is a caption shown for as long
 // as the game's recording of it plays. The portal shows when the story says.
@@ -13,7 +14,9 @@
 #include <string.h>
 
 #include "angle.h"
+#include "creature.h"
 #include "darkling.h"
+#include "item.h"
 #include "ground_trace.h"
 #include "map.h"
 #include "render.h"
@@ -86,6 +89,8 @@ inline const char * line_text(story::Actor who, int line) {
 // entity's yaw, so their sprites' +Z (row 0) faces the yaw less a quarter turn.
 constexpr int model_facing = 256;
 
+class troupe;
+
 struct prop {
 	int sheet = -1;
 	int32_t pos[3] {}; // Q16 map units: where its origin stands
@@ -94,6 +99,17 @@ struct prop {
 	bool portal = false; // shown when the story says
 	bool kind_oar = false, kind_sword = false; // the player picks these up
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
+
+	// The pickup brain's body (scripts/item.gd's): the player alone takes it, dropping what they
+	// held, and it never comes back.
+	troupe * world = nullptr;
+	int index = 0;
+	bool toucher_alive() const { return true; }
+	bool give();
+	int32_t respawn_time() const { return 0; }
+	void disappear() { shown = false; }
+	void reappear() { shown = true; }
+	pickup::brain<prop> grab;
 };
 constexpr int max_props = 48;
 
@@ -112,10 +128,15 @@ struct soldier {
 	uint32_t speak_ms = 0, anim_ms = 0;
 	sprites::anim anim = sprites::idle;
 	bool dead = false; // a darkling's blow: gone (the sheets have no fall)
-	uint32_t hurt_ms = 0; // can't be hurt again till this has run out
-};
 
-class troupe;
+	// The health brain's body (scripts/creature.gd's and soldier.gd's).
+	void hit() {}
+	void die() {
+		dead = true;
+		speak_ms = 0;
+	}
+	health::brain<soldier> life;
+};
 
 // How long each animation a darkling plays once lasts, ms (its model's, darkling.glb).
 inline uint32_t darkling_once_ms(sprites::anim a) {
@@ -139,12 +160,21 @@ struct darkling_body {
 	bool gravity = true, floor = false, wall = false;
 	int8_t target = -1; // a story::Actor, or -1
 	int8_t named = -1; // who it goes for first
-	int health = 2;
-	uint32_t hurt_ms = 0, dead_ms = 0;
+	uint32_t dead_ms = 0;
 	sprites::anim anim = sprites::idle;
 	uint32_t anim_ms = 0;
 	bool once = false; // anim plays once
 	darkling::brain<darkling_body> mind;
+	health::brain<darkling_body> life;
+
+	// The health brain's body (scripts/creature.gd's): hurt, it turns on the player, whose blows
+	// alone reach it here; dead, it falls, and is gone five seconds on.
+	void hit() { target = story::PLAYER; }
+	void die() {
+		dead = true;
+		vel[0] = vel[1] = vel[2] = 0;
+		play(sprites::die, true);
+	}
 
 	bool has_target() const;
 	real distance_to_target() const;
@@ -200,6 +230,9 @@ public:
 		num_darklings_ = 0;
 		held_ = -1;
 		swing_ms_ = 0;
+		blade_.world = this;
+		blow_ = weapon::brain<blade> {};
+		blow_.body = &blade_;
 		const map::ground * g = map::ground_of(blob);
 		has_ground_ = g != nullptr;
 		if (g) {
@@ -216,6 +249,8 @@ public:
 					continue;
 				soldier & s = cast_[who];
 				s.here = true;
+				s.life.body = &s;
+				s.life.health = 1000; // soldier.gd's 1
 				s.sheet = sprites::sheet_of(t[i].name);
 				memcpy(s.pos, t[i].pos, sizeof s.pos);
 				s.pos[2] = feet_at(s.pos);
@@ -227,6 +262,8 @@ public:
 				d = darkling_body {};
 				d.world = this;
 				d.mind.body = &d;
+				d.life.body = &d;
+				d.life.health = 2000; // darkling.gd's 2
 				d.here = true;
 				d.sheet = sprites::sheet_of("Darkling");
 				memcpy(d.pos, t[i].pos, sizeof d.pos);
@@ -253,6 +290,9 @@ public:
 				p.portal = strcmp(t[i].kind, "Portal") == 0;
 				p.kind_oar = strcmp(t[i].kind, "Oar") == 0;
 				p.kind_sword = strcmp(t[i].kind, "Sword") == 0;
+				p.world = this;
+				p.index = num_props_ - 1;
+				p.grab.body = &p;
 				p.shown = !p.portal;
 				if (strcmp(t[i].kind, "Torch") == 0) {
 					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, cos1024(yaw)),
@@ -272,25 +312,10 @@ public:
 	// every darkling within reach of their chest is hurt. Nothing while the last swing lasts, or
 	// with nothing held.
 	void swing() {
-		if (held_ < 0 || swing_ms_ || !facts_)
-			return;
-		swing_ms_ = swing_ms;
-		const int damage = strcmp(held_name(), "Sword") == 0 ? 2 : 1; // scenes/entities/sword.tscn's, oar.tscn's
-		int32_t chest[3];
-		memcpy(chest, facts_->pos[story::PLAYER], sizeof chest);
-		chest[2] += player_chest_up;
-		hits_ = 0;
-		for (int i = 0; i < num_darklings_; i++) {
-			darkling_body & d = darklings_[i];
-			if (!d.here || d.hidden || d.dead)
-				continue;
-			const int32_t centre[3] = { d.pos[0], d.pos[1], d.pos[2] + metre * 3 / 4 };
-			if (distance(chest, centre, false) < weapon_reach) {
-				hurt_darkling(d, damage);
-				hits_++;
-			}
-		}
+		if (held_ >= 0 && facts_)
+			blow_.use();
 	}
+
 	// What each darkling is doing, a letter each for its brain's state ("W" waiting, "R" rolling,
 	// "C" chasing...), "x" dead, "-" gone, into out (ended by a zero); how many. For the simulator.
 	int darklings_report(char * out, int size) const {
@@ -362,12 +387,19 @@ public:
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
 		clock_ms_ += dt_ms;
 		facts_ = &f;
-		swing_ms_ = swing_ms_ > dt_ms ? swing_ms_ - dt_ms : 0;
+		if (swing_ms_) {
+			swing_ms_ = swing_ms_ > dt_ms ? swing_ms_ - dt_ms : 0;
+			if (!swing_ms_)
+				blow_.finished();
+		}
+		for (int i = 0; i < num_props_; i++)
+			if (props_[i].kind_oar || props_[i].kind_sword)
+				props_[i].grab.think(static_cast<int32_t>(dt_ms));
 		pick_up();
 		step_darklings(dt_ms);
 		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
-			s.hurt_ms = s.hurt_ms > dt_ms ? s.hurt_ms - dt_ms : 0;
+			s.life.think(static_cast<int32_t>(dt_ms));
 			if (!s.here || s.dead)
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
@@ -501,6 +533,17 @@ private:
 	bool near_[max_props] {}; // the player within a prop's reach, last step
 	uint32_t swing_ms_ = 0;
 	int hits_ = 0;
+	// The weapon brain's body (scripts/weapon.gd's): the swing lasts its time, and the blow hurts
+	// every darkling within reach of the player's chest.
+	struct blade {
+		troupe * world = nullptr;
+		void swing() { world->swing_ms_ = swing_ms; }
+		void strike() { world->strike(); }
+	};
+	friend struct blade;
+	friend struct prop;
+	blade blade_;
+	weapon::brain<blade> blow_;
 	uint32_t seed_ = 12345; // the darklings' dice
 
 	static constexpr uint32_t swing_ms = 500; // a swing lasts this long (the weapons' attack)
@@ -520,22 +563,46 @@ private:
 		for (int i = 0; i < num_props_; i++) {
 			prop & p = props_[i];
 			const bool weapon = p.kind_oar || p.kind_sword;
-			const bool near = weapon && p.shown && distance(o, p.pos, true) < pickup_reach &&
+			const bool near = weapon && distance(o, p.pos, true) < pickup_reach &&
 			                  o[2] - player_half - p.pos[2] < 2 * metre && p.pos[2] - o[2] < 2 * metre;
-			if (near && !near_[i]) {
-				if (held_ >= 0) {
-					prop & was = props_[held_];
-					was.shown = true;
-					was.pos[0] = o[0];
-					was.pos[1] = o[1];
-					was.pos[2] = o[2] - player_half;
-					near_[held_] = true; // under the player: picked up again only on coming back
-				}
-				held_ = i;
-				strcpy(held_kind_, p.kind_sword ? "Sword" : "Oar");
-				p.shown = false;
-			}
+			if (near && !near_[i]) // coming into its reach (item.gd's body_entered)
+				p.grab.touched();
 			near_[i] = near;
+		}
+	}
+
+	// The player holds prop i (prop::give, the pickup brain's), dropping what they held at their
+	// feet, where they stand within its reach already.
+	void hold(int i) {
+		const int32_t * o = facts_->pos[story::PLAYER];
+		if (held_ >= 0) {
+			prop & was = props_[held_];
+			was.shown = true;
+			was.pos[0] = o[0];
+			was.pos[1] = o[1];
+			was.pos[2] = o[2] - player_half;
+			was.grab.dropped();
+			near_[held_] = true;
+		}
+		held_ = i;
+		strcpy(held_kind_, props_[i].kind_sword ? "Sword" : "Oar");
+	}
+
+	// The blow of what the player holds (scripts/weapon.gd's _do_attack): every darkling within
+	// reach of their chest is hurt.
+	void strike() {
+		const int32_t damage = strcmp(held_name(), "Sword") == 0 ? 2000 : 1000; // sword.tscn's 2, oar.tscn's 1
+		int32_t chest[3];
+		memcpy(chest, facts_->pos[story::PLAYER], sizeof chest);
+		chest[2] += player_chest_up;
+		hits_ = 0;
+		for (int i = 0; i < num_darklings_; i++) {
+			darkling_body & d = darklings_[i];
+			if (!d.here || d.hidden || d.dead)
+				continue;
+			const int32_t centre[3] = { d.pos[0], d.pos[1], d.pos[2] + metre * 3 / 4 };
+			if (distance(chest, centre, false) < weapon_reach && d.life.hurt(damage))
+				hits_++;
 		}
 	}
 
@@ -546,7 +613,7 @@ private:
 			darkling_body & d = darklings_[i];
 			if (!d.here)
 				continue;
-			d.hurt_ms = d.hurt_ms > dt_ms ? d.hurt_ms - dt_ms : 0;
+			d.life.think(static_cast<int32_t>(dt_ms));
 			d.anim_ms += dt_ms;
 			if (d.dead) {
 				d.dead_ms += dt_ms;
@@ -637,31 +704,12 @@ private:
 	bool touching(const int32_t a[3], const int32_t b[3]) const {
 		return distance(a, b, true) < touch && a[2] - b[2] < 2 * metre && b[2] - a[2] < 2 * metre;
 	}
-	// A darkling's blow on actor a: a soldier falls to one (soldier.gd's health is 1); the
-	// player, whom the game never hurts, carries on.
+	// A darkling's blow on actor a: on a soldier, its health brain weighs it (soldier.gd's
+	// health is 1, so one lands); the player, whom the game never hurts, carries on.
 	void hurt(int a) {
-		if (a <= story::PLAYER || a >= story::actors)
+		if (a <= story::PLAYER || a >= story::actors || cast_[a].dead)
 			return;
-		soldier & s = cast_[a];
-		if (s.dead || s.hurt_ms)
-			return;
-		s.dead = true; // creature.gd: health 1 less a blow
-		s.speak_ms = 0;
-	}
-	// The player's blow on a darkling: two take it down (darkling.gd's health), and each turns it on
-	// the player. Half a second after a blow it can't be hurt (creature.gd's damage_cooldown).
-	void hurt_darkling(darkling_body & d, int damage) {
-		if (d.dead || d.hurt_ms)
-			return;
-		d.health -= damage;
-		d.hurt_ms = 500;
-		if (d.health <= 0) {
-			d.dead = true;
-			d.vel[0] = d.vel[1] = d.vel[2] = 0;
-			d.play(sprites::die, true);
-		} else {
-			d.target = story::PLAYER;
-		}
+		cast_[a].life.hurt(1000);
 	}
 	// Nothing of the map between a and b (the ground, or its solid), at points a few units apart.
 	bool clear_line(const int32_t a[3], const int32_t b[3]) const {
@@ -754,6 +802,11 @@ private:
 };
 
 // The darkling's body, as scripts/darkling.gd's functions of the same names.
+
+inline bool prop::give() {
+	world->hold(index);
+	return true;
+}
 
 inline bool darkling_body::has_target() const { return target >= 0 && world->alive(target); }
 

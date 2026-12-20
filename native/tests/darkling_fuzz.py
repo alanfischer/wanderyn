@@ -4,9 +4,9 @@ thinks, and the GDScript and C++ brains must do the same with it.
 
     darkling_fuzz.py out_dir count seed
 
-Distances and times are whole thousandths, as the C++ brain holds them. The thinks' steps are odd
-milliseconds; a roll timed to end on exactly its three seconds could still differ (a float sum of
-steps may land a hair either side of 3), and these keep away from that.
+Distances and times are whole thousandths, as the C++ brain holds them. The thinks' steps are
+whole multiples of 7 ms: a roll timed to end on exactly its three seconds could still differ (a
+float sum of steps may land a hair either side of 3), and no sum of these comes to 3 s.
 """
 import os
 import random
@@ -31,7 +31,7 @@ def main():
                 else:
                     value = f"{rng.choice([rng.uniform(0, 1), 0.5]):.3f}"
                 lines.append(f"sense {key} {value}")
-            lines.append("think " + rng.choice(["0.017", "0.033", "0.049", "0.101"]))
+            lines.append("think " + rng.choice(["0.021", "0.035", "0.049", "0.105"]))
             if rng.random() < 0.1:
                 lines.append("attacking")
         with open(os.path.join(out, f"darkling{n:03d}.scenario"), "w") as f:

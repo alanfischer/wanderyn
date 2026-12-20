@@ -31,6 +31,8 @@ hunt. Their bodies here move without the player's physics, straight at their spe
 ground or the map's floors, stopped at the walls. Walk over the oar (by the lifeboat) or the
 sword to pick it up and press **5** to swing it: two blows from the oar, one from the sword, take
 a darkling down. As in the game, they can't hurt you; a soldier falls to one blow, and is gone.
+Picking up, the swing and how a blow lands are the game's own rules too, shared the same way
+(`scripts/brains/`: a pickup's, a weapon's and a creature's health).
 
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
