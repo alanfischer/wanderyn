@@ -313,6 +313,11 @@ trace-bench: $(B)/trace.gba $(B)/trace_host $(B)/mgba_bench $(B)/trace_check.txt
 # skybox, and its benchmark cameras from its baked bot waypoints if it has them.
 # WALK_FOG is "START END" in map units: fog from START to all fog at END, the far plane. ww_2fort
 # has it by default (its bridge sees most of the map); empty for none.
+# PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h), in walk_host, the
+# PC check: the cart has no IWRAM left for hop's scratch, and the calculator is where it runs.
+# Delete walk_host when switching: make doesn't see the flag change.
+PHYSICS ?= lite
+WALK_PHYS := $(if $(filter hop,$(PHYSICS)),-DWALK_HOP)
 WALK_ISA ?= arm
 WALK_OPT ?= -O3
 WALK_HDRS = $(PMOVE_HDRS) $(NS)/walk_player.h $(NS)/flight.h $(NS)/lite_world.h $(LEVEL_HDRS) \
@@ -350,6 +355,7 @@ $(WALK_HULLS): $(NT)/convert_hulls.py $(WW)/maps/$(WALK_MAP).bsp | $(B)
 endif
 
 $(B)/walk_main.o: src/walk_main.cpp $(WALK_HDRS) src/gba.h $(NS)/render.h src/fixed16_gba.h | hop-check $(B)
+	@test -z "$(WALK_PHYS)" || { echo "PHYSICS=hop builds walk_host only: the cart has no IWRAM for it"; exit 1; }
 	$(CXX) $(ARCH) -m$(WALK_ISA) $(WALK_OPT) -g -std=c++17 -fno-exceptions -fno-rtti \
 		-fno-threadsafe-statics -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
 		-include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(TRACE_INC) -Ibuild -c $< -o $@
@@ -372,7 +378,7 @@ endif
 	@$(CROSS)size $<
 
 $(B)/walk_host: src/walk_main.cpp $(NS)/hud.cpp $(WALK_HDRS) $(NS)/map.h | hop-check $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(TRACE_INC) -Ibuild $< $(NS)/hud.cpp -o $@
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(WALK_PHYS) $(TRACE_INC) -Ibuild $< $(NS)/hud.cpp -o $@
 
 walk: $(B)/$(WALK).gba
 

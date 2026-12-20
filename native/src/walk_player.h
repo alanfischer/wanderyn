@@ -1,15 +1,22 @@
 // The walking player's world, one copy for every build that walks: the GBA walk ROM and its PC
 // check (gba/src/walk_main.cpp) and the calculator (cg50/src/walk.cpp). pmove-godot's player move
-// (pmove.h) in fixed16, its traces through a hop::lite world (pmove_lite.h) whose traceable is the
-// level (lite_world.h): the map's BSP hulls and, on the island, its ground.
+// (pmove.h) in fixed16, its traces through a simulator whose level is lite_world.h's: the map's BSP
+// hulls and, on the island, its ground.
 //
-// Nothing here is a global: each build keeps the level and the lite world where it wants them (the
+// The simulator is hop::lite (pmove_lite.h), or with WALK_HOP defined full hop (pmove_hop.h):
+// PHYSICS=hop, for the add-in, the calculator's PC sim and the GBA walk's PC check. Both worlds
+// have the same members and take the same level, so nothing past the lines below knows which it
+// has. Full hop needs the heap and libstdc++; lite needs neither, and is what the cart and the
+// add-in ship with.
+//
+// Nothing here is a global: each build keeps the level and the simulator where it wants them (the
 // GBA in EWRAM), built in place, since as globals with constructors they would need static
 // initialisation and atexit, which neither the cart nor the calculator has.
 #pragma once
 #include <stdint.h>
 
 #include <new>
+#include <type_traits>
 
 #include "hull_blob.h"
 #include "lite_world.h"
@@ -17,13 +24,35 @@
 #include "walk_script.h"
 
 #include <pmove.h>
+#ifdef WALK_HOP
+#include <pmove_hop.h>
+#else
 #include <pmove_lite.h>
+#endif
 
 namespace walk_player {
 
 using F = pmove::F;
-using lite_t = hop::lite::world<F, 1, 1, true>;
-using player_world = pmove_lite::world<lite_t, lite_world::level>;
+#ifdef WALK_HOP
+using player_world = pmove_hop::world<lite_world::level>;
+#else
+using player_world = pmove_lite::world<hop::lite::world<F, 1, 1, true>, lite_world::level>;
+#endif
+using sim_t = player_world::simulator;
+
+// Room for the simulator, kept where the build wants it. fresh() builds a new one there, taking
+// the last one down first when it has something to free: full hop's holds the heap, lite's doesn't.
+template <typename S> struct slot {
+	alignas(S) uint8_t mem[sizeof(S)];
+	S * live = nullptr;
+	S * fresh() {
+		if constexpr (!std::is_trivially_destructible_v<S>)
+			if (live)
+				live->~S();
+		return live = new (mem) S();
+	}
+};
+using sim_slot = slot<sim_t>;
 
 inline constexpr pmove::config config = walk_script::player_config();
 
@@ -36,14 +65,10 @@ inline lite_world::level * make_level(
 	return new (mem) lite_world::level(hulls, ground, mins, maxs);
 }
 
-// pmove's world, fresh: the level and the player's body where p is. Its lite world is built in
-// lite_mem (sizeof(lite_t), aligned for it).
-inline player_world world_for(void * lite_mem, lite_world::level * level, const pmove::player & p) {
-	lite_t * lite = new (lite_mem) lite_t();
-	lite->set_traceable(level);
+// pmove's world, fresh: a new simulator in sim, the level in it, and the player's body where p is.
+inline player_world world_for(sim_slot & sim, lite_world::level * level, const pmove::player & p) {
 	player_world w;
-	w.lite = lite;
-	w.level = level;
+	w.attach(sim.fresh(), level);
 	w.add(p);
 	return w;
 }

@@ -4,9 +4,10 @@
 
 #include "walk_player.h"
 
-#if defined(__sh__)
-// Nothing is freed on the calculator. The level's vtable names its deleting destructor, which
-// would bring libstdc++'s operator delete, and malloc behind it, into the add-in.
+#if defined(__sh__) && !defined(WALK_HOP)
+// Nothing is freed on the calculator with lite (full hop, PHYSICS=hop, frees, and brings malloc).
+// The level's vtable names its deleting destructor, which would bring libstdc++'s operator delete,
+// and malloc behind it, into the add-in.
 void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned) noexcept {}
 #endif
@@ -22,7 +23,7 @@ const map::ground * ground_ = nullptr; // the island's; none in the cathedral
 hopbsp::hull<F> hulls_[4];
 
 alignas(lite_world::level) uint8_t level_mem_[sizeof(lite_world::level)];
-alignas(walk_player::lite_t) uint8_t lite_mem_[sizeof(walk_player::lite_t)];
+walk_player::sim_slot sim_;
 alignas(player_world) uint8_t world_mem_[sizeof(player_world)];
 lite_world::level * level_ = nullptr;
 player_world * world_ = nullptr;
@@ -30,7 +31,7 @@ pmove::player player_, prev_;
 
 // pmove's world, fresh, with the player's body where p is.
 void reset_world(const pmove::player & p) {
-	world_ = new (world_mem_) player_world(walk_player::world_for(lite_mem_, level_, p));
+	world_ = new (world_mem_) player_world(walk_player::world_for(sim_, level_, p));
 }
 
 void tick_with(const pmove::command & c) {
