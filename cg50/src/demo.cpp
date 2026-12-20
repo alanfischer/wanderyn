@@ -5,10 +5,12 @@
 
 #include <string.h>
 
+#include "cast.h"
 #include "flight.h"
 #include "hud.h"
 #include "platform.h"
 #include "render.h"
+#include "sprites.h"
 #include "story.h"
 #include "walk.h"
 #include "walk_player.h"
@@ -25,11 +27,13 @@ uint32_t rgb2[256]; // the map's palette as RGB565, each colour twice: two pixel
 
 level levels[num_levels];
 int level_now = island;
-// The story (native/src/story.h), the game's own: on the island it takes the player into the
-// cathedral at the map's cellar. The calculator has no soldiers, so their steps wait, and the
-// player (walking, the player's origin; flying, the camera) is all it sees.
+// The story (native/src/story.h), the game's own: on the island Bob, Jeff and Fred (the cast,
+// native/src/cast.h) talk to the player and walk its points, and at the map's cellar it takes
+// the player into the cathedral. It sees the player (walking, the player's origin; flying, the
+// camera) and the cast.
 story::machine<int32_t> tale(story::map_space, story::first_step);
 story::facts<int32_t> seen;
+cast::troupe troupe;
 const char * banner = nullptr; // the map's name, shown a while on entering it
 uint32_t banner_us = 0;
 
@@ -168,6 +172,9 @@ void draw_hud() {
 	p = hud::cat(p, views[view_index].label);
 	hud::cat(p, flying ? " FLY" : " WALK");
 	hud::text(fb, 2, 2, line);
+	char said[24];
+	if (const char * c = troupe.caption(said))
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c);
 	if (banner_us && banner)
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner);
 	if (help_us) {
@@ -211,18 +218,24 @@ void see_points(const uint8_t * blob) {
 	seen.present[story::player] = true;
 }
 
-// One think of the story, with the player where it is now: true when it goes into the cathedral.
-bool story_says_cathedral() {
+// dt_us of the cast, then one think of the story with the player where it is now and the cast
+// doing what it says: true when it goes into the cathedral.
+bool tell_story(uint32_t dt_us) {
 	if (flying)
 		memcpy(seen.pos[story::player], cam.pos, sizeof cam.pos);
 	else
 		walk::origin(seen.pos[story::player]);
+	troupe.step(dt_us / 1000, seen);
+	troupe.report(seen);
 	story::command said[8];
 	const int n = tale.think(seen, said, 8);
-	for (int i = 0; i < n; i++)
+	bool cathedral = false;
+	for (int i = 0; i < n; i++) {
 		if (said[i].what == story::act::load_level_2)
-			return true;
-	return false;
+			cathedral = true;
+		troupe.obey(said[i]);
+	}
+	return cathedral;
 }
 
 // The next camera: the cathedral's tour, then (and elsewhere) the map's cameras in turn.
@@ -234,7 +247,9 @@ void next_camera() {
 
 } // namespace
 
-bool init(const level & island_level, const level & cathedral_level) {
+bool init(const level & island_level, const level & cathedral_level, const uint8_t * sprite_blob) {
+	if (sprite_blob && !sprites::init(sprite_blob))
+		return false;
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
@@ -250,6 +265,7 @@ bool enter(int l) {
 		return false;
 	level_now = l;
 	see_points(levels[l].map);
+	troupe.enter(levels[l].map);
 	if (l == island)
 		tale.set_step(story::first_step);
 	const uint16_t * pal = renderer::palette();
@@ -265,6 +281,8 @@ bool enter(int l) {
 }
 
 int current_level() { return level_now; }
+
+int story_step() { return tale.get_step(); }
 
 void set_view(int v) {
 	view_index = v;
@@ -321,11 +339,12 @@ bool frame() {
 		fly(k, dt_us);
 	else
 		walk_frame(k, dt_us);
-	if (story_says_cathedral())
+	if (tell_story(dt_us))
 		enter(cathedral); // into the cathedral, as the game does
 
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
+	troupe.draw(fb, cam.pos);
 	info.render_us = ticks_to_us(ticks() - t0);
 	draw_hud();
 	blit(vram());

@@ -29,13 +29,16 @@ include $(NATIVE)/maps.mk
 
 B := build
 EXT  := ../extern
-SRCS := src/demo.cpp src/walk.cpp $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp sim/main.cpp
+SRCS := src/demo.cpp src/walk.cpp $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NS)/sprites.cpp sim/main.cpp
 HDRS := src/*.h $(NS)/*.h $(B)/tables.h
 FLAGS := -DRENDER_DEPTH -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
-MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
-MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
+# Then the soldiers' sprites, in the island's palette.
+MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin $(B)/sprites_le.bin
+MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin $(B)/sprites_be.bin
+# The soldiers' sheets (native/tools/render_soldiers.gd renders them from the game's model).
+SOLDIERS := $(addprefix ../assets/sprites/Soldier/,bob.png jeff.png fred.png)
 
 all: sim
 
@@ -63,6 +66,9 @@ $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.
 
 $(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
+
+$(B)/sprites_le.bin $(B)/sprites_be.bin: $(B)/sprites_%.bin: $(NT)/sprites.py $(B)/island_%.bin $(SOLDIERS)
+	$(PYTHON) $(NT)/sprites.py $(B)/island_$*.bin $(SOLDIERS) $(BE_$*) -o $@
 
 $(B)/cg50_sim: $(SRCS) $(HDRS)
 	$(HOSTCXX) $(FLAGS) $(SRCS) -o $@

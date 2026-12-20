@@ -195,16 +195,12 @@ uint16_t line_depth; // this line's depth, renderer::depth_k / z
 // A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's (the ground
 // only draws on maps with ground, where the BSP keeps depth). The ground draws if it is undrawn
 // or the ground is nearer (depth, this line's), and then keeps its own depth, for a later pair of
-// columns that comes back over it.
+// columns that comes back over it and for the sprites drawn over the frame.
 inline void put(uint16_t * fb, uint16_t * p, uint16_t c, uint16_t depth) {
-	if (*p == 0) {
+	uint16_t & d = renderer::zbuf[p - fb];
+	if (*p == 0 || d < depth) {
 		*p = c;
-	} else {
-		uint16_t & d = renderer::zbuf[p - fb];
-		if (d < depth) {
-			*p = c;
-			d = depth;
-		}
+		d = depth;
 	}
 }
 #endif

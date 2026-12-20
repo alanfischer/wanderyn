@@ -6,11 +6,14 @@
 // steps.
 //
 // The script starts on the island, walks and flies, then flies into the island's way into the
-// cathedral (demo.h's exit) and walks the cathedral.
+// cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
+// the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin OUTDIR
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin SPRITES.bin OUTDIR [story]
 #include <stdio.h>
 #include <stdlib.h>
+#include <iterator>
+#include <string>
 #include <vector>
 
 #include "demo.h"
@@ -77,6 +80,20 @@ const put puts_[] = {
 };
 const int saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
 
+// The story's script: fly (F4), then watch from where the puts put the camera.
+const step story_script[] = {
+	{ 0, 1, key_mode },
+	{ 3600, 3601, key_exit },
+};
+const put story_puts[] = {
+	{ 2, { 40, -2768, 60 }, 512 }, // east of Bob, facing Bob: the talk, then the run past
+	{ 560, { 330, -2600, 60 }, 700 }, // by Bob's first point
+	{ 1300, { -2230, -420, 60 }, 279 }, // by Jeff and Fred: they take turns
+	{ 2380, { -2170, -830, 60 }, 500 }, // by their first points, near enough to send them off
+};
+const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
+bool story_mode = false;
+
 } // namespace
 
 namespace platform {
@@ -84,8 +101,11 @@ uint16_t * vram() { return screen; }
 void present() {
 	if (entered < 0 && demo::current_level() == demo::cathedral)
 		entered = frame_no;
-	for (int s : saves)
+	for (int s : story_mode ? std::vector<int>(std::begin(story_saves), std::end(story_saves))
+	                        : std::vector<int>(std::begin(saves), std::end(saves)))
 		if (s == frame_no) {
+			if (story_mode)
+				printf("frame %d: story step %d\n", frame_no, demo::story_step());
 			char path[512];
 			snprintf(path, sizeof path, "%s/frame%03d.ppm", out_dir, frame_no);
 			write_ppm(path);
@@ -94,7 +114,8 @@ void present() {
 	clock_us += 33333;
 }
 uint32_t keys() {
-	for (const put & p : puts_)
+	for (const put & p : story_mode ? std::vector<put>(std::begin(story_puts), std::end(story_puts))
+	                                : std::vector<put>(std::begin(puts_), std::end(puts_)))
 		if (p.frame == frame_no) {
 			int32_t eye[3];
 			for (int i = 0; i < 3; i++)
@@ -102,7 +123,8 @@ uint32_t keys() {
 			demo::place(eye, p.yaw);
 		}
 	held = 0;
-	for (const step & s : script)
+	for (const step & s : story_mode ? std::vector<step>(std::begin(story_script), std::end(story_script))
+	                                 : std::vector<step>(std::begin(script), std::end(script)))
 		if (frame_no >= s.from && frame_no < s.to)
 			held |= s.keys;
 	return held;
@@ -112,20 +134,24 @@ uint32_t ticks_to_us(uint32_t t) { return t; }
 } // namespace platform
 
 int main(int argc, char ** argv) {
-	if (argc < 6) {
-		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin OUTDIR\n", argv[0]);
+	if (argc < 7) {
+		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin SPRITES.bin OUTDIR\n", argv[0]);
 		return 2;
 	}
-	out_dir = argv[5];
+	out_dir = argv[6];
+	story_mode = argc > 7 && std::string(argv[7]) == "story";
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
-	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() })) {
+	std::vector<uint8_t> sprites = host::read_file(argv[5]);
+	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() }, sprites.data())) {
 		fprintf(stderr, "a map or hull blob rejected (the wrong byte order for this CPU?)\n");
 		return 1;
 	}
 	while (demo::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
+	if (story_mode)
+		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))
 		return 1;

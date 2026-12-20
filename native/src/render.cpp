@@ -77,7 +77,7 @@ constexpr int max_gaps = 12; // undrawn runs a scanline can hold
 // Vertices of a face after clipping: each of the six clip planes adds at most one to a convex
 // face, so the converter keeps faces to max_poly - 6 (MAX_FACE_VERTS in tools/convert.py).
 constexpr int max_poly = 17;
-constexpr int32_t near_z = 4 << 16; // near plane, map units
+constexpr int32_t near_z = near_plane; // near plane, map units
 constexpr int seg_len = 1 << SEG_SHIFT; // pixels between exact texture coordinates
 
 const map::header * hdr;
@@ -1342,6 +1342,17 @@ int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
 const uint16_t * palette() { return pal; }
 int num_cameras() { return num_cams; }
+COLD void to_view(const int32_t p[3], int32_t v[3]) {
+	int32_t q[3] = { p[0] >> 12, p[1] >> 12, p[2] >> 12 }; // as transform(): Q4 against Q14
+	v[0] = ((q[0] * cR[0] + q[1] * cR[1] + q[2] * cR[2]) >> 2) - cam_view[0];
+	v[1] = ((q[0] * cD[0] + q[1] * cD[1] + q[2] * cD[2]) >> 2) - cam_view[1];
+	v[2] = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
+}
+int centre_row() { return cy; }
+int focal_rows() { return fy; }
+COLD const uint8_t * shade(int32_t z, int light) { return cmap_for(z >= fog_start_z ? fog_level_z(z) : 0, light); }
+int32_t far_plane() { return far_z; }
+
 COLD camera get_camera(int i) {
 	const map::camera & c = cams[i];
 	return camera { { c.pos[0], c.pos[1], c.pos[2] }, c.yaw, c.pitch };
@@ -1365,6 +1376,8 @@ COLD void render(const camera & c, uint16_t * target) {
 	cy = vh / 2;
 #ifdef RENDER_DEPTH
 	depth_on = ground::present();
+	if (depth_on) // the sky keeps 0: nothing is farther
+		memset(zbuf, 0, sizeof(uint16_t) * width * vh);
 #endif
 	if (ground::present()) { // the pitch as a shear: the horizon moves, the view stays level
 		int shear = cp > 0 ? fy * sp / cp : vh;

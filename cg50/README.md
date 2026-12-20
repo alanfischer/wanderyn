@@ -14,6 +14,16 @@ to it) and the cathedral loads, within 2 m of the map's `LoadLevel2` story point
 story decides it (`native/src/story.h`, the same C++ the Godot game runs), reading the point
 from the map.
 
+Bob, Jeff and Fred are on the island too, where the map puts them, and play their part of the
+story: walk up to Bob, who talks to you, walks to the next points and runs off; Jeff and Fred take
+turns talking, then run ahead through their points to the cellar. They are sprites rendered from
+the game's own soldier model (`native/tools/render_soldiers.gd`), from 8 directions, standing,
+running and talking; walls and hills hide them. There is no sound, so a line shows as a caption
+("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
+over the ground, with nothing to stop them. `make sim` runs the same island and cathedral walk as
+before; `build/cg50_sim ... OUTDIR story` (the simulator's own story script) flies along to watch
+the soldiers' scenes through to the cellar.
+
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
 it. The terrain is also smoothed: heights blend from cell to cell and colours are dithered
@@ -194,7 +204,8 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the story (`story.h`, which the Godot game shares too), the free
+the renderer, ground and HUD, the story (`story.h`, which the Godot game shares too), the
+soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
 camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
 the PC renderers. The renderer and ground differ here only by two calculator-only switches,

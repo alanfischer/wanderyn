@@ -9,7 +9,7 @@
 #include "platform.h"
 
 // mapdata.S: the island and the cathedral and their hulls, --big-endian.
-extern "C" const uint8_t island_blob[], island_hulls[], cathedral_blob[], cathedral_hulls[];
+extern "C" const uint8_t island_blob[], island_hulls[], cathedral_blob[], cathedral_hulls[], island_sprites[];
 
 namespace platform {
 
@@ -73,7 +73,7 @@ uint32_t ticks_to_us(uint32_t t) {
 
 int main() {
 	prof_init();
-	if (!demo::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls })) {
+	if (!demo::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls }, island_sprites)) {
 		dclear(C_BLACK);
 		dtext(4, 4, C_WHITE, "Wanderyn: the map blob was rejected.");
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");
