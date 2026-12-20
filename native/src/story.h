@@ -228,6 +228,32 @@ private:
 		step_ = next;
 	}
 
+	// Jeff and Fred take turns: when the one who spoke last has finished, the other speaks.
+	void take_turn() {
+		struct turn {
+			step at;
+			actor speaker, listener;
+			uint8_t line;
+			step next;
+		};
+		static constexpr turn turns[] = {
+			{ jeff_talk_to_player_1, fred, jeff, 1, fred_talk_to_player_1 },
+			{ fred_talk_to_player_1, jeff, fred, 2, jeff_talk_to_player_2 },
+			{ jeff_talk_to_player_2, fred, jeff, 2, fred_talk_to_player_2 },
+			{ fred_talk_to_player_2, jeff, fred, 3, jeff_talk_to_player_3 },
+			{ jeff_talk_to_player_3, fred, jeff, 3, fred_talk_to_player_3 },
+			{ fred_talk_to_player_3, jeff, fred, 4, jeff_talk_to_player_4 },
+		};
+		for (const turn & t : turns)
+			if (t.at == step_) {
+				if (here(t.listener) && !talking(t.listener))
+					exchange(t.speaker, t.listener, t.line, t.next);
+				return;
+			}
+	}
+	// At a point that is there: what a lone walker waits for.
+	bool reached(actor a, point p) const { return here(a) && f_->has[p] && arrived(a, p); }
+
 	void run() {
 		if (f_->voice_waiting)
 			return;
@@ -252,7 +278,7 @@ private:
 			}
 			break;
 		case bob_walk_to_point_1:
-			if (here(bob) && f_->has[bob_1] && arrived(bob, bob_1)) {
+			if (reached(bob, bob_1)) {
 				say(bob, 2);
 				step_ = bob_talk_to_player_2;
 			}
@@ -264,7 +290,7 @@ private:
 			}
 			break;
 		case bob_walk_to_point_2:
-			if (here(bob) && f_->has[bob_2] && arrived(bob, bob_2)) {
+			if (reached(bob, bob_2)) {
 				walk(bob, bob_3);
 				step_ = bob_walk_to_point_3;
 			}
@@ -277,28 +303,12 @@ private:
 				exchange(jeff, fred, 1, jeff_talk_to_player_1);
 			break;
 		case jeff_talk_to_player_1:
-			if (here(jeff) && !talking(jeff))
-				exchange(fred, jeff, 1, fred_talk_to_player_1);
-			break;
 		case fred_talk_to_player_1:
-			if (here(fred) && !talking(fred))
-				exchange(jeff, fred, 2, jeff_talk_to_player_2);
-			break;
 		case jeff_talk_to_player_2:
-			if (here(jeff) && !talking(jeff))
-				exchange(fred, jeff, 2, fred_talk_to_player_2);
-			break;
 		case fred_talk_to_player_2:
-			if (here(fred) && !talking(fred))
-				exchange(jeff, fred, 3, jeff_talk_to_player_3);
-			break;
 		case jeff_talk_to_player_3:
-			if (here(jeff) && !talking(jeff))
-				exchange(fred, jeff, 3, fred_talk_to_player_3);
-			break;
 		case fred_talk_to_player_3:
-			if (here(fred) && !talking(fred))
-				exchange(jeff, fred, 4, jeff_talk_to_player_4);
+			take_turn();
 			break;
 		case jeff_talk_to_player_4:
 			if (here(jeff) && !talking(jeff)) {

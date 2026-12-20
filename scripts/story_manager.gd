@@ -246,7 +246,7 @@ func _actor_node(who: int) -> Node3D:
 ## One thing the story says should happen.
 func _carry_out(command: Dictionary) -> void:
 	var what: int = command.what
-	var soldier: Soldier = _get_soldier(SOLDIER_NAMES[command.who]) if command.who > 0 else null
+	var soldier := _actor_node(command.who) as Soldier
 	if what == WanderynStory.FACE:
 		if soldier:
 			soldier.target = _actor_node(command.target)
