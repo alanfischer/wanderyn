@@ -1,0 +1,8 @@
+CHASE: stop; animate STANDING; face_target 0.050;
+CHASE: face_target 0.050; walk_toward_target; animate WALKING;
+IDLE: face_target 0.050;
+IDLE: stop; animate STANDING; face_target 0.050;
+CHASE: stop; animate STANDING; face_target 0.050;
+CHASE: face_target 0.050; walk_toward_target; animate WALKING;
+CHASE: face_target 0.050; walk_toward_target; animate WALKING;
+CHASE: face_target 0.050; walk_toward_target; animate WALKING;

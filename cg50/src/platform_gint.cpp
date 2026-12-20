@@ -56,6 +56,8 @@ uint32_t keys() {
 		k |= key_mode;
 	if (keydown(KEY_ALPHA))
 		k |= key_walk;
+	if (keydown(KEY_5))
+		k |= key_attack;
 	if (keydown(KEY_MENU)) {
 		gint_osmenu(); // the calculator's main menu; the demo carries on when it comes back
 		clearevents();

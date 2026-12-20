@@ -1,0 +1,11 @@
+# A roll ends as the darkling comes down to half a metre over its spawn, or loses its target.
+start sky
+sense target 1
+sense from_spawn 1.0
+sense height 10.0
+think 0.033
+think 0.033
+sense height 0.6
+think 0.033
+sense height 0.5
+think 0.033

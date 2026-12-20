@@ -67,7 +67,7 @@ uint16_t mix(uint16_t a, uint16_t b, int t) {
 
 bool add(const uint8_t * blob) {
 	const header * h = reinterpret_cast<const header *>(blob);
-	if (!blob || h->magic != magic || h->version != 3 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
+	if (!blob || h->magic != magic || h->version != 4 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
 	    h->sheets > per_set || num_sets == max_sets)
 		return false;
 	sets_[num_sets++] = h;
@@ -90,6 +90,15 @@ int column_of(int s, anim a, uint32_t ms) {
 		return 0;
 	const anim_info & i = anims_of(h)[a];
 	return i.first + static_cast<int>(ms / i.ms % i.count);
+}
+
+int column_once(int s, anim a, uint32_t ms) {
+	const header * h = set_of(s);
+	if (!h)
+		return 0;
+	const anim_info & i = anims_of(h)[a];
+	const uint32_t c = ms / i.ms;
+	return i.first + static_cast<int>(c < i.count ? c : i.count - 1u);
 }
 
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {

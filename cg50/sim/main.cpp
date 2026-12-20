@@ -8,9 +8,10 @@
 // The script starts on the island, walks and flies, then flies into the island's way into the
 // cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
 // the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred. With
-// `props`, it flies to look at each kind of prop on each map.
+// `props`, it flies to look at each kind of prop on each map. With `darklings`, it walks: picks up
+// the oar, stands near a darkling that waits for the player, and fights it when it comes.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -95,6 +96,22 @@ const put story_puts[] = {
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 bool story_mode = false;
 
+// The darklings' script, walking: to the oar by the lifeboat, then east of the darkling at
+// (-1920, -1024) that goes for the player, facing it; then swings as it comes.
+const step darkling_script[] = {
+	{ 200, 201, key_attack }, { 220, 221, key_attack }, { 240, 241, key_attack }, { 260, 261, key_attack },
+	{ 280, 281, key_attack }, { 300, 301, key_attack }, { 320, 321, key_attack }, { 340, 341, key_attack },
+	{ 360, 361, key_attack }, { 380, 381, key_attack }, { 400, 401, key_attack }, { 420, 421, key_attack },
+	{ 600, 601, key_exit },
+};
+const put darkling_puts[] = {
+	{ 20, { 512, -3264, 120 }, 0 }, // on the oar
+	{ 60, { -1760, -1024, 200 }, 512 }, // four metres east of the darkling, facing it
+	{ 75, { -1767, -960, 140 }, 768 }, // back a step, facing south: where it landed
+};
+const int darkling_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
+bool darkling_mode = false;
+
 // The props' script: for each, the map, then (flying) the camera a few metres from it.
 struct look {
 	int level;
@@ -160,8 +177,14 @@ void present() {
 		snprintf(path, sizeof path, "%s/prop%02d.ppm", out_dir, frame_no / look_frames);
 		write_ppm(path);
 	}
+	if (darkling_mode && frame_no % 10 == 0) {
+		char what[32];
+		demo::darklings(what, sizeof what);
+		printf("frame %d: darklings %s\n", frame_no, what);
+	}
 	for (int s : story_mode ? std::vector<int>(std::begin(story_saves), std::end(story_saves))
-	                        : std::vector<int>(std::begin(saves), std::end(saves)))
+	             : darkling_mode ? std::vector<int>(std::begin(darkling_saves), std::end(darkling_saves))
+	                             : std::vector<int>(std::begin(saves), std::end(saves)))
 		if (s == frame_no) {
 			if (story_mode)
 				printf("frame %d: story step %d\n", frame_no, demo::story_step());
@@ -195,7 +218,8 @@ uint32_t keys() {
 		return 0;
 	}
 	for (const put & p : story_mode ? std::vector<put>(std::begin(story_puts), std::end(story_puts))
-	                                : std::vector<put>(std::begin(puts_), std::end(puts_)))
+	                     : darkling_mode ? std::vector<put>(std::begin(darkling_puts), std::end(darkling_puts))
+	                                     : std::vector<put>(std::begin(puts_), std::end(puts_)))
 		if (p.frame == frame_no) {
 			int32_t eye[3];
 			for (int i = 0; i < 3; i++)
@@ -204,7 +228,8 @@ uint32_t keys() {
 		}
 	held = 0;
 	for (const step & s : story_mode ? std::vector<step>(std::begin(story_script), std::end(story_script))
-	                                 : std::vector<step>(std::begin(script), std::end(script)))
+	                      : darkling_mode ? std::vector<step>(std::begin(darkling_script), std::end(darkling_script))
+	                                      : std::vector<step>(std::begin(script), std::end(script)))
 		if (frame_no >= s.from && frame_no < s.to)
 			held |= s.keys;
 	return held;
@@ -220,13 +245,14 @@ const uint8_t * load_resource(const resources::entry & e) {
 
 int main(int argc, char ** argv) {
 	if (argc < 7) {
-		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story]\n",
+		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings]\n",
 		    argv[0]);
 		return 2;
 	}
 	out_dir = argv[6];
 	story_mode = argc > 7 && std::string(argv[7]) == "story";
 	props_mode = argc > 7 && std::string(argv[7]) == "props";
+	darkling_mode = argc > 7 && std::string(argv[7]) == "darklings";
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);
@@ -237,7 +263,7 @@ int main(int argc, char ** argv) {
 	while (demo::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
-	if (story_mode || props_mode)
+	if (story_mode || props_mode || darkling_mode)
 		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))

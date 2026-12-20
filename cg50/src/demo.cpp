@@ -177,9 +177,18 @@ void draw_hud() {
 	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
 	hud::text(fb, 2, 2, line, hud::white, over);
+	if (const char * held = troupe.held_name()) { // "OAR" under it, and "HIT" while a swing that hit lasts
+		p = line;
+		for (const char * c = held; *c; c++)
+			*p++ = *c >= 'a' && *c <= 'z' ? static_cast<char>(*c - 'a' + 'A') : *c;
+		*p = 0;
+		if (troupe.swinging() && troupe.hits())
+			hud::cat(p, " HIT");
+		hud::text(fb, 2, 14, line, hud::white, over);
+	}
 	char said[cast::troupe::caption_rows][cast::troupe::caption_cols + 1];
 	const int rows = troupe.caption(said);
-	const int last = renderer::view_rows() - (help_us ? 50 : 14); // above the help while it shows
+	const int last = renderer::view_rows() - (help_us ? 62 : 14); // above the help while it shows
 	for (int i = 0; i < rows; i++)
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(said[i])) * 4) / 2, last - (rows - 1 - i) * 12,
 		    said[i], hud::white, over);
@@ -191,10 +200,14 @@ void draw_hud() {
 			    renderer::view_rows() / 3 + 12, memory_line, hud::white, over);
 	}
 	if (help_us) {
-		int y = renderer::view_rows() - 36;
-		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK", hud::white, over);
-		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK", hud::white, over);
-		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT", hud::white, over);
+		static const char * const fly_help[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE  8 2 UP DOWN",
+		                                          "F4 WALK F1-F3 VIEW EXE NEXT" };
+		static const char * const walk_help[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE 8 JUMP ALPHA WALK",
+		                                           "5 SWING THE OAR OR SWORD", "F4 FLY F1-F3 VIEW EXE NEXT" };
+		const char * const * help = flying ? fly_help : walk_help;
+		const int lines = flying ? 3 : 4;
+		for (int i = 0; i < lines; i++)
+			hud::text(fb, 2, renderer::view_rows() - 12 * lines + 12 * i, help[i], hud::white, over);
 	}
 }
 
@@ -326,6 +339,8 @@ int current_level() { return level_now; }
 
 int story_step() { return tale.get_step(); }
 
+int darklings(char * out, int size) { return troupe.darklings_report(out, size); }
+
 void set_view(int v) {
 	view_index = v;
 	renderer::set_view(views[v].rows, views[v].focal);
@@ -375,6 +390,8 @@ bool frame() {
 		set_flying(!flying);
 	if (pressed & key_next)
 		next_camera();
+	if ((pressed & key_attack) && !flying)
+		troupe.swing();
 	const uint32_t dt_us = info.frame_us < 250000 ? info.frame_us : 250000; // a stall moves a quarter second
 	look(k, dt_us);
 	if (flying)

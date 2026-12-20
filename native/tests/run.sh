@@ -11,6 +11,9 @@
 #   - FUZZ (300) random scenarios (story_fuzz.py), which float and Q16 must agree on;
 #   - with Godot (GODOT=path, or godot on the path), all of those through story.gd itself, which
 #     must say the same as the C++;
+#   - the darklings' brain the same way: scripts/darkling/darkling_brain.gd, its C++
+#     (native/src/darkling_gen.h, which must be up to date), each scenario in darkling/ and FUZZ
+#     random ones (darkling_fuzz.py), on a body that does as each scenario says it sees;
 #   - gdsub.py itself: gdsub/sample.gd, every construct of its subset, prints the same in C++ as
 #     in Godot, and gdsub/errors.py, scripts outside the subset, are each refused.
 set -euo pipefail
@@ -53,6 +56,21 @@ for s in "$out"/fuzz/*.scenario; do
     expect_same "$out/fuzz/$n.q16" "$out/fuzz/$n.float" "random $n (q16 against float)"
 done
 
+python3 "$root/native/tools/gdsub.py" "$root/scripts/darkling/darkling_brain.gd" \
+    "$root/native/src/darkling_gen.h" --namespace darkling --check
+"$cxx" "${flags[@]}" -I"$root/native/src" "$here/darkling_trace.cpp" -o "$out/darkling_trace"
+darklings=("$here"/darkling/*.scenario)
+for s in "${darklings[@]}"; do
+    n="$(basename "$s" .scenario)"
+    "$out/darkling_trace" "$s" > "$out/$n.darkling"
+    expect_same "$out/$n.darkling" "$here/darkling/$n.trace" "darkling $n"
+done
+mkdir -p "$out/dfuzz"
+python3 "$here/darkling_fuzz.py" "$out/dfuzz" "$fuzz" "${FUZZ_SEED:-1}"
+for s in "$out"/dfuzz/*.scenario; do
+    "$out/darkling_trace" "$s" > "${s%.scenario}.cpp"
+done
+
 python3 "$root/native/tools/gdsub.py" "$here/gdsub/sample.gd" "$out/sample_gen.h" --namespace sample
 "$cxx" "${flags[@]}" -I"$out" "$here/gdsub/sample.cpp" -o "$out/sample"
 "$out/sample" > "$out/sample.cpp.txt"
@@ -73,6 +91,17 @@ if [ -n "$godot" ]; then
         n="$(basename "$s" .scenario)"
         expect_same "$out/gdfuzz/$n.trace" "$out/fuzz/$n.float" "random $n (GDScript against C++)"
     done
+    mkdir -p "$out/dgd" "$out/dgdfuzz"
+    run_godot "$here/darkling_trace.gd" -- "$root/scripts/darkling/darkling_brain.gd" "$out/dgd" "${darklings[@]}"
+    run_godot "$here/darkling_trace.gd" -- "$root/scripts/darkling/darkling_brain.gd" "$out/dgdfuzz" "$out"/dfuzz/*.scenario
+    for s in "${darklings[@]}"; do
+        n="$(basename "$s" .scenario)"
+        expect_same "$out/dgd/$n.trace" "$here/darkling/$n.trace" "darkling $n (GDScript)"
+    done
+    for s in "$out"/dfuzz/*.scenario; do
+        n="$(basename "$s" .scenario)"
+        expect_same "$out/dgdfuzz/$n.trace" "$out/dfuzz/$n.cpp" "random darkling $n (GDScript against C++)"
+    done
     run_godot "$here/gdsub/run_sample.gd" -- "$here/gdsub/sample.gd" > "$out/sample.gd.txt"
     expect_same "$out/sample.cpp.txt" "$out/sample.gd.txt" "gdsub/sample.gd (C++ against GDScript)"
     played="C++ in float and Q16, and GDScript in Godot"
@@ -85,3 +114,4 @@ if [ "$fails" -gt 0 ]; then
     exit 1
 fi
 echo "story: ${#scenarios[@]} scenarios and $fuzz random ones say the same, through $played"
+echo "darklings: ${#darklings[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"

@@ -19,9 +19,18 @@ story: walk up to Bob, who talks to you, walks to the next points and runs off; 
 turns talking, then run ahead through their points to the cellar. They are sprites rendered from
 the game's own soldier model (`native/tools/render_sprites.gd`), from 8 directions, standing,
 running and talking, and drawn at the screen's own resolution over the scaled-up frame: walls and
-hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption
-("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
-over the ground, with nothing to stop them.
+hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption of
+its words, written down from the game's recording, for as long as the recording lasts. They walk
+straight to each point over the ground, with nothing to stop them.
+
+The darklings are there too, where the maps put them, and do as they do in the game, because
+their brain is the game's own (`scripts/darkling/darkling_brain.gd`, which Godot runs too, as C++
+here, as the story is): the island's wait unseen till you or the soldier they're after come near,
+fall from the sky and roll at you, get up, chase, strike and leap; the cathedral's stand and
+hunt. Their bodies here move without the player's physics, straight at their speed over the
+ground or the map's floors, stopped at the walls. Walk over the oar (by the lifeboat) or the
+sword to pick it up and press **5** to swing it: two blows from the oar, one from the sword, take
+a darkling down. As in the game, they can't hurt you; a soldier falls to one blow, and is gone.
 
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
@@ -34,18 +43,23 @@ what is behind them.
 
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
-(about 95 KB each, 15 colours to a soldier), each prop (91 KB for all nine, the portal 53 KB
-of it) and each fire (13 KB for the three): 386 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
+(about 47 KB each, 15 colours to a soldier), the darkling (96 KB), each prop (88 KB for all nine,
+the portal 53 KB of it) and each fire (10 KB for the three): 336 KB. Every sheet is drawn at
+80 pixels to 2.2 m, and the soldiers run in 4 frames and talk in 2, so that the darklings fit
+too. It is where more models' sprites go later (`native/src/resources.h`, written by
 `native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
 about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
-55 KB to spare; under the island's name at the start, the add-in shows how much the sprites
+100 KB to spare; under the island's name at the start, the add-in shows how much the sprites
 took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
 the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
-script) flies along to watch the soldiers' scenes through to the cellar, and `... OUTDIR props`
-flies round the props.
+script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
+flies round the props, and `... OUTDIR darklings` picks up the oar and fights the darkling that
+waits for the player near Bob.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
+
+![A darkling on the PC simulator: falling from the sky, rolling, getting up, then coming for the player](docs/darklings.png)
 
 ![Props on the PC simulator: the lifeboat, the candle by Bob, the book, a torch on the island, the cathedral's tall torch and crossbow](docs/props.png)
 
@@ -171,6 +185,7 @@ the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop
 | 8 | jump | rise |
 | 2 | | sink |
 | ALPHA (held) | walk, not run | |
+| 5 | swing the oar or sword, once picked up | |
 | F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
 | F1 / F2 / F3 | view: BIG, GBA, FAST | the same |
 | EXE | in the cathedral: stand at the next camera on a tour of it | fly to it |

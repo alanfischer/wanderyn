@@ -44,7 +44,7 @@ MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
 # soldiers', props' and fires' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
 # has rendered from the game's scenes into these folders.
-SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire
+SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire ../assets/sprites/Darkling
 SHEETS := $(basename $(notdir $(foreach d,$(SPRITE_DIRS),$(wildcard $(d)/*.png))))
 vpath %.png $(SPRITE_DIRS)
 vpath %.json $(SPRITE_DIRS)

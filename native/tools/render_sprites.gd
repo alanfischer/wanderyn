@@ -14,30 +14,43 @@ extends SceneTree
 ## `below` rows above the bottom. The .json gives the cell's span (metres), `below` and the
 ## animations' columns and ms a column. native/tools/sprites.py turns each sheet into sprite data.
 
-const DENSITY := 2.2 / 96.0
+const DENSITY := 2.2 / 80.0 # every sheet, the darklings' too, has to fit the calculator's RAM
 const SS := 4 # rendered SS times finer each way, then averaged down
 const MAX_CELL := 240 # rows a column of sprite data can address
 
-## name, folder, scene, the entity keys its setup() takes, and its animations: a name, the
+## name, folder, scene, the entity keys its setup() takes (and properties set after), and its
+## animations: a name, the
 ## animation each plays (by the sheet's name, "" for the rest), frames taken evenly over it, and
-## ms a frame shows. A prop with no animations is one still frame. Soldiers keep a fixed span, so
+## ms a frame shows, and true if it plays once (its frames then run to its end). A prop with no
+## animations is one still frame. Soldiers keep a fixed span, so
 ## that the three are the same size.
 const SHEETS := [
 	{ "name": "Bob", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Bob", "body": "0" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 6, 120],
-			["talk", { "": "talk" }, 3, 250]] },
+			["run", { "": "run" }, 4, 180],
+			["talk", { "": "talk" }, 2, 375]] },
 	{ "name": "Jeff", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Jeff", "body": "2" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 6, 120],
-			["talk", { "": "talk" }, 3, 250]] },
+			["run", { "": "run" }, 4, 180],
+			["talk", { "": "talk" }, 2, 375]] },
 	{ "name": "Fred", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Fred", "body": "1" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 6, 120],
-			["talk", { "": "talk" }, 3, 250]] },
+			["run", { "": "run" }, 4, 180],
+			["talk", { "": "talk" }, 2, 375]] },
+	# A darkling as the island's are (body 1). Its strike, leap, getting up and fall play once, so
+	# their frames run to their ends.
+	{ "name": "Darkling", "folder": "Darkling", "scene": "res://scenes/entities/darkling.tscn",
+		"ent": { "body": "1" }, "set": { "spawn_as_meteor": false }, "anims": [
+			["idle", { "": "idle" }, 1, 1000],
+			["run", { "": "walk" }, 4, 242],
+			["roll", { "": "roll" }, 2, 290],
+			["stand", { "": "rollToStand" }, 3, 193, true],
+			["attack", { "": "attack1" }, 3, 242, true],
+			["leap", { "": "attack2" }, 3, 322, true],
+			["die", { "": "dieForward" }, 3, 322, true]] },
 	{ "name": "Torch", "folder": "Props", "scene": "res://scenes/entities/torch.tscn", "hide": ["Flame"] },
 	{ "name": "Talltorch", "folder": "Props", "scene": "res://scenes/entities/talltorch.tscn" },
 	{ "name": "Candle", "folder": "Props", "scene": "res://scenes/entities/candle.tscn" },
@@ -115,6 +128,8 @@ func _render(s: Dictionary) -> Array:
 	var thing: Node3D = (load(s["scene"]) as PackedScene).instantiate()
 	if s.has("ent") and thing.has_method("setup"):
 		thing.setup(s["ent"])
+	for key in s.get("set", {}): # standing in view (a darkling would wait unseen)
+		thing.set(key, s["set"][key])
 	if thing is RigidBody3D:
 		thing.freeze = true
 	viewport.add_child(thing)
@@ -152,7 +167,8 @@ func _render(s: Dictionary) -> Array:
 		for f in a[2]:
 			if length > 0.0:
 				player.play(anim)
-				player.seek(length * f / a[2], true)
+				var at: float = float(f + 1) / a[2] if a.size() > 4 and a[4] else float(f) / a[2]
+				player.seek(length * at, true)
 				player.pause()
 			for d in 8:
 				var angle := deg_to_rad(45.0 * d)

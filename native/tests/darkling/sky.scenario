@@ -1,0 +1,45 @@
+# A darkling that falls from the sky: it waits unseen till its target is near its spawn, rolls at
+# it till it meets something, gets up, chases, strikes, leaps, and stands when its target is gone.
+start sky
+sense target 0
+think 0.033
+think 0.033
+sense target 1
+sense from_spawn 8.0
+sense distance 9.0
+think 0.033
+sense from_spawn 5.4
+think 0.033
+sense height 9.0
+think 0.033
+sense rolled 1
+think 0.033
+attacking
+sense over 0
+think 0.033
+think 0.033
+sense over 1
+think 0.033
+sense distance 4.0
+think 0.033
+think 0.033
+sense distance 1.6
+think 0.033
+think 0.033
+sense ground 0
+think 0.033
+sense ground 1
+think 0.033
+sense distance 1.2
+think 0.033
+attacking
+sense over 0
+think 0.033
+sense time 0.6
+think 0.033
+think 0.033
+sense over 1
+think 0.033
+sense target 0
+think 0.033
+think 0.033

@@ -3,15 +3,15 @@ class_name Darkling
 ## Darkling monster - hostile creatures that attack the player
 ##
 ## Darklings spawn from meteors (if spawn_as_meteor=true), crash into the ground
-## rolling, then stand up and attack the player.
+## rolling, then stand up and attack the player. What a darkling decides is its brain,
+## scripts/darkling/darkling_brain.gd, which the calculator runs too (as the C++
+## native/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
 
-enum State { SPAWN, WAIT, ROLL, ROLL_TO_STAND, IDLE, CHASE, ATTACK, JUMP, DEAD }
+const Brain := preload("res://scripts/darkling/darkling_brain.gd")
+## The brain's states.
+const State := Brain.State
 
 @export_group("Darkling")
-@export var attack_range: float = 1.5  # ~60 units * 0.025 scale
-@export var jump_range_min: float = 1.5  # 60 units scaled
-@export var jump_range_max: float = 1.75  # 70 units scaled
-@export var detection_range: float = 5.5  # C++ 200 units * 0.025 = 5.0, with small buffer
 @export var spawn_as_meteor: bool = true  # If true, spawn from sky as meteor
 @export var initial_target_name: String = ""  # Name of initial target (Bob, Jeff, Fred, or Player)
 @export var skin_index: int = -1  # -1 = random, 0-2 = specific skin (from entity "body" property)
@@ -22,17 +22,13 @@ const IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 const ROLL_SPEED: float = 20.0  # Meteor roll speed (units/sec)
 const SPAWN_OFFSET: Vector3 = Vector3(5.0, 10.0, 0.0)  # Offset when spawning (horizontal, up)
 
-var current_state: State = State.SPAWN
+var brain := Brain.new()
+var current_state: State:
+	get:
+		return brain.state
 var meteor_effect: MeshInstance3D = null
 var rumble_audio: AudioStreamPlayer3D = null
 var spawn_position: Vector3 = Vector3.ZERO  # Original spawn position
-var act_normal: bool = false  # Whether to use normal AI behavior
-var roll_time: float = 0.0  # Time spent rolling (for timeout)
-var has_landed: bool = false  # True after meteor roll completes - never roll again
-var jump_started: bool = false
-var was_in_air: bool = false
-var attack_started: bool = false
-var attack_hit: bool = false
 
 
 ## wanderyn_monster_darkling: body is its skin, and only body 1 falls from the sky
@@ -55,12 +51,8 @@ func _ready() -> void:
 	# Store original spawn position
 	spawn_position = global_position
 
-	# Start in appropriate state
-	if spawn_as_meteor:
-		change_state(State.SPAWN)
-	else:
-		change_state(State.IDLE)
-		act_normal = true
+	brain.body = self
+	brain.start(spawn_as_meteor)
 
 
 func _apply_random_skin() -> void:
@@ -87,54 +79,74 @@ func _apply_random_skin() -> void:
 func _think(delta: float) -> void:
 	if is_dead:
 		return
+	brain.think(delta)
 
-	# Clear target if it's dead (matches original behavior)
+
+# What the brain sees (darkling_brain_host.gd hands each on to here).
+
+func has_target() -> bool:
+	return target != null and is_instance_valid(target)
+
+
+func distance_to_target() -> float:
+	return get_distance_to_target()
+
+
+func target_distance_from_spawn() -> float:
+	var diff = target.global_position - spawn_position
+	return Vector2(diff.x, diff.z).length()
+
+
+func sees_target() -> bool:
+	return _can_see_target()
+
+
+func on_ground() -> bool:
+	return on_floor
+
+
+func rolled_into_something() -> bool:
+	if not (on_floor or is_on_wall() or get_slide_collision_count() > 0):
+		return false
+	# Deal damage to player or soldiers we collided with during roll
+	for i in get_slide_collision_count():
+		var collision = get_slide_collision(i)
+		var collider = collision.get_collider()
+		if collider and (collider.is_in_group("player") or collider is Soldier):
+			if collider.has_method("take_damage"):
+				collider.take_damage(1.0, self)
+	return true
+
+
+func height_above_spawn() -> float:
+	return global_position.y - spawn_position.y
+
+
+func animation_over() -> bool:
+	return animation_player != null and not animation_player.is_playing()
+
+
+func animation_time() -> float:
+	return animation_player.current_animation_position if animation_player else 0.0
+
+
+# What the brain does.
+
+## Clear target if it's dead (matches original behavior)
+func drop_dead_target() -> void:
 	if target and is_instance_valid(target):
 		if target.has_method("is_dead") and target.is_dead:
 			target = null
 		elif target is Creature and target.is_dead:
 			target = null
 
-	# If no valid target after landing, fall back to Player (matches original)
-	if act_normal and (target == null or not is_instance_valid(target)):
-		target = find_player()
 
-	match current_state:
-		State.SPAWN:
-			_spawn_behavior()
-		State.WAIT:
-			_wait_behavior()
-		State.ROLL:
-			_roll_behavior(delta)
-		State.ROLL_TO_STAND:
-			_roll_to_stand_behavior(delta)
-		State.IDLE:
-			_idle_behavior(delta)
-		State.CHASE:
-			_chase_behavior(delta)
-		State.ATTACK:
-			_attack_behavior(delta)
-		State.JUMP:
-			_jump_behavior(delta)
+## If no valid target after landing, fall back to Player (matches original)
+func target_player() -> void:
+	target = find_player()
 
 
-func _spawn_behavior() -> void:
-	# Initial spawn state - hide and wait
-	change_state(State.WAIT)
-
-
-func _wait_behavior() -> void:
-	# Darkling is hidden, waiting for target to approach
-	velocity = Vector3.ZERO
-
-	# Hide the mesh while waiting
-	if mesh_instance and mesh_instance.visible:
-		mesh_instance.visible = false
-
-	# Disable collision while waiting
-	collision_layer = 0
-	collision_mask = 0
-
+func choose_target() -> void:
 	# Clear target if it's no longer valid
 	if target and not is_instance_valid(target):
 		target = null
@@ -149,60 +161,21 @@ func _wait_behavior() -> void:
 	if target == null:
 		target = _find_closest_target()
 
-	# Wait for target to get close (XZ distance only)
-	if target and is_instance_valid(target):
-		var diff = target.global_position - spawn_position
-		var dist = Vector2(diff.x, diff.z).length()
-		if dist < detection_range:
-			_start_meteor_roll()
+
+## Darkling is hidden, waiting for target to approach
+func hide_away() -> void:
+	velocity = Vector3.ZERO
+
+	# Hide the mesh while waiting
+	if mesh_instance and mesh_instance.visible:
+		mesh_instance.visible = false
+
+	# Disable collision while waiting
+	collision_layer = 0
+	collision_mask = 0
 
 
-func _find_target_by_name(target_name: String) -> Node3D:
-	if target_name == "Player":
-		return find_player()
-
-	# Try to find soldier through StoryManager
-	if StoryManager and StoryManager.soldiers.has(target_name):
-		var soldier = StoryManager.soldiers[target_name]
-		if is_instance_valid(soldier):
-			return soldier
-
-	return null
-
-
-func _find_closest_target() -> Node3D:
-	var closest: Node3D = null
-	var closest_dist: float = INF
-
-	# Check player (horizontal distance only)
-	var player = find_player()
-	if player and is_instance_valid(player):
-		var diff = player.global_position - global_position
-		var dist = Vector2(diff.x, diff.z).length()
-		if dist < closest_dist:
-			closest = player
-			closest_dist = dist
-
-	# Check soldiers (horizontal distance only)
-	if StoryManager:
-		for soldier_name in StoryManager.soldiers:
-			var soldier = StoryManager.soldiers[soldier_name]
-			if soldier and is_instance_valid(soldier) and not soldier.is_dead:
-				var diff = soldier.global_position - global_position
-				var dist = Vector2(diff.x, diff.z).length()
-				if dist < closest_dist:
-					closest = soldier
-					closest_dist = dist
-
-	return closest
-
-
-func _start_meteor_roll() -> void:
-	# Never roll again after landing
-	if has_landed:
-		change_state(State.CHASE)
-		return
-
+func fall_from_sky() -> void:
 	# Show the mesh
 	if mesh_instance:
 		mesh_instance.visible = true
@@ -224,10 +197,116 @@ func _start_meteor_roll() -> void:
 	# Disable gravity during roll
 	gravity_multiplier = 0.0
 
-	# Reset roll timer
-	roll_time = 0.0
 
-	change_state(State.ROLL)
+func roll_toward_target() -> void:
+	# Calculate direction to target
+	var dir = (target.global_position - global_position).normalized()
+	# Ensure we're moving downward
+	if dir.y > -0.3:
+		dir.y = -0.3
+		dir = dir.normalized()
+
+	# Use reasonable velocity (not too fast to avoid tunneling)
+	velocity = dir * ROLL_SPEED
+
+	play_animation("roll")
+
+
+func land() -> void:
+	_on_roll_impact()
+
+
+func stand_up() -> void:
+	# Play roll to stand animation (only start it once)
+	if animation_player and animation_player.current_animation != "rollToStand":
+		animation_player.play("rollToStand")
+
+
+func stop() -> void:
+	velocity.x = 0
+	velocity.z = 0
+
+
+func walk_toward_target() -> void:
+	# Walk toward target (horizontal only)
+	var direction = target.global_position - global_position
+	direction.y = 0
+	if direction.length() > 0.01:
+		direction = direction.normalized()
+	velocity.x = direction.x * walk_speed
+	velocity.z = direction.z * walk_speed
+
+
+func animate(anim: int) -> void:
+	play_animation("walk" if anim == Brain.Anim.WALKING else "idle")
+
+
+func strike() -> void:
+	if animation_player:
+		animation_player.play("attack1")
+	_play_attack_sound()
+
+
+func leap() -> void:
+	if animation_player:
+		animation_player.play("attack2")
+	# Apply jump velocity
+	if target:
+		var direction = (target.global_position - global_position).normalized()
+		velocity.x = direction.x * walk_speed * 3
+		velocity.z = direction.z * walk_speed * 3
+		velocity.y = 4.0  # Jump up
+
+
+func hurt_target(reach: float) -> void:
+	# Deal damage to target if close enough (target is already limited to player/soldiers)
+	if target and is_instance_valid(target) and target.has_method("take_damage"):
+		var dist = global_position.distance_to(target.global_position)
+		if dist < reach:
+			target.take_damage(1.0, self)
+
+
+func _find_target_by_name(target_name: String) -> Node3D:
+	if target_name == "Player":
+		return find_player()
+
+	# Try to find soldier through StoryManager (by its path, so that a scene loaded without the
+	# game's autoloads, as native/tools/render_sprites.gd does, still loads this)
+	var story_manager := get_node_or_null(^"/root/StoryManager")
+	if story_manager and story_manager.soldiers.has(target_name):
+		var soldier = story_manager.soldiers[target_name]
+		if is_instance_valid(soldier):
+			return soldier
+
+	return null
+
+
+func _find_closest_target() -> Node3D:
+	var closest: Node3D = null
+	var closest_dist: float = INF
+
+	# Check player (horizontal distance only)
+	var player = find_player()
+	if player and is_instance_valid(player):
+		var diff = player.global_position - global_position
+		var dist = Vector2(diff.x, diff.z).length()
+		if dist < closest_dist:
+			closest = player
+			closest_dist = dist
+
+	# Check soldiers (horizontal distance only)
+	var story_manager := get_node_or_null(^"/root/StoryManager")
+	if story_manager:
+		for soldier_name in story_manager.soldiers:
+			var soldier = story_manager.soldiers[soldier_name]
+			if soldier and is_instance_valid(soldier) and not soldier.is_dead:
+				var diff = soldier.global_position - global_position
+				var dist = Vector2(diff.x, diff.z).length()
+				if dist < closest_dist:
+					closest = soldier
+					closest_dist = dist
+
+	return closest
 
 
 func _create_meteor_effect() -> void:
@@ -255,52 +334,6 @@ func _start_rumble_sound() -> void:
 		if rumble_audio and is_instance_valid(rumble_audio):
 			rumble_audio.play()
 	)
-
-
-func _roll_behavior(delta: float) -> void:
-	# Track roll time
-	roll_time += delta
-
-	# Roll toward target at high speed
-	if target == null:
-		_on_roll_impact()
-		return
-
-	# Calculate direction to target
-	var dir = (target.global_position - global_position).normalized()
-	# Ensure we're moving downward
-	if dir.y > -0.3:
-		dir.y = -0.3
-		dir = dir.normalized()
-
-	# Use reasonable velocity (not too fast to avoid tunneling)
-	velocity = dir * ROLL_SPEED
-
-	play_animation("roll")
-
-	# Check for any collision and deal damage to entities
-	var has_collision = on_floor or is_on_wall() or get_slide_collision_count() > 0
-
-	if has_collision:
-		# Deal damage to player or soldiers we collided with during roll
-		for i in get_slide_collision_count():
-			var collision = get_slide_collision(i)
-			var collider = collision.get_collider()
-			if collider and (collider.is_in_group("player") or collider is Soldier):
-				if collider.has_method("take_damage"):
-					collider.take_damage(1.0, self)
-		_on_roll_impact()
-		return
-
-	# Backup: Check if we've dropped below spawn height
-	if global_position.y <= spawn_position.y + 0.5:
-		_on_roll_impact()
-		return
-
-	# Timeout - if rolling for more than 3 seconds, force impact
-	if roll_time > 3.0:
-		_on_roll_impact()
-		return
 
 
 func _on_roll_impact() -> void:
@@ -333,24 +366,6 @@ func _on_roll_impact() -> void:
 	bounce_dir.y = 0
 	velocity = bounce_dir * 2.0
 
-	# Reset timer for roll_to_stand timeout
-	roll_time = 0.0
-
-	change_state(State.ROLL_TO_STAND)
-
-
-func _roll_to_stand_behavior(_delta: float) -> void:
-	# Check if animation finished FIRST (before potentially restarting it)
-	if animation_player and not animation_player.is_playing():
-		has_landed = true
-		act_normal = true
-		change_state(State.CHASE)
-		return
-
-	# Play roll to stand animation (only start it once)
-	if animation_player and animation_player.current_animation != "rollToStand":
-		animation_player.play("rollToStand")
-
 
 func _can_see_target() -> bool:
 	if target == null or not is_instance_valid(target):
@@ -368,123 +383,6 @@ func _can_see_target() -> bool:
 	return result.is_empty()  # No collision = can see target
 
 
-func _idle_behavior(delta: float) -> void:
-	velocity.x = 0
-	velocity.z = 0
-
-	play_animation("idle")
-
-	if target == null:
-		return
-
-	var dist = get_distance_to_target()
-
-	# Face target
-	face_target(delta)
-
-	# Original: activate if within 80 units (2.0 scaled) OR have line of sight
-	if dist < 2.0 or _can_see_target() or act_normal:
-		act_normal = true
-		change_state(State.CHASE)
-
-
-func _chase_behavior(delta: float) -> void:
-	if target == null:
-		change_state(State.IDLE)
-		return
-
-	var dist = get_distance_to_target()
-	face_target(delta)
-
-	# Go back to idle if target is far and not visible
-	if dist > detection_range and not _can_see_target():
-		act_normal = false
-		change_state(State.IDLE)
-		return
-
-	# Attack if very close
-	if dist < attack_range:
-		change_state(State.ATTACK)
-		return
-
-	# Jump attack if in jump range
-	if dist >= jump_range_min and dist < jump_range_max:
-		change_state(State.JUMP)
-		return
-
-	# Walk toward target (horizontal only)
-	var direction = target.global_position - global_position
-	direction.y = 0
-	if direction.length() > 0.01:
-		direction = direction.normalized()
-	velocity.x = direction.x * walk_speed
-	velocity.z = direction.z * walk_speed
-
-	play_animation("walk")
-
-
-func _attack_behavior(_delta: float) -> void:
-	velocity.x = 0
-	velocity.z = 0
-
-	# Start attack animation (only once)
-	if not attack_started:
-		attack_started = true
-		attack_hit = false
-		if animation_player:
-			animation_player.play("attack1")
-		_play_attack_sound()
-		return
-
-	# Deal damage midway through attack animation (only once per attack)
-	if not attack_hit and animation_player and animation_player.current_animation_position > 0.5:
-		attack_hit = true
-		_deal_attack_damage()
-
-	# Transition when animation finished
-	if animation_player and not animation_player.is_playing():
-		attack_started = false
-		change_state(State.CHASE)
-
-
-func _jump_behavior(_delta: float) -> void:
-	# Start jump attack (only once)
-	if not jump_started:
-		jump_started = true
-		was_in_air = false
-		attack_hit = false
-		if animation_player:
-			animation_player.play("attack2")
-		# Apply jump velocity
-		if target:
-			var direction = (target.global_position - global_position).normalized()
-			velocity.x = direction.x * walk_speed * 3
-			velocity.z = direction.z * walk_speed * 3
-			velocity.y = 4.0  # Jump up
-		return
-
-	# Track if we've left the ground
-	if not on_floor:
-		was_in_air = true
-
-	# Deal damage on landing
-	if was_in_air and on_floor:
-		if not attack_hit:
-			attack_hit = true
-			_deal_attack_damage()
-		jump_started = false
-		was_in_air = false
-		change_state(State.CHASE)
-
-
-func _deal_attack_damage() -> void:
-	# Deal damage to target if close enough (target is already limited to player/soldiers)
-	if target and is_instance_valid(target) and target.has_method("take_damage"):
-		var dist = global_position.distance_to(target.global_position)
-		if dist < attack_range * 1.5:
-			target.take_damage(1.0, self)
-
-
 func _play_attack_sound() -> void:
 	var audio = AudioStreamPlayer3D.new()
 	var stream = load("res://assets/sounds/golem_attack2.ogg") as AudioStream
@@ -496,10 +394,6 @@ func _play_attack_sound() -> void:
 		add_child(audio)
 		audio.play()
 		audio.finished.connect(func(): audio.queue_free())
-
-
-func change_state(new_state: State) -> void:
-	current_state = new_state
 
 
 func take_damage(amount: float, attacker: Node3D = null) -> void:
@@ -542,4 +436,4 @@ func die() -> void:
 
 func is_attacking() -> bool:
 	# Darkling deals damage during roll, attack, and jump states
-	return current_state in [State.ROLL, State.ATTACK, State.JUMP]
+	return brain.attacking()

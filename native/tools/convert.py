@@ -40,11 +40,12 @@ What goes in, and how it changes on the way:
   story      the map's story points (its wanderyn_story entities): a name of up to 11
              characters (targetname), its number, and where it is, Q16 map units. The story
              (native/src/story.h) reads them, as the game's story_manager.gd does.
-  things     the map's soldiers, props and effects (wanderyn_monster_soldier, wanderyn_item_*,
-             wanderyn_weapon_* and wanderyn_effect entities): its kind (the classname's last
-             word, capitalised: "Soldier", "Torch", "Effect") and its targetname, each up to 11
-             characters, its body (skin; an effect's type), its yaw (1024 to a turn) and its
-             origin, Q16 map units.
+  things     the map's soldiers, darklings, props and effects (wanderyn_monster_soldier and
+             _darkling, wanderyn_item_*, wanderyn_weapon_* and wanderyn_effect entities): its
+             kind (the classname's last word, capitalised: "Soldier", "Torch", "Effect") and its
+             targetname (a darkling's: who it goes for first, "Player" by default), each up to 11
+             characters, its body (skin, -1 a darkling's random one; an effect's type), its yaw
+             (1024 to a turn) and its origin, Q16 map units.
 
 The layout is described by `HEADER` below and mirrored by native/src/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
@@ -732,12 +733,22 @@ def main():
         struct.pack(OUT + "12shh3i", e.get("targetname", "").encode("latin1")[:11],
                     int(e.get("number", "0")), 0, *(q16(float(c)) for c in e["origin"].split()))
         for e in story)
-    things = [e for e in ents if e.get("classname") in ("wanderyn_monster_soldier", "wanderyn_effect")
+    things = [e for e in ents if e.get("classname") in ("wanderyn_monster_soldier", "wanderyn_monster_darkling",
+                                                          "wanderyn_effect")
               or e.get("classname", "").startswith(("wanderyn_item_", "wanderyn_weapon_"))]
+
+    def thing_name_body(e):
+        """A darkling's name is who it goes for first, and its body -1 when it has none (a random
+        skin), as darkling.gd's setup() reads them; the rest's, their targetname and body (or an
+        effect's type)."""
+        if e["classname"] == "wanderyn_monster_darkling":
+            return e.get("target", "Player"), int(e.get("body", "-1"))
+        return e.get("targetname", ""), int(e.get("body", e.get("type", "0")))
+
     sections["things"] = b"".join(
         struct.pack(OUT + "12s12shh3i", e["classname"].rsplit("_", 1)[1].capitalize().encode("latin1")[:11],
-                    e.get("targetname", "").encode("latin1")[:11],
-                    int(e.get("body", e.get("type", "0"))), round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
+                    thing_name_body(e)[0].encode("latin1")[:11], thing_name_body(e)[1],
+                    round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
                     *(q16(float(c)) for c in e["origin"].split()))
         for e in things)
     sections["fog"] = fog[0] if fog else b""

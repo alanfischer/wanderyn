@@ -27,6 +27,7 @@ enum key_bits : uint32_t {
 	key_exit = 1u << 13, // EXIT: leave the add-in
 	key_mode = 1u << 14, // F4: walk or fly
 	key_walk = 1u << 15, // ALPHA, held: walk, not run
+	key_attack = 1u << 16, // 5: swing what the player holds
 };
 
 uint16_t * vram(); // screen_w x screen_h RGB565 cells, row after row: the frame present() shows next

@@ -44,6 +44,8 @@ bool enter(int l);
 int current_level();
 // Where the story is (native/src/story.h's step).
 int story_step();
+// What each darkling is doing, a letter each (cast.h's darklings_report), into out; how many.
+int darklings(char * out, int size);
 // One frame: read the keys, move, render, scale onto vram() and present(). False once EXIT is
 // pressed.
 bool frame();

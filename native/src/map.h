@@ -159,13 +159,14 @@ inline const story_point * story_points(const uint8_t * blob, int & count) {
 	return reinterpret_cast<const story_point *>(blob + h->sec[sec_story].offset);
 }
 
-// A thing the map places: a soldier (wanderyn_monster_soldier), a prop (wanderyn_item_* and
+// A thing the map places: a soldier or a darkling (wanderyn_monster_*), a prop (wanderyn_item_* and
 // wanderyn_weapon_*: torches, the book, the weapons, the lifeboat, the portal) or an effect
 // (wanderyn_effect: a fire, or the portal's swirl).
 struct thing {
 	char kind[12]; // its classname's last word, capitalised, ended by a zero: "Soldier", "Torch", "Effect"
-	char name[12]; // its targetname, ended by a zero: "Bob" ("" if it has none)
-	int16_t body; // its skin; an effect's type (0 a wall torch's fire, which the torch carries,
+	char name[12]; // its targetname, ended by a zero: "Bob" ("" if it has none); a darkling's, who
+	               // it goes for first ("Player", "Bob")
+	int16_t body; // its skin (a darkling's -1: any); an effect's type (0 a wall torch's fire, which the torch carries,
 	              // 1 a tall torch's, 2 a campfire, 3 the portal's swirl)
 	int16_t yaw; // the way it faces, 1024 to a turn
 	int32_t pos[3]; // Q16 map units: its origin
