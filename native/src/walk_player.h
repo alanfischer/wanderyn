@@ -3,10 +3,11 @@
 // (pmove.h) in fixed16, its traces through a simulator whose level is lite_world.h's: the map's BSP
 // hulls and, on the island, its ground.
 //
-// The simulator is hop::lite (pmove_lite.h), or with WALK_HOP defined (PHYSICS=hop: the add-in,
-// the calculator's PC sim, and the GBA walk's PC check) full hop (pmove_hop.h). Both worlds have the same members and take the same
-// level, so nothing past the two lines below knows which it has. Full hop needs the heap and
-// libstdc++; lite needs neither, and is what the cart and the add-in ship with.
+// The simulator is hop::lite (pmove_lite.h), or with WALK_HOP defined full hop (pmove_hop.h):
+// PHYSICS=hop, for the add-in, the calculator's PC sim and the GBA walk's PC check. Both worlds
+// have the same members and take the same level, so nothing past the lines below knows which it
+// has. Full hop needs the heap and libstdc++; lite needs neither, and is what the cart and the
+// add-in ship with.
 //
 // Nothing here is a global: each build keeps the level and the simulator where it wants them (the
 // GBA in EWRAM), built in place, since as globals with constructors they would need static
@@ -39,18 +40,15 @@ using player_world = pmove_lite::world<hop::lite::world<F, 1, 1, true>, lite_wor
 #endif
 using sim_t = player_world::simulator;
 
-// Room for the simulator, kept where the build wants it. fresh() builds a new one there; full hop's
-// holds the heap, so its slot takes the last one down first. lite's is a plain buffer.
-template <typename S, bool = std::is_trivially_destructible_v<S>> struct slot {
-	alignas(S) uint8_t mem[sizeof(S)];
-	S * fresh() { return new (mem) S(); }
-};
-template <typename S> struct slot<S, false> {
+// Room for the simulator, kept where the build wants it. fresh() builds a new one there, taking
+// the last one down first when it has something to free: full hop's holds the heap, lite's doesn't.
+template <typename S> struct slot {
 	alignas(S) uint8_t mem[sizeof(S)];
 	S * live = nullptr;
 	S * fresh() {
-		if (live)
-			live->~S();
+		if constexpr (!std::is_trivially_destructible_v<S>)
+			if (live)
+				live->~S();
 		return live = new (mem) S();
 	}
 };

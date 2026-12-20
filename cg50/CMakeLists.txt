@@ -68,22 +68,19 @@ target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH GROUND_SMOOTH)
 # PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h). Configure
 # with `fxsdk build-cg -c -DPHYSICS=hop`, then `fxsdk build-cg`. Full hop needs the heap, so
 # src/hop_runtime.cpp gives it new/delete and the few libstdc++ pieces gint lacks.
+# It is its own add-in, beside the lite one: WandHop.g3a, "Wanderyn hop".
 set(PHYSICS lite CACHE STRING "The walk's simulator: lite or hop")
+set(G3A_FILE "Wanderyn.g3a")
+set(G3A_NAME "Wanderyn")
 if(PHYSICS STREQUAL hop)
   target_compile_definitions(wanderyn PRIVATE WALK_HOP HOP_THREAD_LOCAL=static)
   target_sources(wanderyn PRIVATE src/hop_runtime.cpp)
+  set(G3A_FILE "WandHop.g3a")
+  set(G3A_NAME "Wanderyn hop")
 endif()
 target_link_libraries(wanderyn Gint::Gint)
 
 if("${FXSDK_PLATFORM_LONG}" STREQUAL fxCG50)
-  # The full-hop build is its own add-in, beside the lite one: WandHop.g3a, "Wanderyn hop".
-  if(PHYSICS STREQUAL hop)
-    set(G3A_FILE "WandHop.g3a")
-    set(G3A_NAME "Wanderyn hop")
-  else()
-    set(G3A_FILE "Wanderyn.g3a")
-    set(G3A_NAME "Wanderyn")
-  endif()
   generate_g3a(TARGET wanderyn OUTPUT "${G3A_FILE}"
     NAME "${G3A_NAME}" ICONS assets-cg/icon-uns.png assets-cg/icon-sel.png)
 else()

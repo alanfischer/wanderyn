@@ -5,8 +5,9 @@
 #include "walk_player.h"
 
 #if defined(__sh__) && !defined(WALK_HOP)
-// Nothing is freed on the calculator (full hop, PHYSICS=hop, frees, and brings malloc). The level's vtable names its deleting destructor, which
-// would bring libstdc++'s operator delete, and malloc behind it, into the add-in.
+// Nothing is freed on the calculator with lite (full hop, PHYSICS=hop, frees, and brings malloc).
+// The level's vtable names its deleting destructor, which would bring libstdc++'s operator delete,
+// and malloc behind it, into the add-in.
 void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned) noexcept {}
 #endif
