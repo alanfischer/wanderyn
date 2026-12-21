@@ -36,7 +36,7 @@ on the island, cycle the weather.
 
 ## In the browser
 
-`.github/workflows/pages.yml` exports the game for the web on each push to `master` and serves it
+`.github/workflows/pages.yml` exports the game for the web on each push to `main` and serves it
 from GitHub Pages (Settings, Pages, Source: GitHub Actions). The export is `web/build.sh`:
 goldsrc-godot and hop-godot are GDExtensions, so it compiles them to WebAssembly side modules with
 Emscripten 4.0.20 (the version Godot 4.7's web templates are built with), names them in their
