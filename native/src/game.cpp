@@ -281,6 +281,7 @@ bool tell_story(uint32_t dt_us) {
 	troupe.use_world(walk::world(), walk::generation());
 	troupe.step(dt_us / 1000, seen);
 	troupe.report(seen);
+	seen.sword = troupe.held_name() && strcmp(troupe.held_name(), "Sword") == 0;
 	story::command said[8];
 	const int n = tale.think(seen, said, 8);
 	bool cathedral = false;

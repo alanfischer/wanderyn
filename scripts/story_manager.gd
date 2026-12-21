@@ -199,6 +199,7 @@ func _tell_story() -> void:
 	var golem_there: bool = golem != null and is_instance_valid(golem)
 	story.set_golem(golem_there, golem_there and golem.roaring(),
 			golem_there and golem.is_dead)
+	story.set_sword(p != null and p.held_item != null and p.held_item.scene_file_path.ends_with("sword.tscn"))
 	story.set_voice_waiting(waiting_for_voice)
 
 

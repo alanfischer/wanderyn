@@ -75,6 +75,7 @@ template <typename T> struct facts {
 	bool has[points] {};
 	bool voice_waiting = false; // a line is still playing: the story waits for it
 	bool golem = false, golem_roaring = false, golem_dead = false;
+	bool sword = false; // the player holds a sword
 };
 
 // The game's space: how long a metre is in T, and which axis is up (Godot y, maps z).
@@ -128,6 +129,7 @@ protected:
 	bool at_point(Actor a, Point p, real mm, bool flat) const {
 		return here(a) && has_point(p) && detail::within(f_->pos[a], f_->at[p], mm, flat, space_);
 	}
+	bool has_sword() const { return f_->sword; }
 	bool golem() const { return f_->golem; }
 	bool golem_roaring() const { return f_->golem_roaring; }
 	bool golem_dead() const { return f_->golem_dead; }

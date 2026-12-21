@@ -103,6 +103,8 @@ template <typename T> int run(const space<T> & s, FILE * in) {
 			f.golem = g[0];
 			f.golem_roaring = g[1];
 			f.golem_dead = g[2];
+		} else if (int v; strcmp(word, "sword") == 0 && sscanf(line, "%*s %d", &v) == 1) {
+			f.sword = v;
 		} else if (int v; strcmp(word, "voice") == 0 && sscanf(line, "%*s %d", &v) == 1) {
 			f.voice_waiting = v;
 		} else {

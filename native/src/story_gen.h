@@ -124,7 +124,7 @@ template <typename Host> struct Story : Host {
 			return; // the screens are the game's
 		}
 		// From anywhere before the cellar, the cellar itself: a player who finds the way in early
-		// goes in.
+		// goes in, sword or not.
 		if (step < Step::WAIT_FOR_CELLAR && player_near(Point::LOAD_LEVEL_2, CELLAR, false)) {
 			step = Step::WAIT_FOR_CELLAR;
 		}
@@ -221,8 +221,8 @@ template <typename Host> struct Story : Host {
 			}
 			break;
 		}
-		case Step::JEFF_WAIT_FOR_WEAPON: { // the original waited for a sword; here, for the player to come close
-			if (near_player(Actor::JEFF, TALK / 2)) {
+		case Step::JEFF_WAIT_FOR_WEAPON: { // till the player has the sword from the shack
+			if (this->has_sword()) {
 				this->walk(Actor::JEFF, Point::JEFF_2);
 				this->walk(Actor::FRED, Point::FRED_2);
 				step = Step::JEFF_FRED_WALK_TO_POINT_2;

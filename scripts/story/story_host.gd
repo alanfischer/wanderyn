@@ -20,6 +20,7 @@ var _voice_waiting := false
 var _golem := false
 var _golem_roaring := false
 var _golem_dead := false
+var _sword := false
 var _said: Array[Dictionary] = []
 
 
@@ -46,6 +47,10 @@ func set_golem(present: bool, roaring: bool, dead: bool) -> void:
 	_golem = present
 	_golem_roaring = roaring
 	_golem_dead = dead
+
+
+func set_sword(held: bool) -> void:
+	_sword = held
 
 
 func set_voice_waiting(waiting: bool) -> void:
@@ -91,6 +96,11 @@ func near_actor(a: int, b: int, metres: float) -> bool:
 ## There, the point there too, and nearer to it than metres: across the ground only when flat.
 func at_point(who: int, point: int, metres: float, flat: bool) -> bool:
 	return here(who) and has_point(point) and _within(_pos[who], _at[point], metres, flat)
+
+
+## The player holds a sword.
+func has_sword() -> bool:
+	return _sword
 
 
 func golem() -> bool:

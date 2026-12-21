@@ -1,0 +1,11 @@
+# Jeff and Fred wait for the sword; the cellar doesn't: a player without it goes in.
+step JEFF_WAIT_FOR_WEAPON
+here PLAYER 30 0 6
+here JEFF 20 0 6
+here FRED 22 0 6
+point LOAD_LEVEL_2 5 0 5
+think
+think
+here PLAYER 5 0 6
+think
+think

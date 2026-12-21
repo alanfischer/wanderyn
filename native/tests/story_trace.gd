@@ -67,6 +67,8 @@ func _play(path: String) -> Variant:
 				tale.set_golem(w[1] == "1", w[2] == "1", w[3] == "1")
 			"voice":
 				tale.set_voice_waiting(w[1] == "1")
+			"sword":
+				tale.set_sword(w[1] == "1")
 			_:
 				printerr("story_trace.gd: can't read: ", line)
 				return null

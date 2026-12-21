@@ -67,6 +67,8 @@ def scenario(rng):
             lines.append(f"{rng.choice(['speaking', 'silent', 'silent'])} {rng.choice(ACTORS[1:])}")
         elif r < 0.65:
             lines.append(f"voice {rng.choice([0, 0, 1])}")
+        elif r < 0.68:
+            lines.append(f"sword {rng.choice([0, 1])}")
         elif r < 0.72:
             golem[rng.randrange(3)] ^= 1
             lines.append("golem %d %d %d" % tuple(golem))

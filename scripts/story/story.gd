@@ -95,7 +95,7 @@ func run() -> void:
 	if step == Step.TITLE_SCREEN or step == Step.CONTROLS_SCREEN or step >= Step.CREDITS_SCREEN_1:
 		return  # the screens are the game's
 	# From anywhere before the cellar, the cellar itself: a player who finds the way in early
-	# goes in.
+	# goes in, sword or not.
 	if step < Step.WAIT_FOR_CELLAR and player_near(Point.LOAD_LEVEL_2, CELLAR, false):
 		step = Step.WAIT_FOR_CELLAR
 
@@ -151,8 +151,8 @@ func run() -> void:
 		Step.JEFF_TALK_TO_PLAYER_5:
 			if done_talking(Actor.JEFF):
 				step = Step.JEFF_WAIT_FOR_WEAPON
-		Step.JEFF_WAIT_FOR_WEAPON:  # the original waited for a sword; here, for the player to come close
-			if near_player(Actor.JEFF, TALK / 2):
+		Step.JEFF_WAIT_FOR_WEAPON:  # till the player has the sword from the shack
+			if has_sword():
 				walk(Actor.JEFF, Point.JEFF_2)
 				walk(Actor.FRED, Point.FRED_2)
 				step = Step.JEFF_FRED_WALK_TO_POINT_2

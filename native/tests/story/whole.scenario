@@ -48,10 +48,12 @@ think
 here FRED 40 0 1
 think
 think
-# 3 m: not near enough to go on
-here PLAYER 37 0 0
-think
+# Near, but without the sword they wait; with the oar too
 here PLAYER 39 0 0
+think
+think
+# The sword from the shack, held: they go on
+sword 1
 think
 here JEFF 42 0 0
 here FRED 42 0 1
