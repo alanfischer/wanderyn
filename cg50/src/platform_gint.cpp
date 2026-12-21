@@ -1,12 +1,13 @@
 // The fx-CG50 add-in's side of platform.h, on gint (the fxSDK's kernel): its VRAM and dupdate(),
-// its keyboard, a TMU through gint's profiler for the clock, and Wanderyn.res from the storage
-// memory. The screen, the views and the key help are cg50.cpp's, shared with the simulator. Built
+// its keyboard, a free-running TMU for the clock, and Wanderyn.res from the storage memory. The screen, the views and the key help are cg50.cpp's, shared with the simulator. Built
 // by CMakeLists.txt, with `fxsdk build-cg`.
+#include <gint/clock.h>
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
 #include <gint/kmalloc.h>
-#include <gint/prof.h>
+#include <gint/mpu/tmu.h>
+#include <gint/timer.h>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -120,30 +121,53 @@ uint32_t free_ram() {
 	return n;
 }
 
-// The profiler's TMU counts down from 0xffffffff at Pphi / 4: negated, it counts up.
-uint32_t ticks() { return ~*prof_tcnt; }
+// The clock: a TMU that counts down from 0xffffffff at Pphi / 4 and wraps, which is what gint's
+// profiler (<gint/prof.h>, only on gint's dev branch) does. Negated, it counts up.
+namespace {
+volatile uint32_t * tcnt = nullptr;
+int timer = -1;
+uint32_t zero = 0;
+
+int keep_going() { return TIMER_CONTINUE; }
+
+void clock_start() {
+	// TMU 0 to 2 can take the full 32-bit constant; the others can't.
+	for (int t = 2; t >= 0 && timer < 0; t--)
+		timer = timer_configure(t | TIMER_Pphi_4, 0xffffffff, GINT_CALL(keep_going));
+	if (timer < 0)
+		return;
+	tcnt = &SH7305_TMU.TMU[timer].TCNT;
+	timer_start(timer);
+}
+
+void clock_stop() {
+	if (timer >= 0)
+		timer_stop(timer);
+	timer = -1;
+}
+} // namespace
+
+uint32_t ticks() { return ~*(tcnt ? tcnt : &zero); }
 
 uint32_t ticks_to_us(uint32_t t) {
-	prof_t p = prof_make();
-	p.elapsed = t;
-	return prof_time(p);
+	return uint32_t(uint64_t(t) * 4 * 1000000 / clock_freq()->Pphi_f);
 }
 
 } // namespace platform
 
 int main() {
-	prof_init();
+	platform::clock_start();
 	if (!game::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls })) {
 		dclear(C_BLACK);
 		dtext(4, 4, C_WHITE, "Wanderyn: the map blob was rejected.");
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");
 		dupdate();
 		getkey();
-		prof_quit();
+		platform::clock_stop();
 		return 1;
 	}
 	while (game::frame()) {
 	}
-	prof_quit();
+	platform::clock_stop();
 	return 1;
 }

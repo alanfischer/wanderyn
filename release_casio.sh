@@ -8,6 +8,9 @@ set -euo pipefail
 #   ./release_casio.sh --no-build    # copy what was built last
 #   ./release_casio.sh --no-eject    # leave the calculator mounted
 #   ./release_casio.sh --clean       # passed to build_casio.sh: a full rebuild
+#   ./release_casio.sh --hop         # the full-hop add-in, WandHop.g3a (beside Wanderyn.g3a)
+#   ./release_casio.sh --install     # passed to build_casio.sh: install missing tools unasked
+#                                    #   (it asks first otherwise; --no-install never installs)
 #   CASIO_VOLUME=/path ./release_casio.sh    # the calculator is mounted elsewhere
 #
 # Connect the calculator by USB and pick "USB Flash" (F1) on its "Select Connection Mode" screen
@@ -21,13 +24,15 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 build=1
 eject=1
+name=Wanderyn.g3a
 build_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0; shift ;;
         --no-eject) eject=0; shift ;;
-        -c|--clean) build_args+=(--clean); shift ;;
-        -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -c|--clean|--install|--no-install) build_args+=("$1"); shift ;;
+        --hop) build_args+=("$1"); name=WandHop.g3a; shift ;;
+        -h|--help) sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option '$1' (try --help)" ;;
     esac
 done
@@ -43,17 +48,17 @@ fi
 
 CG="$ROOT/cg50"
 g3a=""
-for f in "$CG/Wanderyn.g3a" "$CG/build-cg/Wanderyn.g3a"; do
+for f in "$CG/$name" "$CG/build-cg/$name"; do
     if [ -f "$f" ] && { [ -z "$g3a" ] || [ "$f" -nt "$g3a" ]; }; then g3a="$f"; fi
 done
-[ -n "$g3a" ] || die "no Wanderyn.g3a: run ./build_casio.sh"
+[ -n "$g3a" ] || die "no $name: run ./build_casio.sh"
 res="$CG/Wanderyn.res"
 [ -f "$res" ] || die "no cg50/Wanderyn.res: run ./build_casio.sh"
 
 # Room on the calculator, counting the copies already there, which these replace.
 size() { wc -c < "$1" | tr -d ' '; }
 need=$(( $(size "$g3a") + $(size "$res") ))
-for f in "$VOL/Wanderyn.g3a" "$VOL/Wanderyn.res"; do
+for f in "$VOL/$name" "$VOL/Wanderyn.res"; do
     [ -f "$f" ] && need=$(( need - $(size "$f") ))
 done
 free=$(( $(df -Pk "$VOL" | awk 'NR == 2 { print $4 }') * 1024 ))

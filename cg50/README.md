@@ -68,7 +68,7 @@ and terrain" and "Smoothing the terrain" below.
 | Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Built with no warnings (GCC 13.2, gint 2.11) before the game moved to `native/`: a 1,782,504-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM. Not rebuilt since; the simulator and the big-endian check pass, and `platform_gint.cpp` compiles against stand-ins for the gint headers |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,808,136-byte add-in (of the 2 MB an add-in may be), using 235,872 bytes of static RAM; 1,895,084 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -87,7 +87,7 @@ older **PrizmSDK with libfxcg**. This uses gint:
 - **More RAM.** gint's link script gives an add-in 491 KB of static RAM, and malloc beyond
   that. libfxcg's link script assumes 64 KB. The demo alone needs about 190 KB.
 - **Keys and timers for a game.** `keydown()` for held keys, a TMU-backed microsecond clock
-  (`prof_*`), and overclock levels (F4 is 232 MHz) when the full port needs them.
+  (`timer_configure()`), and overclock levels (F4 is 232 MHz) when the full port needs them.
 - **C++ is supported.** `sh-elf-gcc` builds C++20 and, once fxlibc is installed, libstdc++.
   hop and pmove use its headers (`<cstdint>`, `<cmath>`, `<type_traits>`); with no exceptions or
   RTTI, as on the GBA, none of its code ends up in the add-in.
@@ -106,7 +106,8 @@ giteapc install Lephenixnoir/OpenLibm Vhex-Kernel-Core/fxlibc Lephenixnoir/gint
 
 `sh-elf-gcc` builds libstdc++ only once fxlibc is in, which is why the second line comes
 after it: if `sh-elf-g++` can't find `<cstdint>`, run `giteapc install Lephenixnoir/sh-elf-gcc`
-again.
+again. On macOS, install `Lephenixnoir/fxsdk:noudisks2`: UDisks2 is Linux's. `build_casio.sh`
+below does all of this for you.
 
 Then, with python3, numpy and Pillow (`pip install numpy pillow`), and the git submodules (hop,
 hop-godot and pmove-godot, under `extern/`):
@@ -116,9 +117,12 @@ git submodule update --init --recursive
 ./build_casio.sh   # from the repository's top: -> cg50/Wanderyn.g3a and cg50/Wanderyn.res
 ```
 
-`build_casio.sh` checks for what the build needs, saying what to install if something is
-missing, then runs `fxsdk build-cg` in `cg50/` (also `make g3a` there) and lists the two files
-with their sizes. `--clean` rebuilds from scratch.
+`build_casio.sh` checks for what the build needs. If something is missing it says what, and
+offers to install it: on macOS through Homebrew (with Xcode's Command Line Tools), on Debian or
+Ubuntu through apt, then GiteaPC and the fxSDK, gint and the cross-compiler through it, the steps
+above (30 to 60 minutes, once; `--install` skips the question, `--no-install` never installs).
+Then it runs `fxsdk build-cg` in `cg50/` (also `make g3a` there) and lists the two files with
+their sizes. `--clean` rebuilds from scratch.
 
 The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
 so the maps' sources and the island's sky and fog are the GBA build's, from `native/maps.mk`),
@@ -149,10 +153,13 @@ The walk runs on `hop::lite` by default. One switch moves it to the full `hop` s
 same level, player and code (`native/src/walk_player.h` picks the world):
 
 ```sh
-fxsdk build-cg -c -DPHYSICS=hop && fxsdk build-cg   # -> cg50/WandHop.g3a, "Wanderyn hop"
-fxsdk build-cg -c -DPHYSICS=lite && fxsdk build-cg  # back to Wanderyn.g3a
+./build_casio.sh --hop                              # from the top: cg50/WandHop.g3a, "Wanderyn hop"
+fxsdk build-cg -c -DPHYSICS=hop && fxsdk build-cg   # the same by hand, in cg50/
+fxsdk build-cg -c -DPHYSICS=lite && fxsdk build-cg  # back to Wanderyn.g3a (build_casio.sh without --hop)
 make sim PHYSICS=hop                                # the PC sim on full hop (make clean first)
 ```
+
+`release_casio.sh --hop` copies `WandHop.g3a` to the calculator in its place.
 
 The full-hop add-in has its own name, so both can sit on the calculator side by side. Full hop
 traces the same level shapes as lite (a lite traceable is hop's `simple_traceable`, which a hop
@@ -211,11 +218,11 @@ and 240 over that must be a whole even number (the renderer's `ky`), which leave
 
 ## Memory
 
-From the SH4 build: 1,753,828 bytes in the add-in, of the 2 MB an add-in may be: about 97 KB of
-code, the island's 1,310,992-byte blob and its 122,980 bytes of hulls, and the cathedral's
-175,088-byte blob and its 46,716 bytes of hulls, all read in place. That leaves about 340 KB for
-the full port's code and data before blobs have to move out to files. Static RAM is 232,048
-bytes (the renderer's buffers, the 38 KB frame, the 38 KB depth buffer, the walk's few KB) of
+From the SH4 build: 1,808,136 bytes in the add-in, of the 2 MB an add-in may be: about 102 KB of
+code, the island's 1,311,996-byte blob and its 122,980 bytes of hulls, and the cathedral's
+176,132-byte blob and its 46,716 bytes of hulls, all read in place (the sprites are in
+`Wanderyn.res`, beside it). That leaves about 289 KB for more code and data before blobs have to
+move out to files. Static RAM is 235,872 bytes (the renderer's buffers, the 38 KB frame, the 38 KB depth buffer, the walk's few KB) of
 gint's 491 KB; the second map adds none, because only one is loaded at a time.
 
 ## Depth between buildings and terrain

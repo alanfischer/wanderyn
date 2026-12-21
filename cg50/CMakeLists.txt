@@ -13,6 +13,14 @@ include(GenerateG3A)
 find_package(Gint 2.9 REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# The fxSDK's stable release compiles with -ffreestanding, under which GCC 14's libstdc++ refuses
+# <cmath> and <vector>. Its dev branch has dropped it for -fno-builtin; do the same here, so the
+# add-in builds with either.
+get_directory_property(FXSDK_OPTIONS COMPILE_OPTIONS)
+list(TRANSFORM FXSDK_OPTIONS REPLACE "^-ffreestanding$" "-fno-builtin")
+list(REMOVE_DUPLICATES FXSDK_OPTIONS)
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "${FXSDK_OPTIONS}")
+
 set(NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/../native)
 set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/../extern)
 set(TABLES ${CMAKE_CURRENT_BINARY_DIR}/tables.h)
