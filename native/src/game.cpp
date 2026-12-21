@@ -108,17 +108,26 @@ void draw_hud(uint16_t * fb) {
 	uint16_t * const over = nullptr;
 #endif
 	hud::text(fb, 2, 2, line, hud::white, over);
-	char said[24];
-	if (const char * c = troupe.caption(said))
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
+	// What the soldiers say, at the bottom, above the key help while it shows, below the top line.
 	const int help_y = renderer::view_rows() - 36; // the key help's three lines, at the bottom
+	const int last = help_us ? help_y - 14 : renderer::view_rows() - 14;
+	char said[cast::troupe::caption_rows][cast::troupe::caption_cols + 1];
+	const int rows = troupe.caption(said, (last - 14) / 12 + 1);
+	const int first_y = last - (rows - 1) * 12;
+	for (int i = 0; i < rows; i++)
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(said[i])) * 4) / 2, first_y + 12 * i, said[i],
+		    hud::white, over);
 	if (banner_us && banner) {
-		// A third of the way down, or higher in a short view (the GBA's half rows), clear of the help.
+		// A third of the way down, or higher in a short view (the GBA's half rows), clear of the help;
+		// not over a caption.
 		const int y = renderer::view_rows() / 3 < help_y - 24 ? renderer::view_rows() / 3 : help_y - 24;
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
-		if (level_now == island) // how much the sprites took, and what is left
-			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
-			    hud::white, over);
+		const bool memory = level_now == island; // how much the sprites took, and what is left
+		if (!rows || y + (memory ? 24 : 12) <= first_y) {
+			hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
+			if (memory)
+				hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
+				    hud::white, over);
+		}
 	}
 	if (help_us) {
 		const int y = help_y;
