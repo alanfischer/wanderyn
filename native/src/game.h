@@ -49,6 +49,7 @@ struct autopilot {
 	bool has_point[12];
 	int32_t foe[3], oar[3], crossbow[3], sword[3]; // foe: its chest, and only one the eye can see
 	bool has_foe, foe_golem, has_oar, has_crossbow, has_sword;
+	static constexpr int32_t foe_reach = 640; // map units across the ground: no foe farther is seen
 };
 bool autopilot_view(autopilot & out);
 // One frame: read the actions, move, render, present(). False once the player quits.

@@ -370,7 +370,7 @@ bool autopilot_view(autopilot & out) {
 	memcpy(out.point, seen.at, sizeof out.point);
 	for (int p = 0; p < story::points; p++)
 		out.has_point[p] = seen.has[p];
-	out.has_foe = troupe.nearest_foe(cam.pos, out.foe, out.foe_golem);
+	out.has_foe = troupe.nearest_foe(cam.pos, out.foe, out.foe_golem, autopilot::foe_reach);
 	out.has_oar = troupe.weapon_at("Oar", out.oar);
 	out.has_crossbow = troupe.weapon_at("Crossbow", out.crossbow);
 	out.has_sword = troupe.weapon_at("Sword", out.sword);

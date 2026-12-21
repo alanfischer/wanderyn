@@ -80,6 +80,9 @@ uint8_t tex_ram[80 * 1024] EWRAM_BSS;
 #ifdef GBA_CHECK
 #include "check_gba.h"
 #endif
+#ifdef GBA_DEMO
+#include "demo_gba.h"
+#endif
 
 namespace platform {
 
@@ -110,11 +113,14 @@ void show_view(int v) {
 
 void sprites_ahead(const sprites::item * items, int n) { gba_sprites::ahead(items, n); }
 void frame_drawn() { gba_sprites::draw(hidden()); }
-#ifndef GBA_CHECK
+#if !defined(GBA_CHECK) && !defined(GBA_DEMO)
 void present() { flip(); }
 #endif
 
 uint32_t actions() {
+#ifdef GBA_DEMO
+	return demo::actions();
+#endif
 	const uint16_t k = keys();
 	uint32_t a = 0;
 #ifdef GBA_CHECK
@@ -238,6 +244,9 @@ int main() {
 	}
 #ifdef GBA_CHECK
 	check::log_sprite_time();
+#endif
+#ifdef GBA_DEMO
+	demo::log_end();
 #endif
 	gba::log("CHECK DONE"); // the check's script quits; the game itself never does
 	for (;;) {

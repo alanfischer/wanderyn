@@ -35,7 +35,18 @@ cd gba
 make          # build/wanderyn.gba
 make check    # its scripted twin in mGBA, headless: build/check.png, and the checks below
 make shots    # each map's cameras rendered on the PC: build/shots.png, build/island_shots.png
+make demo     # the whole game played by the autopilot in mGBA, recorded with its sound: build/demo.mp4
 ```
+
+`make demo` (`tools/demo.sh [OUT.mp4]`) builds `build/demo.gba`, the ROM played by the autopilot
+the calculator simulator's `make demo` plays by (`../native/src/autopilot.h`), on the GBA's own
+clock (`src/demo_gba.h`), and `tools/mgba_run.c` records it as a capture card would: every screen
+mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
+GBA plays it, at the frame rate it shows (about 8 fps on average), music and voices and all: some
+five minutes, made in under a minute. The autopilot decides the next frame's keys in the time the
+page flip waits for the vertical blank; where too little of that is left, the frame is a screen
+later than played by hand, which makes the run about 1% longer (`build/demo.txt` logs it, and the
+autopilot's goal each second).
 
 `make check` builds `build/check.gba`, the same ROM with its keys from a script and a clock that
 moves 1/30 s a frame (`src/check_gba.h`): the calculator simulator's scripts and clock
@@ -138,6 +149,7 @@ here is the GBA's own:
 | `src/platform_gba.cpp` | the GBA's side of `platform.h` (mode 4's pages and palette, the views, the buttons, the clock, the texture RAM, the resource pack), and `main()` |
 | `src/sprites_gba.*` | the sprites: their masks from the renderer's walk, their colours matched to the map's, drawn into the frame |
 | `src/check_gba.h` | the check's scripts, clock and walk hashes (`make check`) |
+| `src/demo_gba.h`, `tools/demo.sh` | the demo: the autopilot's game, every frame saved, as a video (`make demo`) |
 | `src/gamedata.S` | the maps, their hulls and the resource pack with the sprites, in the cartridge |
 | `src/crt0.s`, `gba.ld`, `gba.h` | start-up, memory map, registers, timers, mGBA's log and the stack check |
 | `src/span_arm.s` | the perspective span in ARM (the C in `render.cpp` draws the same, on the PC) |

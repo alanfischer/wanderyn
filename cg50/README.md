@@ -77,8 +77,8 @@ flies round the props, `... OUTDIR darklings` picks up the oar and fights the da
 waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
 and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal
 and pages through the credits. `make demo` (`sim/demo.sh [OUT.mp4]`) plays the whole game by
-its keys, an autopilot steering for whatever the story wants next, and records it as a video
-(`build/demo.mp4`; it needs ffmpeg).
+its keys, an autopilot steering for whatever the story wants next (`../native/src/autopilot.h`,
+the GBA's `make demo` too), and records it as a video (`build/demo.mp4`; it needs ffmpeg).
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
 

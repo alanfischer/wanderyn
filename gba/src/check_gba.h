@@ -61,6 +61,7 @@ const put story_puts[] = {
 	{ 2, { 40, -2768, 60 }, 512 }, // east of Bob, facing Bob: the talk, then the run past
 	{ 560, { 330, -2600, 60 }, 700 }, // by Bob's first point
 	{ 1300, { -2230, -420, 60 }, 279 }, // by Jeff and Fred: they take turns
+	{ 2360, { -2672, 272, 60 }, 768 }, // over the sword in the shack, which Jeff told of: it is the player's
 	{ 2380, { -2170, -830, 60 }, 500 }, // by their first points, near enough to send them off
 };
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };

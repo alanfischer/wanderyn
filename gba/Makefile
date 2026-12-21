@@ -6,6 +6,8 @@
 #                  on each map, which must be the PC's, and frames of a scripted run from the
 #                  island into the cathedral, the story, the props and the fight, as
 #                  build/check/*.ppm and build/check.png, story.png, props.png and fight.png
+#   make demo      a video of the whole game played by the autopilot the PC simulator plays it by
+#                  (../native/src/autopilot.h), on the GBA in mGBA: build/demo.mp4 (tools/demo.sh)
 #   make shots     each map's cameras, rendered on the PC by the same renderer: build/shots.png
 #                  (the cathedral) and build/island_shots.png
 #
@@ -167,8 +169,11 @@ $(B)/check.gba: $(B)/check.elf tools/gbaheader.py
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/gbaheader.py $@ WANDERYNCHK
 
+# libmgba: where the system has it, or Homebrew's (on a Mac).
+BREW     := $(shell brew --prefix 2>/dev/null)
+MGBA_FLAGS ?= $(if $(wildcard $(BREW)/include/mgba),-I$(BREW)/include -L$(BREW)/lib)
 $(B)/mgba_run: tools/mgba_run.c | $(B)
-	$(HOSTCC) -O2 -Wall $< -o $@ -lmgba
+	$(HOSTCC) -O2 -Wall $(MGBA_FLAGS) $< -o $@ -lmgba
 
 $(B)/walk_hash: $(NP)/walk_hash.cpp $(NS)/walk.cpp $(NS)/*.h $(B)/tables.h
 	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -I$(NS) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src \
@@ -190,6 +195,22 @@ check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/props.png 4 $(B)/check/prop*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/fight.png 6 $(B)/check/fight*.ppm
 
+# The demo: the same ROM with the autopilot for the keys and the check's clock (GBA_DEMO in
+# src/platform_gba.cpp, src/demo_gba.h), each frame it shows saved by tools/mgba_run.c and made
+# into a video by tools/demo.sh.
+$(B)/platform_gba_demo.o: src/platform_gba.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -mthumb -DGBA_DEMO -c $< -o $@
+
+$(B)/demo.elf: $(OBJS) $(B)/platform_gba_demo.o src/gba.ld
+	$(CXX) $(LDFLAGS) $(OBJS) $(B)/platform_gba_demo.o -lstdc++ -lc -lgcc -o $@
+
+$(B)/demo.gba: $(B)/demo.elf tools/gbaheader.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/gbaheader.py $@ WANDERYNDEMO
+
+demo: $(B)/demo.gba $(B)/mgba_run
+	tools/demo.sh
+
 # Each map's cameras on the PC, by the same renderer: what the GBA draws, pixel for pixel.
 $(B)/native: $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp $(NS)/*.h $(B)/tables.h
 	$(HOSTCXX) -O2 -g -std=c++20 -Wall -I$(NS) -Ibuild \
@@ -205,4 +226,4 @@ shots: $(B)/native $(B)/cathedral.bin $(B)/island.bin
 clean:
 	rm -rf $(B)
 
-.PHONY: all check shots clean
+.PHONY: all check demo shots clean

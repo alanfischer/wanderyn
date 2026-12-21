@@ -473,11 +473,13 @@ public:
 		out[n] = 0;
 		return n;
 	}
-	// The nearest live darkling (shown) or golem that an eye at eye can see: nothing of the level,
-	// the ground or another body between it and the foe's chest, which goes into out. False if
-	// none. For the simulator's autopilot.
-	bool nearest_foe(const int32_t eye[3], int32_t out[3], bool & is_golem) const {
-		int64_t best = INT64_MAX;
+	// The nearest live darkling (shown) or golem within reach map units across the ground that an
+	// eye at eye can see: nothing of the level, the ground or another body between it and the
+	// foe's chest, which goes into out. False if none. For the autopilot: the farther aren't
+	// traced, which on the GBA would take it much of a frame.
+	bool nearest_foe(const int32_t eye[3], int32_t out[3], bool & is_golem, int32_t reach) const {
+		const int64_t r = int64_t(reach) << 8;
+		int64_t best = r * r + 1;
 		auto consider = [&](const int32_t feet[3], int32_t up, bool g) {
 			const int32_t chest[3] = { feet[0], feet[1], feet[2] + up };
 			const int64_t dx = (int64_t(chest[0]) - eye[0]) >> 8, dy = (int64_t(chest[1]) - eye[1]) >> 8;
@@ -492,7 +494,7 @@ public:
 				consider(darklings_[n].pos, metre * 3 / 4, false);
 		if (golem_.here && !golem_.life.dead)
 			consider(golem_.pos, golem_height / 2, true);
-		return best != INT64_MAX;
+		return best <= r * r;
 	}
 	// Whether the line from eye to at is clear, or stops on a body at at (the foe's own).
 	bool sees(const int32_t eye[3], const int32_t at[3]) const {

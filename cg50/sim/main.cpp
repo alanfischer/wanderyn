@@ -28,6 +28,7 @@
 #include "walk.h"
 #include "angle.h"
 #include "story.h"
+#include "autopilot.h"
 
 namespace {
 
@@ -142,6 +143,7 @@ const put story_puts[] = {
 	{ 2, { 40, -2768, 60 }, 512 }, // east of Bob, facing Bob: the talk, then the run past
 	{ 560, { 330, -2600, 60 }, 700 }, // by Bob's first point
 	{ 1300, { -2230, -420, 60 }, 279 }, // by Jeff and Fred: they take turns
+	{ 2360, { -2672, 272, 60 }, 768 }, // over the sword in the shack, which Jeff told of: it is the player's
 	{ 2380, { -2170, -830, 60 }, 500 }, // by their first points, near enough to send them off
 };
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
@@ -266,213 +268,9 @@ bool props_flying = false; // F4 pressed since the last map
 std::vector<uint8_t> pack; // the resource pack, read whole
 
 
-// The `play` mode: the whole game played by an autopilot that holds keys alone, as a player would:
-// it turns toward a goal with the arrows and runs at it, jumping when it stops getting anywhere.
-// Its goals, from what game::autopilot_view shows: the oar by the lifeboat; Bob, kept near while
-// he talks and walks; Jeff and Fred, the same; any darkling that comes near, struck with what it
-// holds; the cellar, which takes it into the cathedral; there the crossbow, the golem, shot from a
-// distance, the portal it leaves, and the credits, a key a screen.
+// The `play` mode: the whole game played by the autopilot (native/src/autopilot.h, the GBA demo's
+// too), its goal logged; sim/demo.sh makes a video of it.
 bool play_mode = false;
-constexpr int play_max_frames = 30 * 60 * 9;
-int32_t last_pos[3];
-int credits_from = -1;
-// Bob, followed to his end: where he was last seen alive, and how long since he fell.
-int32_t bob_last[3];
-int bob_seen = 0, bob_fell = -1;
-constexpr int bob_watch = 120; // frames to watch him fall before going on to Jeff
-int fight_frames = 0, ignore_foes_until = 0;
-int stuck_frames = 0, unstick = 0, unstick_dir = 0, attack_wait = 0;
-int64_t dist_units(const int32_t a[3], const int32_t b[3]) { // across the ground, map units
-	const int64_t dx = (int64_t(a[0]) - b[0]) >> 16, dy = (int64_t(a[1]) - b[1]) >> 16;
-	int64_t r = 0;
-	while ((r + 1) * (r + 1) <= dx * dx + dy * dy)
-		r++;
-	return r;
-}
-// Keys that turn toward to and, if run, run at it once facing it.
-uint32_t steer(const game::autopilot & v, const int32_t to[3], bool run) {
-	const int want = angle_of(int64_t(to[0]) - v.eye[0], int64_t(to[1]) - v.eye[1]);
-	const int d = ((want - v.yaw + 512) & 1023) - 512; // -512 to 511
-	uint32_t k = 0;
-	if (d > 10)
-		k |= key_left;
-	else if (d < -10)
-		k |= key_right;
-	if (run && (d < 0 ? -d : d) < 96)
-		k |= key_up;
-	return k;
-}
-// The cathedral's ways, worked out from its BSP's standing hull (a walkable floor graph, searched
-// breadth first): from the start down to the crossbow, from there south, up the stairs and along
-// the upper floor to the golem's hall, and across it to the portal. Map units; the autopilot runs
-// from one to the next.
-struct waypoint {
-	int16_t x, y;
-};
-const waypoint to_crossbow[] = { { 68, -68 }, { -60, 60 }, { -12, 116 }, { -12, 468 }, { 84, 564 }, { 244, 692 },
-	                             { 588, 692 }, { 628, 660 }, { 908, 692 }, { 916, -364 }, { 796, -484 }, { 636, -484 },
-	                             { 340, -212 }, { 340, -140 }, { 468, -12 }, { 548, -12 }, { 612, 52 } };
-const waypoint to_golem[] = { { 548, -12 }, { 468, -12 }, { 340, -140 }, { 340, -1460 }, { 588, -1708 }, { 980, -1708 },
-	                          { 1108, -1580 }, { 1108, -996 }, { 1332, -772 }, { 1332, -724 }, { 1284, -676 },
-	                          { 1396, -556 }, { 1396, -308 }, { 1116, -28 }, { 1276, 132 }, { 1292, 268 },
-	                          { 1300, 340 }, { 1396, 436 }, { 1396, 500 }, { 1444, 548 }, { 1424, 680 } };
-const waypoint to_portal[] = { { 996, 996 }, { 1040, 1040 } };
-// The island's shack, from outside: in at its doorway on the south side, to the sword by its west
-// wall (the island BSP's standing hull, sliced at a walking height).
-const waypoint to_sword[] = { { -2560, 120 }, { -2580, 272 }, { -2672, 272 } };
-// The island's outpost, from the south: through the gap in its south wall (y -528, open for the
-// standing hull from x -2336 to -2212), not into the wall on the way to Jeff and Fred inside.
-const waypoint to_outpost[] = { { -2274, -620 }, { -2274, -470 } };
-const waypoint * route = nullptr;
-int route_len = 0, route_at = 0;
-int32_t route_goal[3];
-// The next waypoint of r (n long) to run to, from eye; null once at its end.
-const int32_t * along(const waypoint * r, int n, const int32_t eye[3]) {
-	if (route != r) {
-		route = r, route_len = n, route_at = 0;
-	}
-	for (;;) {
-		route_goal[0] = route[route_at].x << 16, route_goal[1] = route[route_at].y << 16, route_goal[2] = eye[2];
-		const int64_t dx = (int64_t(route_goal[0]) - eye[0]) >> 16, dy = (int64_t(route_goal[1]) - eye[1]) >> 16;
-		if (dx * dx + dy * dy > 20 * 20 || route_at == route_len - 1)
-			return route_goal;
-		route_at++;
-	}
-}
-// Keys that tilt the view toward to, d map units off across the ground; or back to level, with
-// no to. While SHIFT is held the arrows look rather than run, so this is only while fighting.
-uint32_t tilt(const game::autopilot & v, const int32_t * to, int64_t d) {
-	int want = 0;
-	if (to) {
-		const int64_t up = (int64_t(to[0 + 2]) - v.eye[2]) >> 16;
-		want = angle_of(d < 1 ? 1 : d, up);
-		want = ((want + 512) & 1023) - 512;
-	}
-	const int dp = want - v.pitch;
-	return dp > 8 ? key_shift | key_up : dp < -8 ? key_shift | key_down : 0;
-}
-const char * goal_name = "";
-uint32_t play_keys() {
-	game::autopilot v;
-	game::autopilot_view(v);
-	if (frame_no >= play_max_frames)
-		return key_exit;
-	if (game::in_credits()) { // a screen every second and a half, then out after the last
-		if (credits_from < 0)
-			credits_from = frame_no;
-		const int t = frame_no - credits_from;
-		return t >= 360 ? key_exit : t > 0 && t % 45 == 0 ? key_attack : 0;
-	}
-	if (v.flying)
-		return frame_no % 2 ? key_mode : 0;
-	const bool cathedral = game::current_level() == game::cathedral;
-	const int32_t * goal = nullptr;
-	int64_t stop = 40; // map units: near enough
-	bool face_only = false;
-	const char * name = "";
-	// Bob: followed while he lives, the darklings left to him; then watched a while where he fell.
-	if (!cathedral && v.held) {
-		if (v.present[story::BOB]) {
-			memcpy(bob_last, v.actor[story::BOB], sizeof bob_last);
-			bob_seen = 1;
-		} else if (bob_seen && bob_fell < 0) {
-			bob_fell = frame_no;
-		}
-	}
-	const bool following_bob = !cathedral && (v.present[story::BOB] || (bob_fell >= 0 && frame_no - bob_fell < bob_watch));
-	// A darkling or the golem near: fight it with what is held.
-	if (v.has_foe && v.held && !following_bob) {
-		const int64_t d = dist_units(v.eye, v.foe);
-		const bool bow = strcmp(v.held, "Crossbow") == 0;
-		const int64_t up = (int64_t(v.foe[2]) - v.eye[2]) >> 16;
-		// The golem can't be hurt till it has seen the player and roared: walk on till then.
-		const bool asleep = v.foe_golem && v.step < story::GOLEM_ROAR;
-		// A blow reaches 1.5 m from the player's chest (4 units under the eye) to the foe's.
-		const int64_t cu = up + 4, reach2 = d * d + cu * cu;
-		if (!asleep && frame_no >= ignore_foes_until && d < (bow ? 620 : 260) && up > (bow ? -140 : -80) && up < 80) {
-			if (++fight_frames > 450) { // getting nowhere: leave it a while
-				fight_frames = 0;
-				ignore_foes_until = frame_no + 240;
-			}
-			name = "foe";
-			goal = v.foe;
-			// Up to it, but near it only once facing it: running while still turning, close in, went
-			// round and round it. Bodies touch at about 32 apart.
-			stop = bow ? 360 : 40;
-			const int want = angle_of(int64_t(v.foe[0]) - v.eye[0], int64_t(v.foe[1]) - v.eye[1]);
-			const int dd = ((want - v.yaw + 512) & 1023) - 512;
-			const bool close_in = !bow && d > stop && (d > 120 || (dd < 0 ? -dd : dd) < 24); // the crossbow: stand and shoot
-			uint32_t k = steer(v, v.foe, close_in);
-			k |= bow ? tilt(v, v.foe, d) : tilt(v, nullptr, 0); // up at it to shoot; level to swing
-			if (--attack_wait <= 0 && (dd < 0 ? -dd : dd) < 24 && !(k & (key_left | key_right)) && (bow ? d < 620 : reach2 < 54 * 54)) {
-				k |= key_attack;
-				attack_wait = 20;
-			}
-			goal_name = name;
-			return k;
-		}
-	}
-	if (!cathedral) {
-		if (!v.held && v.has_oar) {
-			goal = v.oar, stop = 0, name = "oar";
-		} else if (following_bob) {
-			goal = v.present[story::BOB] ? v.actor[story::BOB] : bob_last, stop = 110, name = "bob";
-		} else if (v.step >= story::JEFF_FRED_WALK_TO_POINT_1 && (!v.held || strcmp(v.held, "Sword") != 0) && v.has_sword) {
-			goal = along(to_sword, std::size(to_sword), v.eye), stop = 0, name = "sword"; // Jeff has told of it: to the shack for it
-		} else if (v.step < story::JEFF_FRED_WALK_TO_POINT_3 && v.present[story::JEFF]) {
-			goal = v.actor[story::JEFF], stop = v.step == story::JEFF_WAIT_FOR_PLAYER_1 || v.step == story::JEFF_WAIT_FOR_WEAPON ? 60 : 110, name = "jeff";
-		} else if (v.has_point[story::LOAD_LEVEL_2]) {
-			goal = v.point[story::LOAD_LEVEL_2], stop = 0, name = "cellar";
-		}
-	} else {
-		if ((!v.held || strcmp(v.held, "Crossbow") != 0) && v.has_crossbow) {
-			goal = along(to_crossbow, std::size(to_crossbow), v.eye), stop = 0, name = "crossbow";
-		} else if (v.step < story::GOLEM_DEAD) {
-			goal = along(to_golem, std::size(to_golem), v.eye), stop = 0, name = "golem";
-		} else {
-			goal = along(to_portal, std::size(to_portal), v.eye), stop = 0, name = "portal";
-		}
-	}
-	fight_frames = 0;
-	if (!cathedral && goal && v.eye[1] < -540 * 65536 && goal[1] > -520 * 65536 && goal[0] > -2700 * 65536 &&
-	    goal[0] < -1900 * 65536) {
-		goal = along(to_outpost, std::size(to_outpost), v.eye), stop = 0; // into the outpost by its gate
-	}
-	goal_name = name;
-	if (!goal)
-		return 0;
-	const int64_t d = dist_units(v.eye, goal);
-	if (d <= stop) {
-		stuck_frames = 0;
-		if (goal == bob_last) // Bob fallen: look down at him where he lies
-			return steer(v, goal, false) | tilt(v, bob_last, d);
-		return steer(v, goal, false); // there: face it
-	}
-	(void)face_only;
-	if (const uint32_t t = tilt(v, nullptr, 0)) // level the view again after a fight, then run
-		return t | (steer(v, goal, false) & (key_left | key_right));
-	// Not getting anywhere with the key held: back off to a side, and jump, a while.
-	if (unstick > 0) {
-		unstick--;
-		return (unstick_dir ? key_strafe_l : key_strafe_r) | (unstick > 8 ? key_down : key_up) | (unstick % 10 == 0 ? key_rise : 0);
-	}
-	uint32_t k = steer(v, goal, true);
-	if (k & key_up) {
-		if (dist_units(v.eye, last_pos) < 1)
-			stuck_frames++;
-		else
-			stuck_frames = 0;
-		if (stuck_frames == 6)
-			k |= key_rise; // a jump first
-		if (stuck_frames > 20) {
-			unstick = 24;
-			unstick_dir = (frame_no / 7) & 1;
-			stuck_frames = 0;
-		}
-	}
-	memcpy(last_pos, v.eye, sizeof last_pos);
-	return k;
-}
 } // namespace
 
 namespace cg50 {
@@ -515,19 +313,6 @@ void update() {
 
 namespace {
 uint32_t keys() {
-	if (play_mode) {
-		const uint32_t k = play_keys();
-		if (frame_no % (getenv("SIM_LOG_EVERY") ? atoi(getenv("SIM_LOG_EVERY")) : 30) == 0) {
-			game::autopilot v;
-			game::autopilot_view(v);
-			char dk[32];
-			game::darklings(dk, sizeof dk);
-			printf("frame %d: level %d step %s goal %s at %d %d %d yaw %d pitch %d held %s darklings %s\n", frame_no,
-			       game::current_level(), story::Step_names[v.step], goal_name, v.eye[0] >> 16, v.eye[1] >> 16,
-			       v.eye[2] >> 16, v.yaw, v.pitch, v.held ? v.held : "-", dk);
-		}
-		return k;
-	}
 	if (props_mode) {
 		const int i = frame_no / look_frames, f = frame_no % look_frames;
 		if (i >= static_cast<int>(std::size(prop_looks)))
@@ -567,7 +352,21 @@ uint32_t keys() {
 } // namespace
 
 namespace platform {
-uint32_t actions() { return actions_of(keys()); }
+uint32_t actions() {
+	if (!play_mode)
+		return actions_of(keys());
+	const uint32_t a = autopilot::actions(frame_no);
+	if (frame_no % (getenv("SIM_LOG_EVERY") ? atoi(getenv("SIM_LOG_EVERY")) : 30) == 0) {
+		game::autopilot v;
+		game::autopilot_view(v);
+		char dk[32];
+		game::darklings(dk, sizeof dk);
+		printf("frame %d: level %d step %s goal %s at %d %d %d yaw %d pitch %d held %s darklings %s\n", frame_no,
+		       game::current_level(), story::Step_names[v.step], autopilot::goal_name, v.eye[0] >> 16, v.eye[1] >> 16,
+		       v.eye[2] >> 16, v.yaw, v.pitch, v.held ? v.held : "-", dk);
+	}
+	return a;
+}
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
