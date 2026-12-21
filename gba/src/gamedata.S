@@ -1,5 +1,6 @@
 @ The game's data, read in place from the cartridge: the island and the cathedral (the renderer's
-@ blobs) and their collision hulls, little-endian. The Makefile names the files.
+@ blobs) and their collision hulls, and the resource pack with the sprites (sprites.py --gba),
+@ little-endian. The Makefile names the files.
     .section .rodata
     .align  4
     .global island_blob
@@ -17,3 +18,7 @@ cathedral_blob:
     .global cathedral_hulls
 cathedral_hulls:
     .incbin CATHEDRAL_HULLS
+    .align  4
+    .global resource_pack
+resource_pack:
+    .incbin RESOURCE_PACK

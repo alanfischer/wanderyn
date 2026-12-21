@@ -42,7 +42,27 @@ int column_of(int s, anim a, uint32_t ms);
 // Which direction a sprite facing yaw is seen from, by a camera at eye (1024 to a turn).
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
 // Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the
-// renderer's last frame where it lies on s. Draw the farthest first.
+// renderer's last frame where it lies on s. Draw the farthest first. Not a sheet packed for OBJ
+// hardware (flag_obj): those are the platform's to draw.
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]);
+
+// For a platform that draws the sprites itself (the GBA, with its OBJ hardware).
+constexpr uint16_t flag_add = 1; // a fire: its light is added to what is behind it
+constexpr uint16_t flag_obj = 2; // packed for OBJ hardware: sprites.py --gba
+struct sheet_info {
+	int cell, below; // the cell's pixels across and up, and those under the origin
+	uint16_t flags;
+	const uint16_t * colours; // 16; 0 is never drawn. BGR555 with flag_obj, else RGB565
+};
+bool info_of(int s, sheet_info & out);
+// Column c of sheet s seen from direction d (as sprites.py lays a frame out), or null.
+const uint8_t * frame_of(int s, int c, int d);
+// Where sheet s's cell lands for a thing at feet, in Q16 screen pixels: its top left, and its size
+// across and down. False if it isn't shown: behind, beyond the far plane, or under a pixel.
+struct placed {
+	int64_t left, top, cw, ch;
+	int32_t z; // Q16 view z, for renderer::fog_of
+};
+bool place(const screen & to, int s, const int32_t feet[3], placed & out);
 
 } // namespace sprites

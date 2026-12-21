@@ -1,9 +1,13 @@
 // The check ROM's side of platform_gba.cpp (GBA_CHECK, `make check`): the keys from a script, a
 // clock that moves 1/30 s a frame, and the frames the script marks logged as "SHOT name" for
-// tools/mgba_run.c to save. The script is cg50/sim/main.cpp's, on the GBA's buttons, and its
-// clock is the simulator's, so the walk and the story play out as they do there: the cathedral is
-// entered at the same frame. Before the game, the walk's check on each map (walk.h), logged as
-// WALK_HASH for the Makefile to hold against the PC's.
+// tools/mgba_run.c to save. The scripts are cg50/sim/main.cpp's, on the GBA's buttons, and its
+// clock is the simulator's, so they play out as they do there, one after the other:
+//   walk   from the island's start into the cathedral, which must be entered at the same frame
+//          (frame10NN); before it, the walk's check on each map (walk.h), logged as WALK_HASH for
+//          the Makefile to hold against the PC's
+//   story  the island's story from its start, watched from where the soldiers are (story1NNNN,
+//          with the story's step logged as the simulator prints it)
+//   props  each kind of prop on each map, from four sides (prop1NN)
 //
 // Included by platform_gba.cpp alone, after its own helpers and before its platform functions.
 #pragma once
@@ -18,7 +22,13 @@ struct step {
 	int from, to;
 	uint16_t keys;
 };
-const step script[] = {
+struct put {
+	int frame;
+	int32_t eye[3]; // map units
+	int yaw;
+};
+
+const step walk_script[] = {
 	// The island.
 	{ 0, 10, 0 }, // the player start, the lifeboat, with the key help and the map's name
 	{ 10, 40, key_up }, // run up the shore
@@ -34,18 +44,60 @@ const step script[] = {
 	{ 158, 191, key_up },
 	{ 191, 195, key_up | key_a },
 	{ 195, 205, key_up },
-	{ 205, 206, quit },
 };
-struct put {
-	int frame;
-	int32_t eye[3]; // map units
-	int yaw;
-};
-const put puts[] = {
+const put walk_puts[] = {
 	{ 96, { 1000, 3260, 150 }, 768 },
 };
-const int saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
+const int walk_saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
+constexpr int walk_frames = 205;
 
+// The story: fly, then watch from where the puts put the camera.
+const step story_script[] = {
+	{ 0, 1, key_start },
+};
+const put story_puts[] = {
+	{ 2, { 40, -2768, 60 }, 512 }, // east of Bob, facing Bob: the talk, then the run past
+	{ 560, { 330, -2600, 60 }, 700 }, // by Bob's first point
+	{ 1300, { -2230, -420, 60 }, 279 }, // by Jeff and Fred: they take turns
+	{ 2380, { -2170, -830, 60 }, 500 }, // by their first points, near enough to send them off
+};
+const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
+constexpr int story_frames = 3600;
+
+// The props: for each, the map, then (flying) the camera a few metres from it, saved after 8 frames.
+struct look {
+	int level;
+	int32_t eye[3];
+	int yaw;
+};
+const look prop_looks[] = {
+	{ 0, { -2542, 272, 104 }, 512 }, { 0, { -2672, 402, 104 }, 768 }, // sword
+	{ 0, { -2802, 272, 104 }, 0 }, { 0, { -2672, 142, 104 }, 256 },
+	{ 0, { 882, 2208, 40 }, 512 }, { 0, { 752, 2338, 40 }, 768 }, // talltorch
+	{ 0, { 622, 2208, 40 }, 0 }, { 0, { 752, 2078, 40 }, 256 },
+	{ 0, { 868, -3424, -66 }, 512 }, { 0, { 608, -3164, -66 }, 768 }, // lifeboat
+	{ 0, { 348, -3424, -66 }, 0 }, { 0, { 608, -3684, -66 }, 256 },
+	{ 0, { 642, -3264, -6 }, 512 }, { 0, { 512, -3134, -6 }, 768 }, // oar
+	{ 0, { 382, -3264, -6 }, 0 }, { 0, { 512, -3394, -6 }, 256 },
+	{ 0, { 18, -2800, 88 }, 512 }, { 0, { -112, -2670, 88 }, 768 }, // candle
+	{ 0, { -242, -2800, 88 }, 0 }, { 0, { -112, -2930, 88 }, 256 },
+	{ 0, { -2030, 64, 72 }, 512 }, { 0, { -2160, 194, 72 }, 768 }, // book
+	{ 0, { -2290, 64, 72 }, 0 }, { 0, { -2160, -66, 72 }, 256 },
+	{ 0, { 930, 3056, 88 }, 512 }, { 0, { 800, 3186, 88 }, 768 }, // torch
+	{ 0, { 670, 3056, 88 }, 0 }, { 0, { 800, 2926, 88 }, 256 },
+	{ 1, { 1154, 512, 104 }, 512 }, { 1, { 1024, 642, 104 }, 768 }, // torch
+	{ 1, { 894, 512, 104 }, 0 }, { 1, { 1024, 382, 104 }, 256 },
+	{ 1, { 802, 48, -24 }, 512 }, { 1, { 672, 178, -24 }, 768 }, // talltorch
+	{ 1, { 542, 48, -24 }, 0 }, { 1, { 672, -82, -24 }, 256 },
+	{ 1, { 738, 48, -8 }, 512 }, { 1, { 608, 178, -8 }, 768 }, // crossbow
+	{ 1, { 478, 48, -8 }, 0 }, { 1, { 608, -82, -8 }, 256 },
+};
+constexpr int look_frames = 8;
+constexpr int num_looks = sizeof prop_looks / sizeof prop_looks[0];
+
+enum phase { walking, telling, looking, done };
+phase now = walking;
+bool props_flying = false; // Start pressed since the last map
 int frame_no = 0;
 uint32_t clock = 0;
 bool in_cathedral = false;
@@ -76,44 +128,114 @@ void walk_hashes() {
 
 } // namespace check
 
-namespace platform {
+namespace check {
 
-uint16_t keys() {
-	for (const check::put & p : check::puts)
-		if (p.frame == check::frame_no) {
-			int32_t eye[3];
-			for (int i = 0; i < 3; i++)
-				eye[i] = p.eye[i] << 16;
-			game::place(eye, p.yaw);
-		}
+void place(const int32_t eye_units[3], int yaw) {
+	int32_t eye[3];
+	for (int i = 0; i < 3; i++)
+		eye[i] = eye_units[i] << 16;
+	game::place(eye, yaw);
+}
+
+template <int N, int M>
+uint16_t follow(const step (&script)[N], const put (&puts)[M]) {
+	for (const put & p : puts)
+		if (p.frame == frame_no)
+			place(p.eye, p.yaw);
 	uint16_t held = 0;
-	for (const check::step & s : check::script)
-		if (check::frame_no >= s.from && check::frame_no < s.to)
+	for (const step & s : script)
+		if (frame_no >= s.from && frame_no < s.to)
 			held |= s.keys;
 	return held;
 }
 
+uint16_t look_keys() {
+	const int i = frame_no / look_frames, f = frame_no % look_frames;
+	const look & l = prop_looks[i];
+	if (f == 0 && game::current_level() != l.level) {
+		game::enter(l.level); // walking, at its start
+		props_flying = false;
+	}
+	if (f == 1 && !props_flying) {
+		props_flying = true;
+		return key_start; // fly
+	}
+	if (f == 3)
+		place(l.eye, l.yaw);
+	return 0;
+}
+
+// Shown for two whole frames more, so that mgba_run saves this one.
+void save(const char * name, int n) {
+	log_number(name, n);
+	for (int i = 0; i < 2; i++)
+		wait_vblank();
+}
+
+void next(phase p) {
+	now = p;
+	frame_no = 0;
+	if (p != done)
+		game::enter(game::island); // walking at the island's start, the story at its own, as the simulator starts
+}
+
+} // namespace check
+
+namespace platform {
+
+uint16_t keys() {
+	switch (check::now) {
+	case check::walking:
+		return check::follow(check::walk_script, check::walk_puts);
+	case check::telling:
+		return check::follow(check::story_script, check::story_puts);
+	case check::looking:
+		return check::look_keys();
+	default:
+		return check::quit;
+	}
+}
+
 uint32_t ticks() { return check::clock; }
 
-void present(const sprites::item *, int) {
-	flip();
-	if (!check::in_cathedral && game::current_level() == game::cathedral) {
-		check::in_cathedral = true;
-		check::log_number("CATHEDRAL entered at frame ", check::frame_no);
-	}
-	for (int s : check::saves)
-		if (s == check::frame_no) {
-			check::log_number("SHOT frame", 1000 + s); // frame1009: names that sort
-			// Shown for two whole frames more, so that mgba_run saves this one.
-			for (int i = 0; i < 2; i++) {
-				while (REG_VCOUNT >= 160) {
-				}
-				while (REG_VCOUNT < 160) {
-				}
-			}
+void present(const sprites::item * items, int n) {
+	using namespace check;
+	show(items, n);
+	switch (now) {
+	case walking:
+		if (!in_cathedral && game::current_level() == game::cathedral) {
+			in_cathedral = true;
+			log_number("CATHEDRAL entered at frame ", frame_no);
 		}
-	check::frame_no++;
-	check::clock += 559241; // 1/30 s of the CPU's 2^24 cycles a second, as the simulator's clock
+		for (int s : walk_saves)
+			if (s == frame_no)
+				save("SHOT frame", 1000 + s); // frame1009: names that sort
+		break;
+	case telling:
+		for (int s : story_saves)
+			if (s == frame_no) {
+				char line[64], num[12];
+				char * p = hud::cat(hud::cat(line, "frame "), hud::utoa(s, num));
+				hud::cat(hud::cat(p, ": story step "), hud::utoa(game::story_step(), num));
+				gba::log(line); // as the simulator prints it
+				save("SHOT story", 10000 + s);
+			}
+		break;
+	case looking:
+		if (frame_no % look_frames == look_frames - 1)
+			save("SHOT prop", 100 + frame_no / look_frames);
+		break;
+	default:
+		break;
+	}
+	frame_no++;
+	clock += 559241; // 1/30 s of the CPU's 2^24 cycles a second, as the simulator's clock
+	if (now == walking && frame_no == walk_frames)
+		next(telling);
+	else if (now == telling && frame_no == story_frames)
+		next(looking);
+	else if (now == looking && frame_no == num_looks * look_frames)
+		next(done);
 }
 
 } // namespace platform

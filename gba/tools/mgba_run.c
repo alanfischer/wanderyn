@@ -1,6 +1,6 @@
 // Runs a ROM headless in libmgba: prints the ROM's debug log, and for each "SHOT name" line it
 // logs, saves the screen at the end of the next frame as OUTDIR/name.ppm. Stops at "CHECK DONE",
-// or after max_frames (default 20000: about five and a half minutes of the GBA's), and saves the
+// or after max_frames (default 60000: about seventeen minutes of the GBA's), and saves the
 // last screen as OUTDIR/last.ppm. `make check` runs build/check.gba with it.
 //
 //   mgba_run ROM.gba OUTDIR [max_frames]
@@ -58,7 +58,7 @@ int main(int argc, char ** argv) {
 		fprintf(stderr, "usage: %s ROM OUTDIR [max_frames]\n", argv[0]);
 		return 2;
 	}
-	const int max_frames = argc > 3 ? atoi(argv[3]) : 20000;
+	const int max_frames = argc > 3 ? atoi(argv[3]) : 60000;
 	struct mLogger logger = { .log = on_log, .filter = NULL };
 	mLogSetDefaultLogger(&logger);
 

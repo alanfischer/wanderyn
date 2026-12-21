@@ -1343,6 +1343,7 @@ COLD void set_view(int rows, int focal) {
 
 COLD int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
+COLD bool leaf_in_view(int l) { return l == 0 || leaf_frame[l] == frame; }
 COLD const uint16_t * palette() { return pal; }
 COLD int num_cameras() { return num_cams; }
 #ifdef RENDER_DEPTH

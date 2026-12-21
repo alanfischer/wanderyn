@@ -60,8 +60,12 @@ void set_view(int rows, int focal);
 int view_rows();
 // fb: width x max_rows 16-bit cells, row after row. Each cell is one pixel's palette index, twice.
 void render(const camera & cam, uint16_t * fb);
-// Which leaf the camera is in (0 is the solid outside).
+// Which leaf a point is in (0 is the solid outside).
 int point_leaf(const int32_t pos[3]);
+// Whether the last render could have seen into leaf l (point_leaf's): it was in view from the
+// camera's (the map's PVS). The solid outside, leaf 0, counts as seen. For what is drawn over the
+// frame without a depth buffer (the GBA's sprites), to leave out what is in another room.
+bool leaf_in_view(int l);
 
 #ifdef RENDER_DEPTH
 // Depth testing between the BSP and the ground (the fx-CG50's build; the GBA has no room for it).

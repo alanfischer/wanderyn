@@ -47,8 +47,6 @@ const header * set_of(int s) {
 	return s % per_set < h->sheets ? h : nullptr;
 }
 
-constexpr uint16_t flag_add = 1; // added to what is behind (a fire), not drawn over it
-
 // a + b, each channel held at its brightest, on RGB565.
 inline uint16_t add(uint16_t a, uint16_t b) {
 	const uint32_t r = (a >> 11) + (b >> 11), g = ((a >> 5) & 63) + ((b >> 5) & 63), bl = (a & 31) + (b & 31);
@@ -97,37 +95,66 @@ int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {
 	return ((to_eye - yaw + 64) & 1023) >> 7; // the nearest of 8, row k from k eighths round
 }
 
-void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
+bool info_of(int s, sheet_info & out) {
 	const header * h = set_of(s);
 	if (!h)
-		return;
+		return false;
+	out = sheet_info { h->cell, h->below, h->flags, sheets_of(h)[s % per_set].colours };
+	return true;
+}
+
+const uint8_t * frame_of(int s, int c, int d) {
+	const header * h = set_of(s);
+	if (!h || c < 0 || c >= h->columns)
+		return nullptr;
 	const uint8_t * const blob = reinterpret_cast<const uint8_t *>(h);
+	const uint32_t * table = reinterpret_cast<const uint32_t *>(blob + sheets_of(h)[s % per_set].frames);
+	return blob + table[(h->dirs == 1 ? 0 : d & 7) * h->columns + c];
+}
+
+bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
+	const header * h = set_of(s);
+	if (!h)
+		return false;
 	int32_t v[3];
 	renderer::to_view(feet, v);
 	const int32_t z = v[2];
 	if (z < renderer::near_plane * 4 || z >= renderer::far_plane())
-		return;
-	const sheet & sh = sheets_of(h)[s % per_set];
-	const uint32_t * table = reinterpret_cast<const uint32_t *>(blob + sh.frames);
-	const uint8_t * f = blob + table[(h->dirs == 1 ? 0 : d) * h->columns + c];
-	const bool added = h->flags & flag_add;
-	const int x0 = f[0], w = f[1];
-	if (!w)
-		return;
-	const uint16_t * col_off = reinterpret_cast<const uint16_t *>(f + 2);
-
+		return false;
 	// The feet and the cell's size, in Q16 screen pixels: the renderer's projection, then the
-	// frame's scaling onto the screen.
-	const int rows = renderer::view_rows(), fy = renderer::focal_rows();
-	const int64_t span = h->span;
-	const int64_t fx = (int64_t(60) << 16) + (int64_t(60) * v[0] << 16) / z; // renderer columns
-	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + (int64_t(fy) * v[1] << 16) / z;
+	// frame's scaling onto the screen. One division, 1/z (2^48 / z, under 2^28), the rest by it:
+	// a 64-bit division is slow on these CPUs (1400 cycles on the GBA's).
+	const int fy = renderer::focal_rows();
+	const int64_t r = (int64_t(1) << 48) / z;
+	auto over_z = [r](int64_t x) { return x * r >> 32; }; // Q16 x / z, for |x| under 2^35
+	const int64_t fx = (int64_t(60) << 16) + 60 * over_z(v[0]); // renderer columns
+	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + fy * over_z(v[1]);
 	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
-	const int64_t cw = (60 * span << 16) / z * to.xscale, ch = (fy * span << 16) / z * to.yscale2 / 2;
+	const int64_t size = over_z(h->span); // the cell's size, in Q16 focal lengths
+	const int64_t cw = 60 * size * to.xscale, ch = fy * size * to.yscale2 / 2;
 	if (cw < (1 << 16) || ch < (1 << 16))
-		return; // too far to show
+		return false; // too far to show
+	const int64_t below = ch * ((h->below << 16) / h->cell) >> 16; // the rows under the origin
+	out = placed { sx - cw / 2, sy + below - ch, cw, ch, z };
+	return true;
+}
+
+void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
+	const header * h = set_of(s);
+	placed at;
+	if (!h || (h->flags & flag_obj) || !place(to, s, feet, at))
+		return;
+	const int32_t z = at.z;
+	const sheet & sh = sheets_of(h)[s % per_set];
+	const uint8_t * f = frame_of(s, c, d);
+	const bool added = h->flags & flag_add;
+	if (!f || !f[1])
+		return;
+	const int x0 = f[0], w = f[1];
+	const uint16_t * col_off = reinterpret_cast<const uint16_t *>(f + 2);
+	const int rows = renderer::view_rows();
+	const int64_t left = at.left, top = at.top, cw = at.cw, ch = at.ch;
 	const int cell = h->cell;
-	const int64_t left = sx - cw / 2, top = sy + ch * h->below / cell - ch;
 	const int64_t du = (int64_t(cell) << 32) / cw, dv = (int64_t(cell) << 32) / ch; // Q16 a pixel
 	// The frame's own pixels: the sprite stays inside them.
 	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale;

@@ -4,7 +4,8 @@
 #   make           build/wanderyn.gba: the island and the cathedral and their hulls, in one ROM
 #   make check     the ROM in mGBA, headless (build/check.gba, its scripted twin): the walk's hash
 #                  on each map, which must be the PC's, and frames of a scripted run from the
-#                  island into the cathedral, as build/check/*.ppm and build/check.png
+#                  island into the cathedral, the story and the props, as build/check/*.ppm and
+#                  build/check.png, story.png and props.png
 #   make shots     each map's cameras, rendered on the PC by the same renderer: build/shots.png
 #                  (the cathedral) and build/island_shots.png
 #
@@ -50,7 +51,7 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--
 
 B := build
 OBJS := $(B)/crt0.o $(B)/game.o $(B)/walk.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
-        $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
+        $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
 
 all: $(B)/wanderyn.gba
 
@@ -77,11 +78,19 @@ $(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
 $(B)/island_hulls.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
-# The sprites aren't drawn yet (src/platform_gba.cpp), so the ROM has no resource pack.
-DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin
+# The sprites, for the GBA's OBJ hardware (src/sprites_gba.h): native/maps.mk's SHEETS, in a
+# resource pack (native/src/resources.h) read in place.
+$(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py | $(B)
+	$(PYTHON) $(NT)/sprites.py $< --gba -o $@
+
+$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) -o $@
+
+DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin $(B)/resources.res
 $(B)/gamedata.o: src/gamedata.S $(DATA)
 	$(CC) $(ARCH) -DISLAND_BLOB='"$(B)/island.bin"' -DISLAND_HULLS='"$(B)/island_hulls.bin"' \
-		-DCATHEDRAL_BLOB='"$(B)/cathedral.bin"' -DCATHEDRAL_HULLS='"$(B)/cathedral_hulls.bin"' -c $< -o $@
+		-DCATHEDRAL_BLOB='"$(B)/cathedral.bin"' -DCATHEDRAL_HULLS='"$(B)/cathedral_hulls.bin"' \
+		-DRESOURCE_PACK='"$(B)/resources.res"' -c $< -o $@
 
 HDRS := src/*.h $(NS)/*.h $(B)/tables.h
 
@@ -119,10 +128,12 @@ ifneq ($(GBAFIX),)
 endif
 	@$(CROSS)size $<
 
-# The check: the same ROM with a script for the keys and a clock that moves 1/30 s a frame
-# (GBA_CHECK in src/platform_gba.cpp), run in mGBA by tools/mgba_run.c, which saves the frames
-# the script asks for. The walk's hash on each map comes from the ROM's log and from the PC
-# (../native/pc/walk_hash.cpp), and must agree.
+# The check: the same ROM with the simulator's scripts for the keys and a clock that moves 1/30 s
+# a frame (GBA_CHECK in src/platform_gba.cpp, src/check_gba.h), run in mGBA by tools/mgba_run.c,
+# which saves the frames the scripts ask for: build/check.png (the walk), build/story.png and
+# build/props.png. The walk's hash on each map comes from the ROM's log and from the PC
+# (../native/pc/walk_hash.cpp), and must agree; the story's steps must be the simulator's
+# (tools/story_steps.txt: the lines `cg50_sim ... story` prints).
 $(B)/platform_gba_check.o: src/platform_gba.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -mthumb -DGBA_CHECK -c $< -o $@
 
@@ -149,7 +160,11 @@ check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash
 		echo "the walk's hashes: the GBA and the PC agree" || { echo "WALK_HASH DIFFERS"; exit 1; }
 	@grep -q '^CATHEDRAL' $(B)/check.txt && echo "the story took the player into the cathedral" || \
 		{ echo "THE CATHEDRAL WAS NOT ENTERED"; exit 1; }
+	@diff <(grep '^frame [0-9]*: story step' $(B)/check.txt) tools/story_steps.txt > /dev/null && \
+		echo "the story took the same steps as the simulator's" || { echo "THE STORY DIFFERS"; exit 1; }
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/check.png 3 $(B)/check/frame*.ppm
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/story.png 4 $(B)/check/story*.ppm
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/props.png 4 $(B)/check/prop*.ppm
 
 # Each map's cameras on the PC, by the same renderer: what the GBA draws, pixel for pixel.
 $(B)/native: $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp $(NS)/*.h $(B)/tables.h

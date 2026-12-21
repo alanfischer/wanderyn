@@ -13,11 +13,11 @@ nothing else of either build is here:
 | the frame the renderer draws into, and showing it (`frame`, `present`) | an array in RAM, scaled up onto the 396 × 224 RGB565 screen | mode 4's hidden page, flipped at the vertical blank |
 | the map's palette (`set_palette`) | an RGB565 table for the scaling | the GBA's palette registers |
 | the views (`num_views`, `view_of`, `show_view`) | BIG, GBA, FAST | HALF (rows shown twice), BAR, FULL |
-| the sprites over the frame (`present`'s list) | drawn in software at the screen's resolution, behind nearer walls | not drawn yet: mode 4 is paletted (see `platform_gba.cpp`) |
+| the sprites over the frame (`present`'s list) | drawn in software at the screen's resolution, behind nearer walls | the hardware's sprites (OBJ), scaled by it, over the whole frame (`gba/src/sprites_gba.h`) |
 | the player's actions (`actions`) and the key help (`help`) | a key each | the D-pad, A, B, L, R, Start, and Select chords |
 | the clock (`ticks`, `ticks_to_us`) | a TMU through gint | timers 2 and 3, counting CPU cycles |
 | fast RAM for a map's textures (`texture_ram`) | none: the caches serve them in place | 80 KB of EWRAM |
-| the resource pack (`resource_index`, `load_resource`, `free_ram`) | `Wanderyn.res` beside the add-in, read into RAM | none yet; it would be in the cartridge, read in place |
+| the resource pack (`resource_index`, `load_resource`, `free_ram`) | `Wanderyn.res` beside the add-in, read into RAM | in the cartridge, read in place |
 
 They are plain functions, each defined once by the build's own file: no virtual calls, so the
 layer costs nothing on a 16 MHz ARM. Each build keeps what only its machine has: start-up, the
@@ -45,14 +45,14 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `src/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
 | `src/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the game |
 | `src/cast.h`, `angle.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its props and its fires, and the sprites they show as | the game |
-| `src/sprites.cpp`, `sprites.h` | the sprite sheets, and drawing them in software at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the game; the drawing, the calculator |
+| `src/sprites.cpp`, `sprites.h` | the sprite sheets; where a sprite lands on the screen (`place`); and drawing them in software at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the game; `place`, both; the drawing, the calculator |
 | `src/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`) | the game |
 | `tools/gdsub.py` | a subset of GDScript to C++ (below) | the story |
 | `tests/run.sh` | checks `story_gen.h` is up to date, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`: all must say the same | |
 | `src/host_file.h` | reading a file on the PC | the PC tools, the calculator's simulator |
 | `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` for the calculator | both |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
-| `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet, `--big-endian` for the calculator | the calculator |
+| `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet: `--big-endian` for the calculator, `--gba` as OBJ tiles at a few sizes | both |
 | `tools/resources.py` | blobs into a resource pack, `--big-endian` for the calculator | the calculator |
 | `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob | both |
