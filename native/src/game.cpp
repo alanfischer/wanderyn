@@ -31,8 +31,6 @@ cast::troupe troupe;
 sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for sprites_ahead()
 const char * banner = nullptr; // the map's name, shown a while on entering it
 const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
-uint32_t sprite_bytes = 0; // the resource pack's sprites, for this map
-char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the map's banner
 constexpr int max_loaded = 32;
 const uint8_t * loaded[max_loaded]; // the sheets read for this map, to free for the next
 int num_loaded = 0;
@@ -160,13 +158,10 @@ void draw_hud(renderer::pixel * fb) {
 		    hud::white, over);
 	if (banner_us && banner) {
 		// A third of the way down, or higher in a short view (the GBA's half rows), clear of the help;
-		// not over a caption. Under it, how much the sprites took and what is left.
-		const int y = renderer::view_rows() / 3 < help_y - 24 ? renderer::view_rows() / 3 : help_y - 24;
-		if (!rows || y + 24 <= first_y) {
+		// not over a caption.
+		const int y = renderer::view_rows() / 3 < help_y - 12 ? renderer::view_rows() / 3 : help_y - 12;
+		if (!rows || y + 12 <= first_y)
 			hud::text(fb, (hud::columns - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
-			hud::text(fb, (hud::columns - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
-			    hud::white, over);
-		}
 	}
 	if (help_us)
 		for (int i = 0; i < help_lines; i++)
@@ -325,14 +320,12 @@ bool not_on(int l, const char * name) {
 }
 
 // The sprite sheets in the resource pack that map l uses, loaded in place of the last map's, so
-// that the two maps' together needn't fit. Null, or why there are none or not all; and
-// memory_line says how much they took and how much RAM is left.
+// that the two maps' together needn't fit. Null, or why there are none or not all.
 const char * load_sprites(int l) {
 	sprites::clear();
 	for (int i = 0; i < num_loaded; i++)
 		free_resource(loaded[i]);
 	num_loaded = 0;
-	sprite_bytes = 0;
 	const uint8_t * index = resource_index();
 	int n;
 	const resources::entry * e = resources::entries(index, n);
@@ -347,20 +340,10 @@ const char * load_sprites(int l) {
 				if (const uint8_t * blob = num_loaded < max_loaded ? load_resource(e[i]) : nullptr) {
 					loaded[num_loaded++] = blob;
 					added += sprites::add(blob);
-					sprite_bytes += e[i].size;
 				}
 			}
 		if (added < wanted)
 			missing = "SPRITES DID NOT ALL LOAD";
-	}
-	char num[12];
-	char * p = hud::cat(memory_line, "SPRITES ");
-	p = hud::cat(p, hud::utoa((sprite_bytes + 512) / 1024, num));
-	p = hud::cat(p, "K");
-	if (const uint32_t left = free_ram(); left != UINT32_MAX) {
-		p = hud::cat(p, " RAM FREE ");
-		p = hud::cat(p, hud::utoa(left / 1024, num));
-		hud::cat(p, "K");
 	}
 	return missing;
 }

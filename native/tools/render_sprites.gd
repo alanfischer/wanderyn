@@ -72,11 +72,13 @@ const SHEETS := [
 	# The weapons lie flat on the ground: seen from level they are a sliver (the sword's under half
 	# a pixel thick, so nothing of it was drawn), so they are seen from above, about as the player
 	# looks down at one lying a few metres off. The sword's blade is thinner than a pixel even so:
-	# "bold" draws every pixel it touches, edged in dark (_bolden).
+	# "bold" draws every pixel it touches, edged in dark (_bolden): every weapon is, so that each
+	# reads against the ground and the walls as the sword must.
 	{ "name": "Sword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn", "above": 40.0,
 		"bold": true },
-	{ "name": "Oar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "above": 35.0 },
-	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "above": 30.0 },
+	{ "name": "Oar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "above": 35.0, "bold": true },
+	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "above": 30.0,
+		"bold": true },
 	# The weapons in the player's hand, as the player sees them (player.gd's pickup_item and
 	# weapon.gd's equipped): from its camera, held and then swung or fired. A cell is the right
 	# end of the view, as tall as the view and as wide: the native builds draw it there, over
@@ -85,10 +87,12 @@ const SHEETS := [
 		"bold": true, "anims": [
 			["idle", { "": "hold" }, 1, 1000],
 			["attack", { "": "attack" }, 5, 0, true]] },
-	{ "name": "Heldoar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "held": true, "anims": [
+	{ "name": "Heldoar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "held": true,
+		"bold": true, "anims": [
 			["idle", { "": "hold" }, 1, 1000],
 			["attack", { "": "attack" }, 5, 0, true]] },
-	{ "name": "Heldbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "held": true, "anims": [
+	{ "name": "Heldbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "held": true,
+		"bold": true, "anims": [
 			["idle", { "": "" }, 1, 1000],
 			["attack", { "": "fire" }, 4, 0, true]] },
 	{ "name": "Lifeboat", "folder": "Props", "scene": "res://scenes/entities/lifeboat.tscn" },

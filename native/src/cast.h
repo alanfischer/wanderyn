@@ -290,7 +290,8 @@ struct golem_body {
 			play(want, false);
 	}
 	void play_once(int32_t a) { play(a == golem::ROARING ? sprites::roar : sprites::attack, true); }
-	void roar() {}
+	uint32_t speak_ms = 0; // its "ROAR!" captioned this much longer, as a soldier's line
+	void roar() { speak_ms = golem_once_ms(sprites::roar); }
 	void throw_rock();
 
 	void play(sprites::anim a, bool play_once) {
@@ -720,6 +721,11 @@ public:
 	int caption(char (&out)[caption_rows][caption_cols + 1], int rows_max = caption_rows) const {
 		static const char * const names[] = { "", "BOB: ", "JEFF: ", "FRED: " };
 		rows_max = rows_max < 1 ? 1 : rows_max > caption_rows ? caption_rows : rows_max;
+		if (golem_.here && golem_.speak_ms && !golem_.life.dead) { // its roar, while it lasts: one row
+			strcpy(out[0], "GOLEM: ");
+			strcat(out[0], lines::golem_roar);
+			return 1;
+		}
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			if (!s.here || !s.speak_ms)
@@ -1028,6 +1034,7 @@ private:
 			return;
 		g.life.think(static_cast<int32_t>(dt_ms));
 		g.anim_ms += dt_ms;
+		g.speak_ms = g.speak_ms > dt_ms ? g.speak_ms - dt_ms : 0;
 		if (g.life.dead) {
 			park(g.physical);
 			return;

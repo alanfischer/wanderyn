@@ -13,6 +13,7 @@ signal rock_thrown(rock: Node3D)
 
 const WALK_SPEED_GOLEM: float = 1.75  # 14 units/sec * 0.125 scale
 const ROAR_SOUND: AudioStream = preload("res://assets/sounds/golem_roar.ogg")
+const ROAR_CAPTION_SECONDS := 2.9  # its roar's animation (native/src/cast.h's golem_once_ms)
 const THROW_SOUND: AudioStream = preload("res://assets/sounds/mortar.ogg")
 const ROCK_IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 
@@ -106,6 +107,7 @@ func play_once(anim: int) -> void:
 
 func roar() -> void:
 	_play_roar_sound()
+	StoryManager.show_caption("Golem: " + StoryManager.Lines.GOLEM_ROAR, ROAR_CAPTION_SECONDS)
 
 
 func throw_rock() -> void:
