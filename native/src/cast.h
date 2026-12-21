@@ -1184,9 +1184,16 @@ private:
 		return strcmp(name, "Bob") == 0 ? story::BOB : strcmp(name, "Jeff") == 0 ? story::JEFF
 		     : strcmp(name, "Fred") == 0 ? story::FRED : story::nobody;
 	}
-	// Where the feet are at pos: on the ground, or (without one) the origin's floor.
+	// Where the feet are at pos: on the ground, or (without one) on the map's floor under it, where
+	// the game's creature falls to from its origin. (Not the origin less a hull's 36 units: the
+	// cathedral's darklings and golem stand 16 over their floor, so that sank them 20 units into
+	// it, stuck until pmove let them out.)
 	int32_t feet_at(const int32_t pos[3]) const {
-		return has_ground_ ? ground_trace::height(floor_, pos[0], pos[1]) : pos[2] - (36 << 16);
+		if (has_ground_)
+			return ground_trace::height(floor_, pos[0], pos[1]);
+		int32_t p[3] = { pos[0], pos[1], pos[2] };
+		drop(p);
+		return p[2];
 	}
 	void add_fire(const char * sheet_name, const int32_t at[3]) {
 		const int sheet = sprites::sheet_of(sheet_name);
