@@ -52,7 +52,9 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--
             -specs=nosys.specs
 
 B := build
-OBJS := $(B)/crt0.o $(B)/game.o $(B)/walk.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
+# walk.o before game.o: the templates both instantiate (pmove's tick, hop::lite's traces) are kept
+# from the first object that has them, and walk.o's are its -O3 ARM ones.
+OBJS := $(B)/crt0.o $(B)/walk.o $(B)/game.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
         $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/sound_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
 
 all: $(B)/wanderyn.gba
@@ -128,6 +130,11 @@ $(B)/render.o $(B)/ground.o: $(B)/%.o: $(NS)/%.cpp $(HDRS)
 # Thumb, for all the 32-bit bus it lacks.
 $(B)/walk.o: $(NS)/walk.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -marm -O3 -c $< -o $@
+
+# The game, with the creatures' walks and their line of sight, is ARM too: Thumb has no 32 x 32 -> 64
+# multiply, so each fixed16 product, and each divide by a constant, would be a library call.
+$(B)/game.o: $(NS)/game.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -marm -c $< -o $@
 
 # Everything else is Thumb, in the cartridge.
 $(B)/%.o: $(NS)/%.cpp $(HDRS)

@@ -1212,18 +1212,18 @@ private:
 		if (a > story::PLAYER && a < story::actors)
 			cast_[a].life.hurt(1000);
 	}
-	// Nothing of the map between a and b (the ground, or its solid), at points a few units apart.
+	// Whether the line from a to b meets nothing of the level, the map or the ground: a ray at the
+	// world's geometry only, the bodies left out, as darkling.gd's (collision mask 1).
 	bool clear_line(const int32_t a[3], const int32_t b[3]) const {
-		const int64_t d = distance(a, b, false);
-		const int n = static_cast<int>(d / (8 << 16)) + 1;
-		for (int i = 1; i < n; i++) {
-			const int32_t p[3] = { a[0] + static_cast<int32_t>((int64_t(b[0]) - a[0]) * i / n),
-			                       a[1] + static_cast<int32_t>((int64_t(b[1]) - a[1]) * i / n),
-			                       a[2] + static_cast<int32_t>((int64_t(b[2]) - a[2]) * i / n) };
-			if (renderer::point_leaf(p) == 0 || (has_ground_ && p[2] < ground_trace::height(floor_, p[0], p[1])))
-				return false;
+		if (!world_)
+			return true;
+		using pmove::F;
+		F fa[3], fb[3];
+		for (int i = 0; i < 3; i++) {
+			fa[i] = F::from_raw(a[i]);
+			fb[i] = F::from_raw(b[i]);
 		}
-		return true;
+		return !world_->probe_level(fa, fb).hit;
 	}
 	// A number from lo to hi, Q14 (the darklings' randf_range).
 	int32_t random_q14(int32_t lo, int32_t hi) {
