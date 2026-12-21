@@ -4,8 +4,8 @@
 #   make           build/wanderyn.gba: the island and the cathedral and their hulls, in one ROM
 #   make check     the ROM in mGBA, headless (build/check.gba, its scripted twin): the walk's hash
 #                  on each map, which must be the PC's, and frames of a scripted run from the
-#                  island into the cathedral, the story and the props, as build/check/*.ppm and
-#                  build/check.png, story.png and props.png
+#                  island into the cathedral, the story, the props and the fight, as
+#                  build/check/*.ppm and build/check.png, story.png, props.png and fight.png
 #   make shots     each map's cameras, rendered on the PC by the same renderer: build/shots.png
 #                  (the cathedral) and build/island_shots.png
 #
@@ -89,10 +89,8 @@ $(B)/credits$(1).bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).
 endef
 $(foreach n,$(CREDIT_N),$(eval $(call credit_rule,$(n))))
 
-# Not the held weapons' (held*): the calculator draws them on its screen, which the GBA doesn't.
-GBA_SHEETS := $(filter-out held%,$(SHEETS))
-$(B)/resources.res: $(NT)/resources.py $(foreach s,$(GBA_SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
-	$(PYTHON) $(NT)/resources.py $(foreach s,$(GBA_SHEETS),$(s)=$(B)/sheet_$(s).bin) \
+$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) \
 	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n).bin) -o $@
 
 DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin $(B)/resources.res
@@ -174,6 +172,7 @@ check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/check.png 3 $(B)/check/frame*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/story.png 4 $(B)/check/story*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/props.png 4 $(B)/check/prop*.ppm
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/fight.png 6 $(B)/check/fight*.ppm
 
 # Each map's cameras on the PC, by the same renderer: what the GBA draws, pixel for pixel.
 $(B)/native: $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp $(NS)/*.h $(B)/tables.h

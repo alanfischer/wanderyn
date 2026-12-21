@@ -6,6 +6,9 @@
 // as a mask over the sprite's cell, and once the frame is drawn the sprite goes where the mask is
 // open. A sprite whose leaf the walk never reaches (another room, or hidden whole) isn't drawn.
 //
+// A held weapon (a sheet with flag_screen) isn't in the map: it is drawn last, with no mask, in
+// the square at the view's right end, as tall as the view, as the calculator draws it.
+//
 // Colours: mode 4's pixels are indices into the map's 256 colours, so each of a sheet's 15
 // colours is matched to the nearest of them, after fading it into the fog (in 1/8 steps, cached
 // for each sheet and step). A fire's light is added to the colour under it, and the sum matched
@@ -24,6 +27,9 @@ namespace gba_sprites {
 void ahead(const sprites::item * items, int n);
 // Once the renderer has drawn the frame into fb, before the HUD: draws them into it.
 void draw(uint16_t * fb);
+// The screen's pixels down a row of the view (2: each row shown twice): a held weapon's square is
+// square on the screen.
+void set_row_px(int px);
 // A new map's palette (BGR555): the colours matched to the old one are forgotten.
 void set_palette(const uint16_t * colours);
 

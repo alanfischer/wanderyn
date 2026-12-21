@@ -96,6 +96,7 @@ const view & view_of(int v) { return views[v]; }
 void show_view(int v) {
 	REG_BG2PA = 0x100;
 	REG_BG2PD = views[v].rows == 80 ? 0x80 : 0x100; // show each row twice
+	gba_sprites::set_row_px(views[v].rows == 80 ? 2 : 1);
 	// Whatever the view leaves below it is the status bar: black on both pages.
 	const int from = views[v].rows == 80 ? renderer::max_rows : views[v].rows;
 	for (int p = 0; p < 2; p++) {
