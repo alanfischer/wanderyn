@@ -52,7 +52,6 @@ uint32_t actions() {
 	k.f5 = keydown(KEY_F5);
 	k.f6 = keydown(KEY_F6);
 	k.optn = keydown(KEY_OPTN);
-	k.exe = keydown(KEY_EXE);
 	k.exit = keydown(KEY_EXIT);
 	k.alpha = keydown(KEY_ALPHA);
 	return cg50::actions_of(k);

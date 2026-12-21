@@ -149,8 +149,6 @@ uint32_t actions_of(const keys & k) {
 		a |= act_clock;
 	if (k.optn)
 		a |= act_light;
-	if (k.exe)
-		a |= act_next_camera;
 	if (k.exit)
 		a |= act_quit;
 	return a;
@@ -233,9 +231,9 @@ void show_picture(const resources::image * im, int level) {
 
 const char * help(int line, bool flying) {
 	static const char * const walking[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE 8 JUMP ALPHA WALK",
-		                                    "5 SWING  F4 FLY  EXE NEXT", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
+		                                    "5 SWING  F4 FLY", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
 	static const char * const flight[] = { "ARROWS MOVE  SHIFT LOOK", "4 6 STRAFE  8 2 UP DOWN",
-		                                   "F4 WALK  EXE NEXT CAMERA", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
+		                                   "F4 WALK", "F1-3 F5 VIEW F6 MHZ OPTN LIT" };
 	return line >= 0 && line < 4 ? (flying ? flight : walking)[line] : nullptr;
 }
 

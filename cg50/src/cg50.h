@@ -17,7 +17,7 @@ void update();
 // The calculator's keys as the game's actions, from each key held. MENU, which goes to the
 // calculator's own menu, is the add-in's.
 struct keys {
-	bool up, down, left, right, shift, four, six, eight, two, five, f1, f2, f3, f4, f5, f6, optn, exe, exit, alpha;
+	bool up, down, left, right, shift, four, six, eight, two, five, f1, f2, f3, f4, f5, f6, optn, exit, alpha;
 };
 uint32_t actions_of(const keys & k);
 

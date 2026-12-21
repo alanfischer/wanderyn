@@ -70,7 +70,6 @@ enum key_bits : uint32_t {
 	key_view1 = 1u << 9, // F1
 	key_view2 = 1u << 10, // F2
 	key_view3 = 1u << 11, // F3
-	key_next = 1u << 12, // EXE
 	key_exit = 1u << 13, // EXIT
 	key_mode = 1u << 14, // F4
 	key_walk = 1u << 15, // ALPHA
@@ -98,7 +97,6 @@ uint32_t actions_of(uint32_t k) {
 	c.f5 = k & key_view4;
 	c.f6 = k & key_clock;
 	c.optn = k & key_light;
-	c.exe = k & key_next;
 	c.exit = k & key_exit;
 	c.alpha = k & key_walk;
 	return cg50::actions_of(c);

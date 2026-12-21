@@ -47,7 +47,7 @@ The cathedral ends as the game does, with its golem. It stands till you come wit
 two seconds; as in the game, the rocks can't hurt you. Ten bolts (or many more blows) bring it
 down, its brain the game's own as the darklings' is (`scripts/golem/golem_brain.gd`, C++ here).
 It leaves the portal, and walking into it plays the credits: the game's six screens, each fading
-in, 5 or EXE for the next, and after the last a fade to black, where EXIT leaves.
+in, 5 for the next, and after the last a fade to black, where EXIT leaves.
 
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
@@ -100,7 +100,7 @@ each face one level. See "Depth between buildings and terrain", "Smoothing the t
 | | |
 |---|---|
 | Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
-| PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
+| PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `66e831e64361427f` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
 | SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,995,552-byte add-in (of the 2 MB an add-in may be), using 275,360 bytes of static RAM; 2,089,604 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those, the island start, the darklings, the golem and the credits are built and checked, not yet run on one |
@@ -228,7 +228,6 @@ maps' `WALK_HASH` match. The GBA stays on lite: the cart has no IWRAM left for f
 | F1 / F2 / F3 / F5 | view: BIG, GBA, FAST, SHARP | the same |
 | F6 | the CPU's clock: 232 MHz (the start) or as the calculator had it | the same |
 | OPTN | lighting: the lightmaps (the start) or each face's one level | the same |
-| EXE | in the cathedral: stand at the next camera on a tour of it; in the credits, the next screen | fly to it |
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
