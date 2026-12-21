@@ -85,8 +85,8 @@ func _setup_voice_player() -> void:
 	voice_player = AudioStreamPlayer3D.new()
 	voice_player.bus = "Voice"
 	voice_player.volume_db = 6.0
-	# Position at head height (soldier is ~1.5 units tall after scaling)
-	voice_player.position = Vector3(0, 1.2, 0)
+	# At his mouth (soldier.tscn scales him to about 1.8 m tall)
+	voice_player.position = Vector3(0, 1.6, 0)
 	# 3D audio settings for clear positional sound
 	voice_player.max_distance = 30.0
 	voice_player.unit_size = 2.0  # Sound drops off over shorter distance

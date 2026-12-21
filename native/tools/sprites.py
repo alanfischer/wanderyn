@@ -11,15 +11,15 @@ billboard that looks the same from every side), of square cells; its .json gives
 in pixels and span in metres, `below` (the rows under the thing's origin, which is on the cell's
 middle column), the animations (a name, columns, and ms a column shows), and "blend": "add" for
 a sprite that adds its light to what is behind it (a fire), and "screen": true for one drawn on the
-screen rather than in the world (a held weapon: its one cell is the right end of the view, as tall
-as the view and as wide). The
+screen rather than in the world (a held weapon: its one cell is a square at the view's bottom right,
+as tall as the view, or "reach" times as tall, for one that swings further left). The
 sheets in one OUT must agree on all of that. A pixel is drawn where it is at least half covered,
 in one of its sheet's 15 colours (RGB565, chosen for that sheet), four bits a pixel.
 
 The output, which native/src/sprites.h reads in place (every offset from its start):
 
   header     magic, version, sheets, dirs, columns, cell, anims, below, flags (1: added, 2: on the screen), a pad,
-             span (Q16 map units a cell covers up and across)
+             span (Q16 map units a cell covers up and across; on the screen, the reach, Q16)
   anims      first column, columns, and ms a column shows (a loop), for each animation
   sheets     a name of up to 11 characters (the sheet's file name, capitalised: "Bob"), the
              offset of its frame table, and its 16 colours (0 is never drawn)
@@ -122,7 +122,8 @@ def main():
 
     flags = (FLAG_ADD if info.get("blend") == "add" else 0) | (FLAG_SCREEN if info.get("screen") else 0)
     head = struct.pack(out + "IIHHHHHHHHi", MAGIC, VERSION, len(names), DIRS, COLUMNS, CELL, len(ANIM_NAMES),
-                       info["below"], flags, 0, round(info["span"] * UNITS_PER_METRE * 65536))
+                       info["below"], flags, 0,
+                       round((info.get("reach", 1.0) if info.get("screen") else info["span"] * UNITS_PER_METRE) * 65536))
     columns = {}
     first = 0
     for name, n, ms in info["anims"]:

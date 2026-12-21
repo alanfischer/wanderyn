@@ -147,7 +147,7 @@ constexpr int32_t swirl_up = metre * 9 / 5; // portal_sprite.gd's setup: its mid
 constexpr uint32_t soldier_gone_ms = 5000; // creature.gd's die(): queue_free five seconds on
 // A soldier's fall reaches further forward than his cell, so render_sprites.gd draws it FALL_BACK
 // back along his +Z: drawn this far forward again, it lands where he fell.
-constexpr int32_t soldier_fall_forward = metre * 4 / 5;
+constexpr int32_t soldier_fall_forward = metre * 3 / 5;
 struct soldier {
 	bool here = false;
 	int sheet = -1;

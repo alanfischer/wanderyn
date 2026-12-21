@@ -21,7 +21,7 @@ const MAX_CELL := 240 # rows a column of sprite data can address
 const HELD_CELL := 112 # a held weapon's cell: the view's height, in about half the calculator's pixels
 const HELD_FOV := 75.0 # scenes/player.tscn's camera, top to bottom
 const HELD_ASPECT := 360.0 / 222.0 # the calculator's view, across to down
-const FALL_BACK := 0.8 # metres a soldier's fall (die) is drawn back along his +Z, to fit his cell
+const FALL_BACK := 0.6 # metres a soldier's fall (die) is drawn back along his +Z, to fit his cell
 
 ## name, folder, scene, the entity keys its setup() takes (and properties set after), and its
 ## animations: a name, the
@@ -94,7 +94,7 @@ const SHEETS := [
 			["idle", { "": "hold" }, 1, 1000],
 			["attack", { "": "attack" }, 5, 0, true]] },
 	{ "name": "Heldoar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "held": true,
-		"bold": true, "anims": [
+		"bold": true, "reach": 1.62, "anims": [
 			["idle", { "": "hold" }, 1, 1000],
 			["attack", { "": "attack" }, 5, 0, true]] },
 	{ "name": "Heldbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "held": true,
@@ -203,12 +203,15 @@ func _render(s: Dictionary) -> Array:
 		thing.position = Vector3(0.3, -0.3, -0.5)
 		thing.rotation = Vector3(0, PI, 0)
 		thing.scale *= thing.get("equipped_scale") if "equipped_scale" in thing else 1.0
-		cell = HELD_CELL
+		# A weapon that swings further left (the oar) has a bigger square, `reach` times the
+		# view's height, still at the view's bottom right; its top is above the view's.
+		var reach: float = s.get("reach", 1.0)
+		cell = roundi(HELD_CELL * reach)
 		camera.projection = Camera3D.PROJECTION_FRUSTUM
 		camera.near = 0.05
 		var h := 2.0 * camera.near * tan(deg_to_rad(HELD_FOV / 2.0))
-		camera.size = h
-		camera.frustum_offset = Vector2(h * (HELD_ASPECT - 1.0) / 2.0, 0)
+		camera.size = h * reach
+		camera.frustum_offset = Vector2(h * (HELD_ASPECT - reach) / 2.0, h * (reach - 1.0) / 2.0)
 		camera.transform = Transform3D.IDENTITY
 	else:
 		# The cell: wide enough for the thing turned any way, tall enough for all of it, as the
@@ -275,6 +278,7 @@ func _render(s: Dictionary) -> Array:
 	if held:
 		info["dirs"] = 1
 		info["screen"] = true
+		info["reach"] = s.get("reach", 1.0)
 	for i in anims.size():
 		info["anims"].append([anims[i][0], anims[i][2], ms_of[i]])
 	return [sheet, info]

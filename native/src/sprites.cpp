@@ -20,7 +20,7 @@ struct header {
 	uint16_t sheets, dirs, columns, cell, anims;
 	uint16_t below; // rows of the cell under the thing's origin
 	uint16_t flags, pad;
-	int32_t span; // Q16 map units
+	int32_t span; // Q16 map units; on the screen, the square's side over the view's height (0: 1)
 };
 struct anim_info {
 	uint8_t first, count;
@@ -186,9 +186,11 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
 	const bool on_screen = h->flags & flag_screen;
 	placed at;
-	if (on_screen) { // the square at the view's right end, as tall as the view: nearer than all
-		const int64_t side = int64_t(vy1 - vy0) << 16;
-		at = placed { (int64_t(vx1) << 16) - side, int64_t(vy0) << 16, side, side, renderer::near_plane };
+	if (on_screen) { // a square at the view's bottom right, its span (Q16) times the view's height, 0 for
+		             // as tall as it (taller reaches further left, and above the view): nearer than all
+		const int64_t tall = int64_t(vy1 - vy0) << 16;
+		const int64_t side = h->span > 0 ? tall * h->span >> 16 : tall;
+		at = placed { (int64_t(vx1) << 16) - side, (int64_t(vy1) << 16) - side, side, side, renderer::near_plane };
 	} else if (!place(to, s, feet, at)) {
 		return;
 	}
