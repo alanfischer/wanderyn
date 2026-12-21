@@ -1,4 +1,8 @@
-# Wanderyn on the Casio fx-CG50: the island and cathedral demo
+# Wanderyn on the Casio fx-CG50: the island and the cathedral
+
+The game is shared with the GBA build: it is [../native](../native/README.md)'s `game.cpp`, on
+the calculator's side of `platform.h` (`src/cg50.cpp` and `src/platform_gint.cpp`). What follows
+calls it the demo, as it was when it lived here.
 
 A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Graph 90+E): the
 software renderer the GBA uses ([../native](../native/README.md)) on the calculator's colour
@@ -61,10 +65,10 @@ and terrain" and "Smoothing the terrain" below.
 
 | | |
 |---|---|
-| Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
+| Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,782,504-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM |
+| SH4 build (`fxsdk build-cg`) | Built with no warnings (GCC 13.2, gint 2.11) before the game moved to `native/`: a 1,782,504-byte add-in (of the 2 MB an add-in may be), using 232,048 bytes of static RAM. Not rebuilt since; the simulator and the big-endian check pass, and `platform_gint.cpp` compiles against stand-ins for the gint headers |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -229,26 +233,27 @@ off it. Only the C loops have it, and the GBA build draws exactly as before.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the story (`story.h`, `story_gen.h`, made from the Godot game's `story.gd`), the
-soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
-camera (`flight.h`), the player's world and its numbers
+the game itself (`game.cpp`: the two maps and the way between them, walking and flying, the
+story told, the HUD), the walk (`walk.cpp`), the renderer, ground and HUD, the story (`story.h`,
+`story_gen.h`, made from the Godot game's `story.gd`), the soldiers who play it and their sprites
+(`cast.h`, `sprites.h`), the free camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
-the PC renderers. The renderer and ground differ here only by two calculator-only switches,
+the PC tools. The renderer and ground differ here only by two calculator-only switches,
 `RENDER_DEPTH` and `GROUND_SMOOTH`.
 
-What stays here is what only the calculator has: its screen (scaling 120 columns to 396 × 224,
-RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMake build.
+The game asks its machine for everything through `native/src/platform.h`. What stays here is the
+calculator's answer: its screen (`src/cg50.cpp`: scaling 120 columns to 396 × 224, RGB565, the
+sprites drawn over it, the views and the key help), its keys, clock and resource pack
+(`src/platform_gint.cpp` on the calculator, `sim/main.cpp` on the PC), and the CMake build.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `src/demo.cpp`, `demo.h` | the demo: the island and the cathedral and the way between them, walk and flight, views, scaling onto the screen, HUD |
-| `src/walk.cpp`, `walk.h` | the player between frames, on the shared player's world (`native/src/walk_player.h`) |
-| `src/platform.h` | what the demo needs of a platform: screen, keys, clock |
-| `src/platform_gint.cpp` | the calculator's, on gint; `main()` |
+| `src/cg50.cpp`, `cg50.h` | the calculator's side of `native/src/platform.h` that the add-in and the simulator share: the frame scaled onto the screen with the sprites over it, the views, the keys as the game's actions, the key help |
+| `src/platform_gint.cpp` | the rest of it on gint: the VRAM and its update, the keys, the clock, `Wanderyn.res`; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |
-| `sim/main.cpp` | the PC's: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
+| `sim/main.cpp` | the rest of it on the PC: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
 | `CMakeLists.txt` | the fxSDK build |
 | `Makefile` | the simulator, the big-endian check, the big-endian maps (`make maps-be`, which CMake runs), `make g3a` |
 | `assets-cg/` | the menu icons, 92 × 64, from a render of the nave |

@@ -1,5 +1,10 @@
 # Spike 0c: hop on the ARM7
 
+> Notes from the spikes, with the numbers as they were measured. The game ROM
+> ([README.md](README.md)) builds on this work; the physics, heightfield and lite benches (`make
+> physics-bench`, `hf-bench`, `lite-bench`) and its harness have since been removed for it, and
+> are in the git history before the game ROM.
+
 Spike **0c** from the GBA port plan (`wizardwars/plans/gba_port.md`): run
 [hop](https://github.com/alanfischer/hop)'s `demo_bounce` scene, with rotation off, on the GBA.
 The question is whether the physics fits beside the renderer.

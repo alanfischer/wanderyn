@@ -1,7 +1,6 @@
-// The free camera's controls, one copy for every build that has them: the renderer ROM
-// (gba/src/main_gba.cpp), the walk ROM (gba/src/walk_main.cpp) and the calculator
-// (cg50/src/demo.cpp). Turning and looking up and down, and flying through walls. Each build reads
-// its own keys and clock; the arithmetic is here.
+// The free camera's controls, for the game (game.cpp) on every native build: turning and looking
+// up and down, and flying through walls. The platform gives the actions and the clock; the
+// arithmetic is here.
 //
 // Speeds: half a turn a second, looking up and down at half that, and flying at 256 map units a
 // second. Angles are Q8 (1024 << 8 to a turn); positions Q16 map units.

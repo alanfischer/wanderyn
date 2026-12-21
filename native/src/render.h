@@ -31,7 +31,7 @@ enum profile_bucket {
 };
 
 // Counters for the last frame. spans, segments and pixels (and the cycle buckets) are only
-// counted when profile is on, in a build with RENDER_PROFILE (`make buckets`). Elsewhere the
+// counted when profile is on, in a build with RENDER_PROFILE. Elsewhere the
 // checks are compiled out: at run time they cost the hot paths about 5%.
 struct frame_stats {
 	uint32_t leaves_visible, nodes_walked, nodes_occluded;

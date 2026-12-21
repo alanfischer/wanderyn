@@ -54,7 +54,7 @@ static bool depth_wanted; // keep_depth()
 
 frame_stats stats;
 bool profile = false;
-static uint32_t no_clock() { return 0; }
+COLD static uint32_t no_clock() { return 0; }
 uint32_t (*clock)() = no_clock;
 static uint32_t prof_last;
 // Charge the time since the last tick to bucket b.
@@ -1341,10 +1341,10 @@ COLD void set_view(int rows, int focal) {
 	ground::set_view(rows, focal);
 }
 
-int view_rows() { return vh; }
+COLD int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
-const uint16_t * palette() { return pal; }
-int num_cameras() { return num_cams; }
+COLD const uint16_t * palette() { return pal; }
+COLD int num_cameras() { return num_cams; }
 #ifdef RENDER_DEPTH
 void keep_depth(bool on) { depth_wanted = on; }
 #endif
@@ -1355,11 +1355,11 @@ COLD void to_view(const int32_t p[3], int32_t v[3]) {
 	v[1] = ((q[0] * cD[0] + q[1] * cD[1] + q[2] * cD[2]) >> 2) - cam_view[1];
 	v[2] = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
 }
-int centre_row() { return cy; }
-int focal_rows() { return fy; }
+COLD int centre_row() { return cy; }
+COLD int focal_rows() { return fy; }
 COLD int fog_of(int32_t z) { return z >= fog_start_z && fog_levels ? fog_level_z(z) * 256 / fog_levels : 0; }
-uint16_t fog_colour() { return pal[fog_index]; }
-int32_t far_plane() { return far_z; }
+COLD uint16_t fog_colour() { return pal[fog_index]; }
+COLD int32_t far_plane() { return far_z; }
 
 COLD camera get_camera(int i) {
 	const map::camera & c = cams[i];

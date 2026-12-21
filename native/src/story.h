@@ -1,7 +1,7 @@
 // Wanderyn's story for the native builds: the C++ that native/tools/gdsub.py makes of
 // scripts/story/story.gd (story_gen.h, the one copy of the story's steps and what moves them),
-// and its host here, which is the twin of scripts/story/story_host.gd. The calculator demo
-// (cg50/src/demo.cpp) and its cast (cast.h) run it; Godot runs story.gd itself.
+// and its host here, which is the twin of scripts/story/story_host.gd. The native game (game.cpp,
+// on the calculator and the GBA) and its cast (cast.h) run it; Godot runs story.gd itself.
 //
 // The story only decides. Each think, the game reports what it sees (facts: where the player,
 // the soldiers and the story points are, who is speaking, the golem), and think() moves the

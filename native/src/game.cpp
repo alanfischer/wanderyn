@@ -1,7 +1,8 @@
-// See demo.h. The flight is the one the GBA ROM flies (native/src/flight.h), timed in microseconds
-// rather than GBA cycles. The walk is the shared player (native/src/walk_player.h), through walk.h:
-// the player ticks at 20 Hz and the camera is drawn between the last two ticks.
-#include "demo.h"
+// See game.h. The flight is native/src/flight.h's, timed in microseconds. The walk is the shared
+// player (walk_player.h), through walk.h: the player ticks at 20 Hz and the camera is drawn between
+// the last two ticks. Everything of the machine is platform.h's: the frame and its views, the
+// actions, the clock, the resource pack. On the GBA this file's variables are in EWRAM (gba.ld).
+#include "game.h"
 
 #include <string.h>
 
@@ -15,145 +16,71 @@
 #include "walk.h"
 #include "walk_player.h"
 
-namespace demo {
+namespace game {
 namespace {
-
-using platform::screen_h;
-using platform::screen_w;
-
-// The renderer's frame: renderer::width x max_rows cells, each a palette index twice.
-uint16_t fb[renderer::width * renderer::max_rows];
-uint32_t rgb2[256]; // the map's palette as RGB565, each colour twice: two pixels in one store
 
 level levels[num_levels];
 int level_now = island;
-// The story (native/src/story.h), the game's own: on the island Bob, Jeff and Fred (the cast,
-// native/src/cast.h) talk to the player and walk its points, and at the map's cellar it takes
-// the player into the cathedral. It sees the player (walking, the player's origin; flying, the
-// camera) and the cast.
+// The story (story.h), the game's own: on the island Bob, Jeff and Fred (the cast, cast.h) talk
+// to the player and walk its points, and at the map's cellar it takes the player into the
+// cathedral. It sees the player (walking, the player's origin; flying, the camera) and the cast.
 story::machine<int32_t> tale(story::map_space, story::FIRST_STEP);
 story::facts<int32_t> seen;
 cast::troupe troupe;
+sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for present()
 const char * banner = nullptr; // the map's name, shown a while on entering it
 const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
-uint32_t sprite_bytes = 0; // read into RAM from the resource pack
+uint32_t sprite_bytes = 0; // the resource pack's sprites
 char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the island's banner
 uint32_t banner_us = 0;
 
 int view_index = 0;
 renderer::camera cam;
 flight::aim aim; // finer than cam's yaw and pitch
-// In the cathedral, EXE steps through these benchmark cameras (its busiest views), then the rest.
+// In the cathedral, the next camera steps through these of its cameras (its busiest views), then
+// the rest.
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
 int tour_pos = 0;
 uint32_t last_ticks;
 uint32_t help_us = 4000000; // the key help shows this long at the start
-uint32_t held_before; // keys held last frame, for presses
+uint32_t held_before; // actions held last frame, for presses
 // The last frame's times, for the HUD.
 struct frame_info {
 	uint32_t frame_us, render_us;
 	uint32_t tick_us; // the player's tick, walking (the last frame's mean)
 } info;
 uint32_t fps_frames, fps_us, shown_fps10 = 0; // fps averaged over half a second
-bool flying = false; // walking by default; F4 toggles
+bool flying = false; // walking by default
 uint32_t tick_acc_us; // time not yet ticked
 
-// The map's BGR555 (the GBA's) to RGB565.
-uint16_t to_rgb565(uint16_t c) {
-	uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-	return static_cast<uint16_t>(r << 11 | g << 6 | (g >> 4) << 5 | b);
-}
+using namespace platform;
 
-struct placement {
-	int x0, y0, w, h;
-};
-static_assert(renderer::width % 2 == 0 && platform::screen_w % 2 == 0 &&
-                  (platform::screen_w - renderer::width * 3) / 2 % 2 == 0 &&
-                  (platform::screen_w - renderer::width * 2) / 2 % 2 == 0,
-    "blit writes words: each view's left edge must be even");
-placement place(const view & v) {
-	int w = renderer::width * v.xscale, h = v.rows * v.yscale2 / 2;
-	return placement { (screen_w - w) / 2, (screen_h - h) / 2, w, h };
-}
-
-// Two pixels as one 32-bit store: first at the lower address.
-inline uint32_t two(uint32_t first, uint32_t second) {
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-	return first << 16 | second;
-#else
-	return second << 16 | first;
-#endif
-}
-typedef uint32_t __attribute__((may_alias)) word_alias;
-
-// The renderer's frame onto the screen, scaled; black around it. The border is redrawn every
-// frame because the platform may flip between VRAMs. The image is written a word (two pixels) at a
-// time: the VRAM is word aligned, and so is each view's left edge (an even x0, screen_w even).
-void blit(uint16_t * vram) {
-	const view & v = views[view_index];
-	const placement p = place(v);
-	memset(vram, 0, p.y0 * screen_w * sizeof(uint16_t));
-	memset(vram + (p.y0 + p.h) * screen_w, 0, (screen_h - p.y0 - p.h) * screen_w * sizeof(uint16_t));
-	int prev = -1;
-	for (int dy = 0; dy < p.h; dy++) {
-		uint16_t * row = vram + (p.y0 + dy) * screen_w;
-		memset(row, 0, p.x0 * sizeof(uint16_t));
-		memset(row + p.x0 + p.w, 0, (screen_w - p.x0 - p.w) * sizeof(uint16_t));
-		uint16_t * out = row + p.x0;
-		int sr = dy * 2 / v.yscale2;
-		if (sr == prev) { // the same source row again: copy the one just drawn
-			memcpy(out, out - screen_w, p.w * sizeof(uint16_t));
-			continue;
-		}
-		prev = sr;
-		const uint16_t * in = fb + sr * renderer::width;
-		word_alias * w = reinterpret_cast<word_alias *>(out);
-		if (v.xscale == 3) // two columns, six pixels: three words
-			for (int x = 0; x < renderer::width; x += 2, w += 3) {
-				const uint32_t c0 = rgb2[in[x] & 0xFF], c1 = rgb2[in[x + 1] & 0xFF];
-				w[0] = c0;
-				w[1] = two(c0 & 0xFFFF, c1 & 0xFFFF);
-				w[2] = c1;
-			}
-		else
-			for (int x = 0; x < renderer::width; x++)
-				w[x] = rgb2[in[x] & 0xFF];
-	}
-}
-
-// The arrows, shift held: looking up and down. Unlike the GBA, which has fewer keys, turning
-// still works while looking. dt_us here and below is the frame's time, at most a quarter second.
+// Looking up and down, and turning. dt_us here and below is the frame's time, at most a quarter
+// second.
 void look(uint32_t k, uint32_t dt_us) {
-	using namespace platform;
 	const int32_t turn = flight::turn_for<1000000>(dt_us);
-	if (k & key_shift)
-		aim.tilt(flight::axis(k & key_up, k & key_down), turn);
-	aim.turn(flight::axis(k & key_left, k & key_right), turn);
+	if (k & (act_look_up | act_look_down))
+		aim.tilt(flight::axis(k & act_look_up, k & act_look_down), turn);
+	aim.turn(flight::axis(k & act_turn_left, k & act_turn_right), turn);
 	aim.onto(cam);
 }
 
-// Forward and back on the arrows unless shift is held for looking.
-int forward_of(uint32_t k) {
-	using namespace platform;
-	return (k & key_shift) ? 0 : flight::axis(k & key_up, k & key_down);
-}
+int forward_of(uint32_t k) { return flight::axis(k & act_forward, k & act_back); }
+int side_of(uint32_t k) { return flight::axis(k & act_strafe_right, k & act_strafe_left); }
 
 void fly(uint32_t k, uint32_t dt_us) {
-	using namespace platform;
-	flight::fly(cam, flight::step_for<1000000>(dt_us), forward_of(k), flight::axis(k & key_strafe_r, k & key_strafe_l),
-	    flight::axis(k & key_rise, k & key_sink));
+	flight::fly(cam, flight::step_for<1000000>(dt_us), forward_of(k), side_of(k), flight::axis(k & act_rise, k & act_sink));
 }
 
-// Walking: the player's ticks due since the last frame (three at most, as on the GBA), then the
-// camera between the last two.
+// Walking: the player's ticks due since the last frame (three at most), then the camera between
+// the last two.
 void walk_frame(uint32_t k, uint32_t dt_us) {
-	using namespace platform;
 	tick_acc_us += dt_us;
-	const int forward = forward_of(k), side = flight::axis(k & key_strafe_r, k & key_strafe_l);
+	const int forward = forward_of(k), side = side_of(k);
 	const uint32_t t0 = ticks();
 	const int ran = walk_player::run_due(tick_acc_us, walk::tick_us, 3,
-	    [&] { walk::tick(cam.yaw, forward, side, (k & key_rise) != 0, !(k & key_walk)); });
+	    [&] { walk::tick(cam.yaw, forward, side, (k & act_rise) != 0, !(k & act_walk)); });
 	if (ran)
 		info.tick_us = ticks_to_us(ticks() - t0) / ran;
 	walk::eye_between(walk_player::fraction_of(tick_acc_us, walk::tick_us), cam.pos);
@@ -162,7 +89,7 @@ void walk_frame(uint32_t k, uint32_t dt_us) {
 // "0.8"
 char * ms_text(uint32_t us, char * out) { return hud::tenths((us + 50) / 100, out); }
 
-void draw_hud() {
+void draw_hud(uint16_t * fb) {
 	char line[64], num[16];
 	char * p = hud::cat(line, hud::tenths(shown_fps10, num));
 	p = hud::cat(p, " FPS R");
@@ -172,26 +99,32 @@ void draw_hud() {
 		p = hud::cat(p, ms_text(info.tick_us, num));
 	}
 	p = hud::cat(p, "MS ");
-	p = hud::cat(p, views[view_index].label);
+	p = hud::cat(p, view_of(view_index).label);
 	hud::cat(p, flying ? " FLY" : " WALK");
-	// The text is marked nearest in the depth buffer, so the soldiers drawn later stay behind it.
+#ifdef RENDER_DEPTH
+	// The text is marked nearest in the depth buffer, so the sprites drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
+#else
+	uint16_t * const over = nullptr;
+#endif
 	hud::text(fb, 2, 2, line, hud::white, over);
 	char said[24];
 	if (const char * c = troupe.caption(said))
 		hud::text(fb, (renderer::width - static_cast<int>(strlen(c)) * 4) / 2, renderer::view_rows() - 14, c, hud::white, over);
+	const int help_y = renderer::view_rows() - 36; // the key help's three lines, at the bottom
 	if (banner_us && banner) {
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, renderer::view_rows() / 3, banner,
-		    hud::white, over);
+		// A third of the way down, or higher in a short view (the GBA's half rows), clear of the help.
+		const int y = renderer::view_rows() / 3 < help_y - 24 ? renderer::view_rows() / 3 : help_y - 24;
+		hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
 		if (level_now == island) // how much the sprites took, and what is left
-			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2,
-			    renderer::view_rows() / 3 + 12, memory_line, hud::white, over);
+			hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
+			    hud::white, over);
 	}
 	if (help_us) {
-		int y = renderer::view_rows() - 36;
-		hud::text(fb, 2, y, "ARROWS MOVE  SHIFT LOOK", hud::white, over);
-		hud::text(fb, 2, y + 12, flying ? "4 6 STRAFE  8 2 UP DOWN" : "4 6 STRAFE 8 JUMP ALPHA WALK", hud::white, over);
-		hud::text(fb, 2, y + 24, flying ? "F4 WALK F1-F3 VIEW EXE NEXT" : "F4 FLY F1-F3 VIEW EXE NEXT", hud::white, over);
+		const int y = help_y;
+		for (int i = 0; i < 3; i++)
+			if (const char * h = help(i, flying))
+				hud::text(fb, 2, y + 12 * i, h, hud::white, over);
 	}
 }
 
@@ -256,18 +189,18 @@ void next_camera() {
 	jump_to(level_now == cathedral && n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
 }
 
-// Every sprite sheet in the resource pack, read into RAM. Null, or why there are none or not all.
+// Every sprite sheet in the resource pack. Null, or why there are none or not all.
 const char * load_sprites() {
-	const uint8_t * index = platform::resource_index();
+	const uint8_t * index = resource_index();
 	int n;
 	const resources::entry * e = resources::entries(index, n);
 	if (!e)
-		return "NO WANDERYN.RES: NO SOLDIERS";
+		return "NO SPRITES: SOLDIERS UNSEEN";
 	int wanted = 0, added = 0;
 	for (int i = 0; i < n; i++)
 		if (e[i].kind == resources::kind_sprites) {
 			wanted++;
-			if (const uint8_t * blob = platform::load_resource(e[i])) {
+			if (const uint8_t * blob = load_resource(e[i])) {
 				added += sprites::add(blob);
 				sprite_bytes += e[i].size;
 			}
@@ -283,7 +216,7 @@ bool init(const level & island_level, const level & cathedral_level) {
 	char * p = hud::cat(memory_line, "SPRITES ");
 	p = hud::cat(p, hud::utoa((sprite_bytes + 512) / 1024, num));
 	p = hud::cat(p, "K");
-	if (const uint32_t left = platform::free_ram(); left != UINT32_MAX) {
+	if (const uint32_t left = free_ram(); left != UINT32_MAX) {
 		p = hud::cat(p, " RAM FREE ");
 		p = hud::cat(p, hud::utoa(left / 1024, num));
 		hud::cat(p, "K");
@@ -294,24 +227,26 @@ bool init(const level & island_level, const level & cathedral_level) {
 	if (!enter(island))
 		return false;
 	help_us = 4000000;
-	last_ticks = platform::ticks();
+	last_ticks = ticks();
 	return true;
 }
 
 bool enter(int l) {
-	if (!renderer::init(levels[l].map) || !walk::init(levels[l].map, levels[l].hulls))
+	uint32_t tex_size = 0;
+	uint8_t * tex = texture_ram(tex_size);
+	if (!renderer::init(levels[l].map, tex, tex_size) || !walk::init(levels[l].map, levels[l].hulls))
 		return false;
 	level_now = l;
 	see_points(levels[l].map);
 	troupe.enter(levels[l].map);
+#ifdef RENDER_DEPTH
 	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls
+#endif
 	if (l == island)
 		tale.set_step(story::FIRST_STEP);
-	const uint16_t * pal = renderer::palette();
-	for (int i = 0; i < 256; i++)
-		rgb2[i] = to_rgb565(pal[i]) * 0x10001u;
+	set_palette(renderer::palette());
 	set_view(view_index); // renderer::init sets its own
-	tour_pos = -1; // EXE then tours the map's cameras
+	tour_pos = -1; // the next camera then tours the map's cameras
 	flying = false;
 	jump_to(0); // the player start, as in the game: on the island, the lifeboat at its south tip
 	banner = l == island ? (sprites_missing ? sprites_missing : "THE ISLAND") : "THE CATHEDRAL";
@@ -325,7 +260,8 @@ int story_step() { return tale.get_step(); }
 
 void set_view(int v) {
 	view_index = v;
-	renderer::set_view(views[v].rows, views[v].focal);
+	renderer::set_view(view_of(v).rows, view_of(v).focal);
+	show_view(v);
 }
 
 void place(const int32_t eye[3], int yaw) {
@@ -344,7 +280,6 @@ void jump_to(int i) {
 }
 
 bool frame() {
-	using namespace platform;
 	uint32_t now = ticks();
 	info.frame_us = ticks_to_us(now - last_ticks);
 	last_ticks = now;
@@ -357,20 +292,22 @@ bool frame() {
 	help_us = help_us > info.frame_us ? help_us - info.frame_us : 0;
 	banner_us = banner_us > info.frame_us ? banner_us - info.frame_us : 0;
 
-	uint32_t k = keys();
-	uint32_t pressed = k & ~held_before;
+	const uint32_t k = actions();
+	const uint32_t pressed = k & ~held_before;
 	held_before = k;
-	if (k & key_exit)
+	if (k & act_quit)
 		return false;
-	if (pressed & key_view1)
-		set_view(0);
-	if (pressed & key_view2)
-		set_view(1);
-	if (pressed & key_view3)
-		set_view(2);
-	if (pressed & key_mode)
+	const int views = num_views();
+	for (int v = 0; v < views && v < 4; v++)
+		if (pressed & (act_view_0 << v))
+			set_view(v);
+	if (pressed & act_view_next)
+		set_view((view_index + 1) % views);
+	if (pressed & act_view_prev)
+		set_view((view_index + views - 1) % views);
+	if (pressed & act_fly)
 		set_flying(!flying);
-	if (pressed & key_next)
+	if (pressed & act_next_camera)
 		next_camera();
 	const uint32_t dt_us = info.frame_us < 250000 ? info.frame_us : 250000; // a stall moves a quarter second
 	look(k, dt_us);
@@ -381,18 +318,13 @@ bool frame() {
 	if (tell_story(dt_us))
 		enter(cathedral); // into the cathedral, as the game does
 
+	uint16_t * const fb = platform::frame();
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
 	info.render_us = ticks_to_us(ticks() - t0);
-	draw_hud();
-	uint16_t * const screen = vram();
-	blit(screen);
-	// The soldiers at the screen's own resolution, over the frame where blit() put it.
-	const view & v = views[view_index];
-	const placement p = place(v);
-	troupe.draw(sprites::screen { screen, screen_w, p.x0, p.y0, v.xscale, v.yscale2 }, cam.pos);
-	present();
+	draw_hud(fb);
+	present(shown, troupe.visible(cam.pos, shown));
 	return true;
 }
 
-} // namespace demo
+} // namespace game

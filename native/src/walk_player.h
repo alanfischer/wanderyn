@@ -1,7 +1,8 @@
-// The walking player's world, one copy for every build that walks: the GBA walk ROM and its PC
-// check (gba/src/walk_main.cpp) and the calculator (cg50/src/walk.cpp). pmove-godot's player move
-// (pmove.h) in fixed16, its traces through a hop::lite world (pmove_lite.h) whose traceable is the
-// level (lite_world.h): the map's BSP hulls and, on the island, its ground.
+// The walking player's world, for the walk (walk.cpp) of every native build: the game on the GBA,
+// the calculator and its simulator, and the walk's check on the PC (pc/walk_hash.cpp).
+// pmove-godot's player move (pmove.h) in fixed16, its traces through a hop::lite world
+// (pmove_lite.h) whose traceable is the level (lite_world.h): the map's BSP hulls and, on the
+// island, its ground.
 //
 // Nothing here is a global: each build keeps the level and the lite world where it wants them (the
 // GBA in EWRAM), built in place, since as globals with constructors they would need static

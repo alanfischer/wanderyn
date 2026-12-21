@@ -42,9 +42,10 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/mapdata.S PROPERTIES
   OBJECT_DEPENDS "${ISLAND_BLOB};${ISLAND_HULLS};${CATHEDRAL_BLOB};${CATHEDRAL_HULLS}")
 
 set(SOURCES
-  src/demo.cpp
-  src/walk.cpp
+  src/cg50.cpp
   src/platform_gint.cpp
+  ${NATIVE}/src/game.cpp
+  ${NATIVE}/src/walk.cpp
   ${NATIVE}/src/render.cpp
   ${NATIVE}/src/ground.cpp
   ${NATIVE}/src/hud.cpp

@@ -14,6 +14,13 @@ namespace sprites {
 constexpr int dirs = 8;
 enum anim : uint8_t { idle, run, talk, anims };
 
+// One sprite of a frame, as the game hands it to the platform (platform.h's present): column
+// column of sheet sheet, seen from direction dir, its origin at feet (Q16 map units).
+struct item {
+	int sheet, column, dir;
+	int32_t feet[3];
+};
+
 // Where the renderer's frame is on an RGB565 screen: as the calculator's blit scales it.
 struct screen {
 	uint16_t * px;

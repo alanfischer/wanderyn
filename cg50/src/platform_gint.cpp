@@ -1,5 +1,7 @@
-// The fx-CG50 side, on gint (the fxSDK's kernel): its VRAM and dupdate(), its keyboard, and a
-// TMU through gint's profiler for the clock. Built by CMakeLists.txt, with `fxsdk build-cg`.
+// The fx-CG50 add-in's side of platform.h, on gint (the fxSDK's kernel): its VRAM and dupdate(),
+// its keyboard, a TMU through gint's profiler for the clock, and Wanderyn.res from the storage
+// memory. The screen, the views and the key help are cg50.cpp's, shared with the simulator. Built
+// by CMakeLists.txt, with `fxsdk build-cg`.
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
@@ -9,59 +11,45 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include "demo.h"
+#include "cg50.h"
+#include "game.h"
 #include "platform.h"
 
 // mapdata.S: the island and the cathedral and their hulls, --big-endian.
 extern "C" const uint8_t island_blob[], island_hulls[], cathedral_blob[], cathedral_hulls[];
 
+namespace cg50 {
+uint16_t * vram() { return gint_vram; }
+void update() { dupdate(); }
+} // namespace cg50
+
 namespace platform {
 
-uint16_t * vram() { return gint_vram; }
-
-void present() { dupdate(); }
-
-uint32_t keys() {
+uint32_t actions() {
 	clearevents(); // brings keydown() up to date
-	uint32_t k = 0;
-	if (keydown(KEY_UP))
-		k |= key_up;
-	if (keydown(KEY_DOWN))
-		k |= key_down;
-	if (keydown(KEY_LEFT))
-		k |= key_left;
-	if (keydown(KEY_RIGHT))
-		k |= key_right;
-	if (keydown(KEY_SHIFT))
-		k |= key_shift;
-	if (keydown(KEY_4))
-		k |= key_strafe_l;
-	if (keydown(KEY_6))
-		k |= key_strafe_r;
-	if (keydown(KEY_8))
-		k |= key_rise;
-	if (keydown(KEY_2))
-		k |= key_sink;
-	if (keydown(KEY_F1))
-		k |= key_view1;
-	if (keydown(KEY_F2))
-		k |= key_view2;
-	if (keydown(KEY_F3))
-		k |= key_view3;
-	if (keydown(KEY_EXE))
-		k |= key_next;
-	if (keydown(KEY_EXIT))
-		k |= key_exit;
-	if (keydown(KEY_F4))
-		k |= key_mode;
-	if (keydown(KEY_ALPHA))
-		k |= key_walk;
 	if (keydown(KEY_MENU)) {
-		gint_osmenu(); // the calculator's main menu; the demo carries on when it comes back
+		gint_osmenu(); // the calculator's main menu; the game carries on when it comes back
 		clearevents();
 		return 0;
 	}
-	return k;
+	cg50::keys k;
+	k.up = keydown(KEY_UP);
+	k.down = keydown(KEY_DOWN);
+	k.left = keydown(KEY_LEFT);
+	k.right = keydown(KEY_RIGHT);
+	k.shift = keydown(KEY_SHIFT);
+	k.four = keydown(KEY_4);
+	k.six = keydown(KEY_6);
+	k.eight = keydown(KEY_8);
+	k.two = keydown(KEY_2);
+	k.f1 = keydown(KEY_F1);
+	k.f2 = keydown(KEY_F2);
+	k.f3 = keydown(KEY_F3);
+	k.f4 = keydown(KEY_F4);
+	k.exe = keydown(KEY_EXE);
+	k.exit = keydown(KEY_EXIT);
+	k.alpha = keydown(KEY_ALPHA);
+	return cg50::actions_of(k);
 }
 
 // Wanderyn.res is read with the OS's filesystem, which gint reaches only from the OS's world.
@@ -145,7 +133,7 @@ uint32_t ticks_to_us(uint32_t t) {
 
 int main() {
 	prof_init();
-	if (!demo::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls })) {
+	if (!game::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls })) {
 		dclear(C_BLACK);
 		dtext(4, 4, C_WHITE, "Wanderyn: the map blob was rejected.");
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");
@@ -154,7 +142,7 @@ int main() {
 		prof_quit();
 		return 1;
 	}
-	while (demo::frame()) {
+	while (game::frame()) {
 	}
 	prof_quit();
 	return 1;

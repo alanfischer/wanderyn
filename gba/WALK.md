@@ -1,5 +1,9 @@
 # Walking a map: renderer, trace and player move in one frame
 
+> Notes from the spikes, with the numbers as they were measured. The game ROM
+> ([README.md](README.md)) builds on this work; the walk ROM (`make walk`, `walk-bench`) and its
+> harness have since been removed for it, and are in the git history before the game ROM.
+
 This is the first step of the GBA port plan's Phase 2 (`wizardwars/plans/gba_port.md`), whose exit is
 "one player runs, jumps and casts around ww_2fort on a real Micro". It puts the three spikes into one
 ROM:

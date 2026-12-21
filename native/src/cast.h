@@ -226,14 +226,18 @@ public:
 		}
 	}
 
-	// The soldiers' and props' sprites over the renderer's last frame, on the screen, the
-	// farthest first.
-	void draw(const sprites::screen & to, const int32_t eye[3]) const {
+	// The most sprites visible() gives: every soldier and prop.
+	static constexpr int max_visible = story::actors + max_props;
+
+	// The soldiers' and props' sprites as seen from eye, the farthest first, into out (room for
+	// max_visible): what the platform draws over the frame (platform.h's present). Returns how
+	// many.
+	int visible(const int32_t eye[3], sprites::item * out) const {
 		struct item {
 			int sheet, column, yaw;
 			const int32_t * pos;
 			int64_t dist;
-		} items[story::actors + max_props];
+		} items[max_visible];
 		int n = 0;
 		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
 			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
@@ -252,8 +256,14 @@ public:
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
 				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
 				    props_[i].yaw, props_[i].pos);
-		for (int i = 0; i < n; i++)
-			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
+		for (int i = 0; i < n; i++) {
+			sprites::item & o = out[i];
+			o.sheet = items[i].sheet;
+			o.column = items[i].column;
+			o.dir = sprites::dir_of(items[i].yaw, items[i].pos, eye);
+			memcpy(o.feet, items[i].pos, sizeof o.feet);
+		}
+		return n;
 	}
 
 	// "BOB: LINE 2" while someone speaks, else null.
