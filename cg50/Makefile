@@ -42,9 +42,9 @@ MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
 # The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
-# soldiers', props' and fires' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
+# soldiers', darklings', golem's, props' and fires' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
 # has rendered from the game's scenes into these folders.
-SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire ../assets/sprites/Darkling
+SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire ../assets/sprites/Darkling ../assets/sprites/Golem
 SHEETS := $(basename $(notdir $(foreach d,$(SPRITE_DIRS),$(wildcard $(d)/*.png))))
 vpath %.png $(SPRITE_DIRS)
 vpath %.json $(SPRITE_DIRS)
@@ -84,11 +84,25 @@ $(B)/sheet_%_le.bin: %.png %.json $(NT)/sprites.py | $(B)
 $(B)/sheet_%_be.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< --big-endian -o $@
 
-$(RES_LE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_le.bin)
-	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_le.bin) -o $@
+# The credits' six screens, in the order the game shows them (story_manager.gd's: its fifth and
+# sixth pictures the other way round), as credits1 to credits6.
+CREDITS := 1 2 3 4 6 5
+CREDIT_N := 1 2 3 4 5 6
+define credit_rule
+$(B)/credits$(1)_le.bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)
+	$(PYTHON) $(NT)/image.py $$< -o $$@
+$(B)/credits$(1)_be.bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)
+	$(PYTHON) $(NT)/image.py $$< --big-endian -o $$@
+endef
+$(foreach n,$(CREDIT_N),$(eval $(call credit_rule,$(n))))
 
-$(RES_BE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_be.bin)
-	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_be.bin) --big-endian -o $@
+$(RES_LE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_le.bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n)_le.bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_le.bin) \
+	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n)_le.bin) -o $@
+
+$(RES_BE): $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s)_be.bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n)_be.bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s)_be.bin) \
+	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n)_be.bin) --big-endian -o $@
 
 $(B)/cg50_sim: $(SRCS) $(HDRS)
 	$(HOSTCXX) $(FLAGS) $(SRCS) -o $@

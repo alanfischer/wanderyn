@@ -1,0 +1,40 @@
+# The golem stands till the player is within ten metres, roars (and can't be hurt till the roar is
+# over), walks at them from further off, throws from within range (the rock 0.7 s in, then two
+# seconds before the next), and does nothing once fallen.
+brain golem
+sense target 0
+think 0.1
+sense target 1
+sense distance 12.0
+think 0.1
+can_be_hurt
+sense distance 9.0
+think 0.1
+can_be_hurt
+think 0.1
+can_be_hurt
+sense over 1
+think 0.1
+can_be_hurt
+sense distance 11.0
+sense over 0
+think 0.1
+sense distance 8.0
+think 0.1
+attacking
+think 0.4
+think 0.4
+think 0.4
+sense over 1
+think 0.1
+think 0.5
+think 0.5
+think 0.5
+think 0.5
+sense target 0
+think 0.1
+sense target 1
+think 0.1
+fall
+think 0.1
+attacking

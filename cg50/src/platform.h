@@ -41,9 +41,10 @@ uint32_t ticks_to_us(uint32_t ticks); // a difference of ticks() in microseconds
 
 // The resource pack (native/src/resources.h; on the calculator, Wanderyn.res beside the add-in):
 // its header and entries, in RAM, or null if there is none. And an entry's data, read into RAM,
-// where it stays; null if it can't be.
+// where it stays till it is freed; null if it can't be.
 const uint8_t * resource_index();
 const uint8_t * load_resource(const resources::entry & e);
+void free_resource(const uint8_t * data);
 // Bytes of RAM still free for more (UINT32_MAX where it isn't counted, as on the PC).
 uint32_t free_ram();
 

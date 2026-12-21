@@ -13,8 +13,9 @@ namespace sprites {
 
 constexpr int dirs = 8;
 // The animations a sheet can have (sprites.py's ANIM_NAMES): a sheet without one plays its first.
-// The darklings' roll, stand, attack, leap and die play once.
-enum anim : uint8_t { idle, run, talk, roll, stand, attack, leap, die, anims };
+// The darklings' roll, stand, attack, leap and die play once, and the golem's roar, attack (its
+// throw) and die.
+enum anim : uint8_t { idle, run, talk, roll, stand, attack, leap, die, roar, anims };
 
 // Where the renderer's frame is on an RGB565 screen: as the calculator's blit scales it.
 struct screen {

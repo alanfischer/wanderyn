@@ -9,7 +9,8 @@ extends SceneTree
 ## It writes assets/sprites/<Folder>/<name>.png and a .json beside it for each entry in SHEETS: 8
 ## rows, one for each direction the thing is seen from (row k: from k * 45 degrees counterclockwise
 ## of its local +Z, seen from above), and a column for each frame of its animations, in order. A
-## cell is square, about DENSITY metres a pixel (the calculator's screen pixels at talking distance),
+## cell is square, about DENSITY metres a pixel (the calculator's screen pixels at talking distance;
+## a sheet's "density" overrides it),
 ## and big enough for the thing seen from any side; its origin is on the cell's middle column,
 ## `below` rows above the bottom. The .json gives the cell's span (metres), `below` and the
 ## animations' columns and ms a column. native/tools/sprites.py turns each sheet into sprite data.
@@ -51,6 +52,16 @@ const SHEETS := [
 			["attack", { "": "attack1" }, 3, 242, true],
 			["leap", { "": "attack2" }, 3, 322, true],
 			["die", { "": "dieForward" }, 3, 322, true]] },
+	# The golem, the cathedral's: its roar, throw and fall play once. It is coarser than the rest
+	# (big as it is, it still shows fine), and fewer frames, so that it fits in RAM with the
+	# cathedral's props.
+	{ "name": "Golem", "folder": "Golem", "scene": "res://scenes/entities/golem.tscn",
+		"density": 2.2 / 48.0, "anims": [
+			["idle", { "": "stand" }, 1, 1000],
+			["run", { "": "walk" }, 4, 242],
+			["roar", { "": "roar" }, 3, 967, true],
+			["attack", { "": "throw" }, 3, 322, true],
+			["die", { "": "die" }, 2, 484, true]] },
 	{ "name": "Torch", "folder": "Props", "scene": "res://scenes/entities/torch.tscn", "hide": ["Flame"] },
 	{ "name": "Talltorch", "folder": "Props", "scene": "res://scenes/entities/talltorch.tscn" },
 	{ "name": "Candle", "folder": "Props", "scene": "res://scenes/entities/candle.tscn" },
@@ -150,7 +161,7 @@ func _render(s: Dictionary) -> Array:
 		reach = max(reach, Vector2(corner.x, corner.z).length())
 	var lo := minf(box.position.y, 0.0)
 	var span: float = s.get("span", maxf(2.0 * reach, box.end.y - lo) * 1.04)
-	var cell := mini(MAX_CELL, ceili(span / DENSITY))
+	var cell := mini(MAX_CELL, ceili(span / s.get("density", DENSITY)))
 	var below := clampi(ceili(-lo / span * cell), 0, cell / 2)
 	viewport.size = Vector2i(cell * SS, cell * SS)
 	camera.size = span

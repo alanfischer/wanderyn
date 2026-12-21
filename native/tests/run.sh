@@ -12,6 +12,7 @@
 #   - with Godot (GODOT=path, or godot on the path), all of those through story.gd itself, which
 #     must say the same as the C++;
 #   - the game objects' brains the same way (the darkling's, scripts/darkling/darkling_brain.gd,
+#     the golem's, scripts/golem/golem_brain.gd,
 #     and scripts/brains/' pickup, weapon and health): their C++ (native/src/*_gen.h) up to date,
 #     and each scenario in brains/ and FUZZ random ones (brain_fuzz.py) through it and, with
 #     Godot, through the GDScript, on a body that does as each scenario says it senses;
@@ -63,6 +64,7 @@ gdsub_brain() { # script namespace
     python3 "$root/native/tools/gdsub.py" "$root/$1" "$root/native/src/$2_gen.h" --namespace "$2" --forward --check
 }
 gdsub_brain scripts/darkling/darkling_brain.gd darkling
+gdsub_brain scripts/golem/golem_brain.gd golem
 for b in pickup weapon health; do
     gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
 done
@@ -119,4 +121,4 @@ if [ "$fails" -gt 0 ]; then
     exit 1
 fi
 echo "story: ${#scenarios[@]} scenarios and $fuzz random ones say the same, through $played"
-echo "brains (darkling, pickup, weapon, health): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"
+echo "brains (darkling, golem, pickup, weapon, health): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"

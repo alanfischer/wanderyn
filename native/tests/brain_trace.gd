@@ -1,6 +1,7 @@
 extends SceneTree
 ## Plays brain scenarios (native/tests/brains/*.scenario) through the game objects' brains as
-## Godot runs them (scripts/darkling/darkling_brain.gd, scripts/brains/*_brain.gd), on a body that
+## Godot runs them (scripts/darkling/darkling_brain.gd, scripts/golem/golem_brain.gd,
+## scripts/brains/*_brain.gd), on a body that
 ## answers what each scenario says it senses and writes down what the brain has it do: the same
 ## trace native/tests/brain_trace.cpp writes for their C++. ./run.sh compares them.
 ##
@@ -10,6 +11,7 @@ extends SceneTree
 
 const BRAINS := {
 	"darkling": "scripts/darkling/darkling_brain.gd",
+	"golem": "scripts/golem/golem_brain.gd",
 	"pickup": "scripts/brains/pickup_brain.gd",
 	"weapon": "scripts/brains/weapon_brain.gd",
 	"health": "scripts/brains/health_brain.gd",
@@ -51,6 +53,10 @@ class FakeBody:
 	func strike() -> void: _note("strike")
 	func leap() -> void: _note("leap")
 	func hurt_target(reach: float) -> void: _note("hurt_target %.3f" % reach)
+	# The golem's (and the darkling's above).
+	func play_once(anim: int) -> void: _note("play_once " + anim_names[anim])
+	func roar() -> void: _note("roar")
+	func throw_rock() -> void: _note("throw_rock")
 	# The pickup's.
 	func toucher_alive() -> bool: return _on("alive")
 	func give() -> bool:
@@ -95,10 +101,11 @@ func _play(path: String) -> Variant:
 	var body := FakeBody.new()
 	body.anim_names = scripts.darkling.Anim.keys()
 	var mind = scripts.darkling.new()
+	var boss = scripts.golem.new()
 	var grab = scripts.pickup.new()
 	var blow = scripts.weapon.new()
 	var life = scripts.health.new()
-	for brain in [mind, grab, blow, life]:
+	for brain in [mind, boss, grab, blow, life]:
 		brain.body = body
 	var kind := ""
 	var trace := ""
@@ -109,6 +116,7 @@ func _play(path: String) -> Variant:
 		var c := w[0]
 		if c == "brain":
 			kind = w[1]
+			body.anim_names = (scripts.golem if kind == "golem" else scripts.darkling).Anim.keys()
 			continue
 		if c == "sense":
 			if w[1] == "health":
@@ -126,6 +134,23 @@ func _play(path: String) -> Variant:
 					trace += scripts.darkling.State.keys()[mind.state] + ":" + (body.did if body.did else " -") + "\n"
 				"attacking":
 					trace += "attacking %d\n" % (1 if mind.attacking() else 0)
+				_:
+					printerr("brain_trace.gd: can't read: ", line)
+					return null
+			continue
+		if kind == "golem":
+			match c:
+				"think":
+					body.did = ""
+					boss.think(float(w[1]))
+					trace += scripts.golem.State.keys()[boss.state] + ":" + (body.did if body.did else " -") + "\n"
+				"attacking":
+					trace += "attacking %d\n" % (1 if boss.attacking() else 0)
+				"can_be_hurt":
+					trace += "can_be_hurt %d\n" % (1 if boss.can_be_hurt() else 0)
+				"fall":
+					boss.fall()
+					trace += "fall: " + scripts.golem.State.keys()[boss.state] + "\n"
 				_:
 					printerr("brain_trace.gd: can't read: ", line)
 					return null

@@ -38,6 +38,13 @@ the game, they can't hurt you; a soldier falls to one blow or bolt, and is gone.
 Picking up, the swing and how a blow lands are the game's own rules too, shared the same way
 (`scripts/brains/`: a pickup's, a weapon's and a creature's health).
 
+The cathedral ends as the game does, with its golem. It stands till you come within 10 m, roars
+(it can't be hurt till the roar is over), then walks at you and, from 10 m, throws a rock every
+two seconds; as in the game, the rocks can't hurt you. Ten bolts (or many more blows) bring it
+down, its brain the game's own as the darklings' is (`scripts/golem/golem_brain.gd`, C++ here).
+It leaves the portal, and walking into it plays the credits: the game's six screens, each fading
+in, 5 or EXE for the next, and after the last a fade to black, where EXIT leaves.
+
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
 candle, the book, the sword, the oar, the crossbow and the lifeboat, on both maps. The sword, the
@@ -49,20 +56,24 @@ what is behind them.
 
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
-(about 47 KB each, 15 colours to a soldier), the darkling (96 KB), each prop (88 KB for all nine,
-the portal 53 KB of it) and each fire (10 KB for the three): 336 KB. Every sheet is drawn at
-80 pixels to 2.2 m, and the soldiers run in 4 frames and talk in 2, so that the darklings fit
-too. It is where more models' sprites go later (`native/src/resources.h`, written by
-`native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
-about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
-100 KB to spare; under the island's name at the start, the add-in shows how much the sprites
-took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
-the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
+(about 47 KB each, 15 colours to a soldier), the darkling (96 KB), the golem (178 KB), each prop
+(88 KB for all nine, the portal 53 KB of it) and each fire (10 KB for the three), and the six
+credits screens (25 KB each, 224 × 224 in 16 colours, `native/tools/image.py`): 650 KB. Every
+sheet is drawn at 80 pixels to 2.2 m (the golem, at 48, is coarser), and the soldiers run in 4
+frames and talk in 2, so that the darklings fit too. It is where more models' sprites go later
+(`native/src/resources.h`, written by `native/tools/resources.py`). Each map reads the sheets it
+uses into RAM as it loads, in place of the last map's: the island 328 KB (no golem), the
+cathedral 363 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
+of RAM free after the add-in's own and the screen's, so they should fit with some 50 KB to spare
+in the cathedral; under each map's name as it loads, the add-in shows how much its sprites took
+and how much RAM is left. Without the pack the soldiers still play their part, unseen, and the
+banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
 script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
 flies round the props, `... OUTDIR darklings` picks up the oar and fights the darkling that
-waits for the player near Bob, and `... OUTDIR crossbow` picks up the crossbow in the cathedral
-and fires two bolts.
+waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
+and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal
+and pages through the credits.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
 
@@ -194,12 +205,12 @@ the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop
 | 8 | jump | rise |
 | 2 | | sink |
 | ALPHA (held) | walk, not run | |
-| 5 | swing the oar or sword, or fire the crossbow, once picked up | |
+| 5 | swing the oar or sword, or fire the crossbow, once picked up; in the credits, the next screen | |
 | F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
 | F1 / F2 / F3 / F5 | view: BIG, GBA, FAST, SHARP | the same |
 | F6 | the CPU's clock: 232 MHz (the start) or as the calculator had it | the same |
 | OPTN | lighting: the lightmaps (the start) or each face's one level | the same |
-| EXE | in the cathedral: stand at the next camera on a tour of it | fly to it |
+| EXE | in the cathedral: stand at the next camera on a tour of it; in the credits, the next screen | fly to it |
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
@@ -238,14 +249,14 @@ the island; the 232 MHz clock is there to pay for it.
 
 ## Memory
 
-From the SH4 build: 1,991,108 bytes in the add-in, of the 2 MB an add-in may be: about 110 KB of
+From the SH4 build: 2,001,992 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 120 KB of
 code, the island's 1,375,760-byte blob (with 34 KB of lightmaps and 29 KB of their entries) and
 its 122,980 bytes of hulls, and the cathedral's 264,400-byte blob (73 KB of lightmaps, 15 KB of
-entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 105 KB, so the
-full port's data will have to move out to files (the resource pack). Static RAM is 264,384
+entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 93 KB, so the
+full port's data will have to move out to files (the resource pack). Static RAM is 264,528
 bytes (the renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the
 walk's few KB, room for 24 bodies) of gint's 491 KB, 32 KB more than before SHARP; the sprites take what is left, and
-the island's banner shows what that leaves. The second map adds none, because only one is loaded
+each map's banner shows what that leaves. The second map adds none, because only one is loaded
 at a time.
 
 ## Depth between buildings and terrain

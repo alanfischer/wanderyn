@@ -10,9 +10,10 @@
 // the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred. With
 // `props`, it flies to look at each kind of prop on each map. With `darklings`, it walks: picks up
 // the oar, stands near a darkling that waits for the player, and fights it when it comes. With
-// `crossbow`, it picks up the cathedral's crossbow and fires two bolts.
+// `crossbow`, it picks up the cathedral's crossbow and fires two bolts; with `golem`, it picks it
+// up and fights the golem with it.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow|golem]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -124,6 +125,28 @@ const put crossbow_puts[] = {
 const int crossbow_saves[] = { 15, 21, 23, 25, 27, 30, 34, 38, 61, 62, 63, 64, 66, 70 };
 bool crossbow_mode = false;
 
+// The golem's script, walking, in the cathedral: picks up the crossbow, stands 14 m south of
+// the golem facing it, then 9 m away, where it roars and throws; then bolts at it, one every
+// two-thirds of a second, till it falls; then into the portal it leaves, and through the credits.
+const step golem_script[] = {
+	{ 170, 171, key_attack }, { 190, 191, key_attack }, { 210, 211, key_attack }, { 230, 231, key_attack },
+	{ 250, 251, key_attack }, { 270, 271, key_attack }, { 290, 291, key_attack }, { 310, 311, key_attack },
+	{ 330, 331, key_attack }, { 350, 351, key_attack }, { 370, 371, key_attack }, { 390, 391, key_attack },
+	// The credits, a screen at a time.
+	{ 470, 471, key_attack }, { 510, 511, key_attack }, { 550, 551, key_attack }, { 590, 591, key_attack },
+	{ 630, 631, key_attack }, { 670, 671, key_attack },
+	{ 740, 741, key_exit },
+};
+const put golem_puts[] = {
+	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
+	{ 20, { 1424, 480, 530 }, 256 }, // 14 m south of the golem, facing it
+	{ 60, { 1424, 680, 530 }, 256 }, // 9 m: it roars
+	{ 420, { 1040, 960, 530 }, 256 }, // into the portal it left
+};
+const int golem_saves[] = { 30, 70, 100, 130, 160, 172, 176, 200, 240, 300, 380, 410, 430, 468, 500, 540, 580,
+	                        620, 660, 690, 735 };
+bool golem_mode = false;
+
 // One of the tables above, end to end.
 template <typename T> struct table {
 	const T * first;
@@ -205,6 +228,11 @@ void present() {
 		snprintf(path, sizeof path, "%s/prop%02d.ppm", out_dir, frame_no / look_frames);
 		write_ppm(path);
 	}
+	if (golem_mode && frame_no % 10 == 0) {
+		int32_t health;
+		const char * what = demo::golem(health);
+		printf("frame %d: golem %s %d story step %d\n", frame_no, what ? what : "-", health, demo::story_step());
+	}
 	if (darkling_mode && frame_no % 10 == 0) {
 		char what[32];
 		demo::darklings(what, sizeof what);
@@ -243,7 +271,7 @@ uint32_t keys() {
 		}
 		return 0;
 	}
-	if (crossbow_mode && frame_no == 0)
+	if ((crossbow_mode || golem_mode) && frame_no == 0)
 		demo::enter(demo::cathedral);
 	for (const put & p : run.puts)
 		if (p.frame == frame_no) {
@@ -262,6 +290,7 @@ uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
 uint32_t free_ram() { return UINT32_MAX; }
+void free_resource(const uint8_t *) {} // load_resource's are the pack's own bytes
 void fast_clock(bool) {}
 int clock_mhz() { return 0; }
 const uint8_t * load_resource(const resources::entry & e) {
@@ -271,7 +300,7 @@ const uint8_t * load_resource(const resources::entry & e) {
 
 int main(int argc, char ** argv) {
 	if (argc < 7) {
-		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow]\n",
+		fprintf(stderr, "usage: %s ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow|golem]\n",
 		    argv[0]);
 		return 2;
 	}
@@ -280,12 +309,15 @@ int main(int argc, char ** argv) {
 	props_mode = argc > 7 && std::string(argv[7]) == "props";
 	darkling_mode = argc > 7 && std::string(argv[7]) == "darklings";
 	crossbow_mode = argc > 7 && std::string(argv[7]) == "crossbow";
+	golem_mode = argc > 7 && std::string(argv[7]) == "golem";
 	if (story_mode)
 		run = { all(story_script), all(story_puts), all(story_saves) };
 	else if (darkling_mode)
 		run = { all(darkling_script), all(darkling_puts), all(darkling_saves) };
 	else if (crossbow_mode)
 		run = { all(crossbow_script), all(crossbow_puts), all(crossbow_saves) };
+	else if (golem_mode)
+		run = { all(golem_script), all(golem_puts), all(golem_saves) };
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);
@@ -296,7 +328,7 @@ int main(int argc, char ** argv) {
 	while (demo::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
-	if (story_mode || props_mode || darkling_mode || crossbow_mode)
+	if (story_mode || props_mode || darkling_mode || crossbow_mode || golem_mode)
 		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))

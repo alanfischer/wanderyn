@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Random brain scenarios, for ./run.sh: what each brain senses and is told changes at random,
-and the GDScript and C++ brains must do the same with it. They take turns: a darkling's, a
-pickup's, a weapon's and a creature's health.
+and the GDScript and C++ brains must do the same with it. They take turns: a darkling's, the
+golem's, a pickup's, a weapon's and a creature's health.
 
     brain_fuzz.py out_dir count seed
 
@@ -15,6 +15,8 @@ import random
 import sys
 
 STEPS = ["0.021", "0.035", "0.049", "0.105", "0.301"]
+# The golem's: its throw lands 0.7 s in, which 7 ms does divide, so its steps are 11 ms ones.
+GOLEM_STEPS = ["0.022", "0.033", "0.055", "0.110", "0.297"]
 
 
 def darkling(rng):
@@ -35,6 +37,25 @@ def darkling(rng):
         lines.append("think " + rng.choice(STEPS[:4]))
         if rng.random() < 0.1:
             lines.append("attacking")
+    return lines
+
+
+def golem(rng):
+    lines = []
+    for _ in range(rng.randint(20, 120)):
+        for _ in range(rng.randint(0, 3)):
+            key = rng.choice(["target", "over", "distance"])
+            if key == "distance":
+                value = f"{rng.choice([rng.uniform(0, 16), 10.0]):.3f}"
+            else:
+                value = rng.choice(["0", "1", "1"])
+            lines.append(f"sense {key} {value}")
+        lines.append("think " + rng.choice(GOLEM_STEPS))
+        r = rng.random()
+        if r < 0.1:
+            lines.append(rng.choice(["attacking", "can_be_hurt"]))
+        elif r < 0.11:
+            lines.append("fall")
     return lines
 
 
@@ -62,7 +83,7 @@ def health(rng):
     return lines
 
 
-BRAINS = [darkling, pickup, weapon, health]
+BRAINS = [darkling, golem, pickup, weapon, health]
 
 
 def main():

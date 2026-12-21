@@ -49,6 +49,8 @@ int current_level();
 int story_step();
 // What each darkling is doing, a letter each (cast.h's darklings_report), into out; how many.
 int darklings(char * out, int size);
+// What the golem is doing ("STAND", "ROAR"...) and its health, thousandths; null if there is none.
+const char * golem(int32_t & health);
 // One frame: read the keys, move, render, scale onto vram() and present(). False once EXIT is
 // pressed.
 bool frame();

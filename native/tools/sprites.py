@@ -36,11 +36,11 @@ import numpy as np
 from PIL import Image
 
 MAGIC = 0x53505232  # "SPR2"
-VERSION = 4  # 4: the darklings' animations
+VERSION = 5  # 4: the darklings' animations; 5: the golem's roar
 FLAG_ADD = 1  # added to what is behind (a fire's glow), not drawn over it
 UNITS_PER_METRE = 40
 # The animations the native builds know, in sprites.h's order. A sheet without one plays its first.
-ANIM_NAMES = ["idle", "run", "talk", "roll", "stand", "attack", "leap", "die"]
+ANIM_NAMES = ["idle", "run", "talk", "roll", "stand", "attack", "leap", "die", "roar"]
 COLOURS = 15
 
 

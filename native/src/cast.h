@@ -17,6 +17,7 @@
 
 #include "angle.h"
 #include "darkling_gen.h"
+#include "golem_gen.h"
 #include "ground_trace.h"
 #include "health_gen.h"
 #include "map.h"
@@ -146,19 +147,21 @@ constexpr weapon_kind weapon_kinds[] = {
 	{ "Crossbow", 4000, 483, true },
 };
 
-// A crossbow bolt (crossbow.gd's arrow): straight, with no gravity, until it meets the level or
-// a body, or five seconds pass; then its burst shows a while.
+// A crossbow bolt (crossbow.gd's arrow), or a rock the golem throws (golem.gd's): straight, with
+// no gravity, until it meets the level or a body, or five seconds pass; then its burst (a bolt's)
+// or puff of smoke (a rock's) shows a while.
 struct bolt {
 	int32_t pos[3] {}; // Q16 map units: its tip
 	int32_t vel[3] {}; // Q16 map units a second
 	int32_t damage = 0; // thousandths, the crossbow's
 	uint32_t age_ms = 0; // flying, or since it burst
 	bool flying = false, burst = false;
+	bool rock = false; // the golem's: it hurts nobody here (the game's player has no health)
 };
-constexpr int max_bolts = 4;
+constexpr int max_bolts = 8;
 constexpr int32_t bolt_speed = 25 * metre; // crossbow.gd's 25 m/s
 constexpr int32_t bolt_splash = metre * 4 / 5; // crossbow.gd's 0.8 m: the original's 32 unit box
-constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400;
+constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
 
 // A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
 // along the torch's +Z (its sprite's row 0), in Q16 map units.
@@ -190,8 +193,7 @@ inline uint32_t darkling_once_ms(sprites::anim a) {
 }
 
 // A darkling's body: what its brain (scripts/darkling/darkling_brain.gd) sees and does, as
-// scripts/darkling.gd's in Godot. It moves without the player's physics: straight at its speed,
-// falling onto the ground or the map's floors, stopped by the map's walls at its chest.
+// scripts/darkling.gd's in Godot. It moves as a body in the player's world (troupe::move_body).
 struct darkling_body {
 	using real = int32_t; // the brain's: millimetres and milliseconds
 
@@ -265,6 +267,65 @@ struct darkling_body {
 };
 constexpr int max_darklings = 16;
 
+// How long the golem's animations that play once last (golem.tscn's): its roar, throw and fall.
+inline uint32_t golem_once_ms(sprites::anim a) { return a == sprites::roar ? 2900 : a == sprites::attack || a == sprites::die ? 967 : 0; }
+
+// The golem's body: what its brain (scripts/golem/golem_brain.gd) sees and does, as
+// scripts/golem.gd's in Godot. It moves as a body in the player's world, and goes for the player
+// alone.
+struct golem_body {
+	using real = int32_t; // the brain's: millimetres and milliseconds
+
+	troupe * world = nullptr;
+	bool here = false; // on this map
+	int sheet = -1;
+	int32_t pos[3] {}; // the feet, Q16 map units
+	int32_t vel[3] {}; // Q16 map units a second
+	int yaw = 0; // 1024 to a turn, Q8
+	body physical;
+	bool target = false; // the player
+	sprites::anim anim = sprites::idle;
+	uint32_t anim_ms = 0;
+	bool once = false; // anim plays once
+	golem::brain<golem_body> mind;
+	health::brain<golem_body> life;
+
+	// The health brain's body (scripts/golem.gd's): hurt, it turns on the player; dead, it falls
+	// and stays where it fell.
+	void hit() { target = true; }
+	void die() {
+		vel[0] = vel[1] = vel[2] = 0;
+		play(sprites::die, true);
+		mind.fall();
+	}
+
+	bool has_target() const;
+	real distance_to_target() const;
+	bool animation_over() const { return once && anim_ms >= golem_once_ms(anim); }
+
+	void target_player() { target = true; }
+	void stop() { vel[0] = vel[1] = 0; }
+	void face_target(real dt);
+	void walk_toward_target();
+	void animate(int32_t a) { // golem::Anim, looped
+		const sprites::anim want = a == golem::WALKING ? sprites::run : sprites::idle;
+		if (anim != want || once)
+			play(want, false);
+	}
+	void play_once(int32_t a) { play(a == golem::ROARING ? sprites::roar : sprites::attack, true); }
+	void roar() {}
+	void throw_rock();
+
+	void play(sprites::anim a, bool play_once) {
+		anim = a;
+		once = play_once;
+		anim_ms = 0;
+	}
+	int column() const { return sprites::column_of(sheet, anim, anim_ms, once); }
+};
+// Its walk (golem.gd's 1.75 m/s), and its height for a bolt (its capsule's 4 m, 0.4 m round).
+constexpr int32_t golem_walk = metre * 7 / 4, golem_height = metre * 4, golem_half = metre * 2 / 5;
+
 class troupe {
 public:
 	// The player's world (walk.h's, made anew at each generation): the soldiers' and darklings'
@@ -281,6 +342,8 @@ public:
 			s = soldier {};
 		num_props_ = 0;
 		num_darklings_ = 0;
+		golem_ = golem_body {};
+		has_swirl_ = false;
 		held_ = -1;
 		swing_ms_ = 0;
 		for (bolt & b : bolts_)
@@ -327,12 +390,27 @@ public:
 				d.yaw = yaw << 8;
 				d.named = static_cast<int8_t>(strcmp(t[i].name, "Player") == 0 ? story::PLAYER : who_of(t[i].name));
 				d.mind.start(t[i].body == 1); // only body 1 falls from the sky (darkling.gd's setup)
+			} else if (strcmp(t[i].kind, "Golem") == 0) {
+				golem_body & g = golem_;
+				g.world = this;
+				g.mind.body = &g;
+				g.life.body = &g;
+				g.life.health = 40000; // golem.gd's 40
+				g.here = true;
+				g.sheet = sprites::sheet_of("Golem");
+				memcpy(g.pos, t[i].pos, sizeof g.pos);
+				g.pos[2] = feet_at(g.pos);
+				g.yaw = yaw << 8;
 			} else if (strcmp(t[i].kind, "Effect") == 0) {
-				// A tall torch's fire or a campfire; a wall torch's comes with the torch, and the
-				// portal's swirl isn't drawn.
+				// A tall torch's fire or a campfire; a wall torch's comes with the torch. The
+				// portal's swirl (type 3) isn't drawn, but where it is, is the story's portal point.
 				static const char * const fires[] = { nullptr, "Tallfire", "Campfire" };
 				if (t[i].body >= 1 && t[i].body <= 2)
 					add_fire(fires[t[i].body], t[i].pos);
+				if (t[i].body == 3) {
+					memcpy(swirl_, t[i].pos, sizeof swirl_);
+					has_swirl_ = true;
+				}
 			} else if (num_props_ < max_props) {
 				prop & p = props_[num_props_];
 				p = prop {};
@@ -379,6 +457,12 @@ public:
 			blow_.use();
 	}
 
+	// What the golem is doing (its brain's state, golem::State_names), and its health in
+	// thousandths; null if there is none. For the simulator.
+	const char * golem_report(int32_t & health) const {
+		health = golem_.life.health;
+		return golem_.here ? golem::State_names[golem_.mind.state] : nullptr;
+	}
 	// What each darkling is doing, a letter each for its brain's state ("W" waiting, "R" rolling,
 	// "C" chasing...), "x" dead, "-" gone, into out (ended by a zero); how many. For the simulator.
 	int darklings_report(char * out, int size) const {
@@ -401,7 +485,7 @@ public:
 		for (int a = story::BOB; a < story::actors; a++)
 			if (cast_[a].here && cast_[a].sheet >= 0)
 				return true;
-		return num_props_ > 0 || num_darklings_ > 0;
+		return num_props_ > 0 || num_darklings_ > 0 || golem_.here;
 	}
 
 	// What the story sees: the soldiers there, where, and who is speaking.
@@ -414,6 +498,11 @@ public:
 			f.voice_waiting |= f.speaking[a];
 			memcpy(f.pos[a], s.pos, sizeof s.pos);
 		}
+		f.has[story::PORTAL] = has_swirl_; // story_manager.gd's: the portal sprite's place
+		memcpy(f.at[story::PORTAL], swirl_, sizeof swirl_);
+		f.golem = golem_.here;
+		f.golem_roaring = golem_.here && golem_.mind.state == golem::ROAR;
+		f.golem_dead = golem_.here && golem_.life.dead;
 	}
 
 	// A command of the story's for a soldier; the rest are the game's.
@@ -462,6 +551,7 @@ public:
 				props_[i].grab.think(static_cast<int32_t>(dt_ms));
 		pick_up();
 		step_darklings(dt_ms);
+		step_golem(dt_ms);
 		step_bolts(dt_ms);
 		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
@@ -508,7 +598,7 @@ public:
 			int sheet, column, yaw;
 			const int32_t * pos;
 			int64_t dist;
-		} items[story::actors + max_props + max_darklings];
+		} items[story::actors + max_props + max_darklings + 1];
 		int n = 0;
 		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
 			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
@@ -528,6 +618,8 @@ public:
 			if (d.here && !d.hidden && d.sheet >= 0)
 				add(d.sheet, d.column(), d.yaw >> 8, d.pos);
 		}
+		if (golem_.here && golem_.sheet >= 0)
+			add(golem_.sheet, golem_.column(), golem_.yaw >> 8, golem_.pos);
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
 				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
@@ -537,7 +629,12 @@ public:
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
 		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).
 		for (const bolt & b : bolts_)
-			if (b.flying) {
+			if (b.rock && b.flying) { // a grey rock, a fifth of a metre across
+				sprites::spot(to, b.pos, metre / 10, 0x7BCF);
+			} else if (b.rock && b.burst) { // its puff of smoke (the game's SmokeBallHL), growing and fading
+				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / smoke_ms);
+				sprites::spot(to, b.pos, metre * 2 / 5 + mul(metre * 4 / 5, grown << 6), 0x4208, true, 256 - grown);
+			} else if (b.flying) {
 				sprites::spot(to, b.pos, metre / 25, 0xCE5A);
 				for (int k = 1; k <= 3; k++) {
 					const int32_t at[3] = { b.pos[0] - b.vel[0] / 250 * k, b.pos[1] - b.vel[1] / 250 * k, b.pos[2] - b.vel[2] / 250 * k };
@@ -601,11 +698,15 @@ public:
 
 private:
 	friend struct darkling_body;
+	friend struct golem_body;
 	soldier cast_[story::actors];
 	prop props_[max_props];
 	int num_props_ = 0;
 	darkling_body darklings_[max_darklings];
 	int num_darklings_ = 0;
+	golem_body golem_;
+	int32_t swirl_[3] {}; // the portal's swirl (wanderyn_effect type 3): the story's portal point
+	bool has_swirl_ = false;
 	const story::facts<int32_t> * facts_ = nullptr; // this step's: where the player is
 	int held_ = -1; // the prop the player holds
 	uint32_t swing_ms_ = 0;
@@ -683,11 +784,13 @@ private:
 			if (distance(chest, centre, false) < weapon_reach && d.life.hurt(damage))
 				hits_++;
 		}
+		const int32_t centre[3] = { golem_.pos[0], golem_.pos[1], golem_.pos[2] + metre * 3 / 4 };
+		if (golem_.here && distance(chest, centre, false) < weapon_reach && hurt_golem(damage))
+			hits_++;
 	}
 
-	// The crossbow's shot (crossbow.gd's _fire_arrow): a bolt from a tenth of a metre ahead of the
-	// eye, along the look, at 25 m/s. With every bolt still out, the oldest makes way.
-	void fire() {
+	// A free bolt (or rock): one not in flight nor showing its burst, else the oldest.
+	bolt & free_bolt() {
 		bolt * b = &bolts_[0];
 		for (bolt & c : bolts_)
 			if (!c.flying && !c.burst) {
@@ -696,43 +799,87 @@ private:
 			} else if (c.age_ms > b->age_ms) {
 				b = &c;
 			}
-		const int32_t across = cos1024(aim_pitch_);
-		const int32_t dir[3] = { mul(across, cos1024(aim_yaw_)), mul(across, sin1024(aim_yaw_)), sin1024(aim_pitch_) };
 		*b = bolt {};
 		b->flying = true;
-		b->damage = props_[held_].damage;
+		return *b;
+	}
+
+	// The crossbow's shot (crossbow.gd's _fire_arrow): a bolt from a tenth of a metre ahead of the
+	// eye, along the look, at 25 m/s.
+	void fire() {
+		const int32_t across = cos1024(aim_pitch_);
+		const int32_t dir[3] = { mul(across, cos1024(aim_yaw_)), mul(across, sin1024(aim_yaw_)), sin1024(aim_pitch_) };
+		bolt & b = free_bolt();
+		b.damage = props_[held_].damage;
 		for (int i = 0; i < 3; i++) {
-			b->pos[i] = aim_eye_[i] + mul(metre / 10, dir[i]);
-			b->vel[i] = mul(bolt_speed, dir[i]);
+			b.pos[i] = aim_eye_[i] + mul(metre / 10, dir[i]);
+			b.vel[i] = mul(bolt_speed, dir[i]);
 		}
 		hits_ = 0;
 	}
 
-	// Each bolt flies on, through the player's world (which leaves the player out): the first
-	// thing it meets, the level or a body, stops it.
+	// The golem's throw (golem.gd's _spawn_rock): a rock from its hand (2.5 m up, a metre behind
+	// it and half a metre to its right, as the game has it) at 25 m/s, aimed from 2.5 m up its
+	// middle at half a metre up the player.
+	void throw_rock(const golem_body & g) {
+		if (!facts_)
+			return;
+		const int y = g.yaw >> 8;
+		const int32_t fx = cos1024(y), fy = sin1024(y); // Q14: the way it faces
+		int32_t at[3];
+		feet_of(story::PLAYER, at);
+		at[2] += metre / 2;
+		const int64_t d[3] = { int64_t(at[0]) - g.pos[0], int64_t(at[1]) - g.pos[1],
+			                   int64_t(at[2]) - (g.pos[2] + metre * 5 / 2) };
+		const int64_t l = length(d[0], d[1], d[2]);
+		if (!l)
+			return;
+		bolt & b = free_bolt();
+		b.rock = true;
+		b.pos[0] = g.pos[0] - mul(metre, fx) + mul(metre / 2, fy);
+		b.pos[1] = g.pos[1] - mul(metre, fy) - mul(metre / 2, fx);
+		b.pos[2] = g.pos[2] + metre * 5 / 2;
+		for (int i = 0; i < 3; i++)
+			b.vel[i] = static_cast<int32_t>(d[i] * bolt_speed / l);
+	}
+
+	// Each bolt or rock flies on, stopped by the first thing it meets, the level or a body: a
+	// bolt's trace leaves the player out (the player's world), a rock's the golem (its own); and a
+	// bolt meets the golem's whole height, taller than its body's box.
 	void step_bolts(uint32_t dt_ms) {
 		using pmove::F;
 		for (bolt & b : bolts_) {
 			b.age_ms += dt_ms;
-			if (b.burst && b.age_ms >= burst_ms)
+			if (b.burst && b.age_ms >= (b.rock ? smoke_ms : burst_ms))
 				b.burst = false;
 			if (!b.flying)
 				continue;
 			int32_t to[3];
 			for (int i = 0; i < 3; i++)
 				to[i] = b.pos[i] + static_cast<int32_t>(int64_t(b.vel[i]) * dt_ms / 1000);
-			bool met = false;
-			if (world_) {
+			walk_player::player_world * through = b.rock ? (golem_.physical.in ? &golem_.physical.world : nullptr) : world_;
+			bool met = false, golem_struck = false;
+			if (through) {
 				F a[3], e[3];
 				for (int i = 0; i < 3; i++) {
 					a[i] = F::from_raw(b.pos[i]);
 					e[i] = F::from_raw(to[i]);
 				}
-				const pmove::trace_result tr = world_->probe(a, e);
+				const pmove::trace_result tr = through->probe(a, e);
 				if (tr.hit) {
 					met = true;
 					for (int i = 0; i < 3; i++)
 						to[i] = tr.endpos[i].raw;
+				}
+			}
+			if (!b.rock && golem_.here && !golem_.life.dead) { // a little wider than its body, which may have stopped the trace
+				constexpr int32_t slack = 2 << 16;
+				const int32_t lo[3] = { golem_.pos[0] - golem_half - slack, golem_.pos[1] - golem_half - slack, golem_.pos[2] - slack };
+				const int32_t hi[3] = { golem_.pos[0] + golem_half + slack, golem_.pos[1] + golem_half + slack,
+					                    golem_.pos[2] + golem_height + slack };
+				if (segment_box(b.pos, to, lo, hi, to)) {
+					met = true;
+					golem_struck = true;
 				}
 			}
 			memcpy(b.pos, to, sizeof to);
@@ -740,17 +887,47 @@ private:
 				b.flying = false;
 				b.burst = true;
 				b.age_ms = 0;
-				burst(b.pos, b.damage);
+				if (!b.rock)
+					burst(b.pos, b.damage, golem_struck);
 			} else if (b.age_ms >= bolt_life_ms) {
 				b.flying = false;
 			}
 		}
 	}
 
+	// Where the segment a to b first enters the box lo to hi (Q16 map units), into at; false if it
+	// misses it. at may be b.
+	static bool segment_box(const int32_t a[3], const int32_t b[3], const int32_t lo[3], const int32_t hi[3], int32_t at[3]) {
+		int64_t enter = 0, leave = 1 << 16; // Q16 of the way along
+		for (int i = 0; i < 3; i++) {
+			const int64_t d = int64_t(b[i]) - a[i];
+			if (!d) {
+				if (a[i] < lo[i] || a[i] > hi[i])
+					return false;
+				continue;
+			}
+			int64_t t0 = ((int64_t(lo[i]) - a[i]) << 16) / d, t1 = ((int64_t(hi[i]) - a[i]) << 16) / d;
+			if (t0 > t1) {
+				const int64_t t = t0;
+				t0 = t1;
+				t1 = t;
+			}
+			enter = t0 > enter ? t0 : enter;
+			leave = t1 < leave ? t1 : leave;
+			if (enter > leave)
+				return false;
+		}
+		const int32_t from[3] = { a[0], a[1], a[2] };
+		for (int i = 0; i < 3; i++)
+			at[i] = from[i] + static_cast<int32_t>(((int64_t(b[i]) - from[i]) * enter) >> 16);
+		return true;
+	}
+
 	// Where a bolt stopped (crossbow.gd's _on_arrow_hit): whoever it struck is hurt, and every
 	// other darkling and soldier whose feet are within the splash too. Each body a box over its
-	// feet (place_mover's), so the one whose box the bolt is at is the one it struck.
-	void burst(const int32_t at[3], int32_t damage) {
+	// feet (place_mover's), so the one whose box the bolt is at is the one it struck; the golem,
+	// struck when the bolt met its height (step_bolts).
+	void burst(const int32_t at[3], int32_t damage, bool golem_struck) {
 		auto struck = [&](const int32_t feet[3]) {
 			constexpr int32_t half = 16 << 16, height = 72 << 16, slack = 2 << 16; // hull 1's box
 			return at[0] - feet[0] < half + slack && feet[0] - at[0] < half + slack && at[1] - feet[1] < half + slack &&
@@ -768,6 +945,26 @@ private:
 		for (int a = story::BOB; a < story::actors; a++)
 			if (cast_[a].here)
 				hurt(cast_[a].pos, cast_[a].life);
+		if (golem_.here && (golem_struck || distance(golem_.pos, at, false) <= bolt_splash) && hurt_golem(damage))
+			hits_++;
+	}
+
+	// A blow or bolt on the golem: none lands till its roar is over (golem.gd's take_damage).
+	bool hurt_golem(int32_t damage) { return !golem_.life.dead && golem_.mind.can_be_hurt() && golem_.life.hurt(damage); }
+
+	// The golem: its brain thinks, then it moves; dead, it stays where it fell, with no body.
+	void step_golem(uint32_t dt_ms) {
+		golem_body & g = golem_;
+		if (!g.here)
+			return;
+		g.life.think(static_cast<int32_t>(dt_ms));
+		g.anim_ms += dt_ms;
+		if (g.life.dead) {
+			park(g.physical);
+			return;
+		}
+		g.mind.think(static_cast<int32_t>(dt_ms));
+		move_body(g.physical, g.pos, g.vel, dt_ms, true, nullptr, nullptr);
 	}
 
 	// Every darkling: its brain thinks, then it moves; then whoever an attacking one touches is
@@ -816,6 +1013,11 @@ private:
 			add_body(d.physical, d.pos);
 			if (!d.here || d.hidden)
 				park(d.physical);
+		}
+		if (golem_.here) {
+			add_body(golem_.physical, golem_.pos);
+			if (golem_.life.dead)
+				park(golem_.physical);
 		}
 	}
 	void add_body(body & b, const int32_t feet[3]) {
@@ -1177,5 +1379,39 @@ inline void darkling_body::hurt_target(real reach) {
 	if (troupe::distance(pos, t, false) * 1000 < int64_t(reach) * metre)
 		world->hurt(target);
 }
+
+// The golem's body, as scripts/golem.gd's functions of the same names.
+
+inline bool golem_body::has_target() const { return target && world->alive(story::PLAYER); }
+
+inline golem_body::real golem_body::distance_to_target() const {
+	int32_t t[3];
+	world->feet_of(story::PLAYER, t);
+	return static_cast<real>(troupe::distance(pos, t, true) * 1000 / metre);
+}
+
+inline void golem_body::face_target(real dt) {
+	if (!has_target())
+		return;
+	int32_t t[3];
+	world->feet_of(story::PLAYER, t);
+	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
+	if ((dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) < int64_t(metre >> 8) * (metre >> 8) / 10000) // 0.01 m
+		return;
+	troupe::turn(yaw, angle_of(dx, dy), dt);
+}
+
+// At its walk, the way to the player in all three directions, then flattened (golem.gd's): slower
+// across the ground the steeper the way.
+inline void golem_body::walk_toward_target() {
+	int32_t t[3];
+	world->feet_of(story::PLAYER, t);
+	const int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
+	const int64_t l = troupe::length(d[0], d[1], d[2]);
+	vel[0] = l ? static_cast<int32_t>(d[0] * golem_walk / l) : 0;
+	vel[1] = l ? static_cast<int32_t>(d[1] * golem_walk / l) : 0;
+}
+
+inline void golem_body::throw_rock() { world->throw_rock(*this); }
 
 } // namespace cast

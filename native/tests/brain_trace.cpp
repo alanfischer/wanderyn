@@ -1,13 +1,14 @@
 // Plays brain scenarios (native/tests/brains/*.scenario) through the C++ that gdsub.py makes of
-// the game objects' brains (scripts/darkling/darkling_brain.gd, scripts/brains/*_brain.gd), on a
+// the game objects' brains (scripts/darkling/darkling_brain.gd, scripts/golem/golem_brain.gd,
+// scripts/brains/*_brain.gd), on a
 // body that answers what each scenario says it senses and writes down what the brain has it do,
 // and writes each scenario's trace: the one native/tests/brains/*.trace holds, and that the
 // GDScript brains (brain_trace.gd) write too. ./run.sh compares them.
 //
 //   brain_trace out_dir scenario.scenario...
 //
-// A scenario names its brain first ("brain darkling", "brain pickup", "brain weapon", "brain
-// health"). The brains' floats are thousandths here, as on the calculator.
+// A scenario names its brain first ("brain darkling", "brain golem", "brain pickup", "brain
+// weapon", "brain health"). The brains' floats are thousandths here, as on the calculator.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@
 #include <string>
 
 #include "darkling_gen.h"
+#include "golem_gen.h"
 #include "health_gen.h"
 #include "pickup_gen.h"
 #include "weapon_gen.h"
@@ -36,6 +38,7 @@ struct body {
 	using real = int32_t;
 	std::map<std::string, real> sense { { "ground", 1000 }, { "alive", 1000 }, { "takes", 1000 } };
 	std::string did;
+	const char * const * anim_names = darkling::Anim_names; // the brain's whose animate() this is
 
 	real get(const char * k) { return sense[k]; }
 	bool on(const char * k) { return sense[k] != 0; }
@@ -65,10 +68,14 @@ struct body {
 	void stop() { note("stop"); }
 	void face_target(real dt) { note("face_target " + text_of(dt)); }
 	void walk_toward_target() { note("walk_toward_target"); }
-	void animate(int32_t a) { note(std::string("animate ") + darkling::Anim_names[a]); }
+	void animate(int32_t a) { note(std::string("animate ") + anim_names[a]); }
 	void strike() { note("strike"); }
 	void leap() { note("leap"); }
 	void hurt_target(real reach) { note("hurt_target " + text_of(reach)); }
+	// The golem's (and the darkling's above).
+	void play_once(int32_t a) { note(std::string("play_once ") + anim_names[a]); }
+	void roar() { note("roar"); }
+	void throw_rock() { note("throw_rock"); }
 	// The pickup's.
 	bool toucher_alive() { return on("alive"); }
 	bool give() {
@@ -94,10 +101,11 @@ bool play(const char * path, FILE * out) {
 	}
 	body b;
 	darkling::brain<body> mind;
+	golem::brain<body> boss;
 	pickup::brain<body> grab;
 	weapon::brain<body> blow;
 	health::brain<body> life;
-	mind.body = grab.body = blow.body = life.body = &b;
+	mind.body = boss.body = grab.body = blow.body = life.body = &b;
 	std::string kind;
 	char line[256];
 	bool ok = true;
@@ -109,6 +117,7 @@ bool play(const char * path, FILE * out) {
 		const std::string c = w[0];
 		if (c == "brain") {
 			kind = w[1];
+			b.anim_names = kind == "golem" ? golem::Anim_names : darkling::Anim_names;
 		} else if (c == "sense" && n == 3) {
 			const int32_t v = thousandths(w[2]);
 			if (strcmp(w[1], "health") == 0)
@@ -124,6 +133,21 @@ bool play(const char * path, FILE * out) {
 				fprintf(out, "%s:%s\n", darkling::State_names[mind.state], b.did.empty() ? " -" : b.did.c_str());
 			} else if (c == "attacking") {
 				fprintf(out, "attacking %d\n", mind.attacking() ? 1 : 0);
+			} else {
+				ok = false;
+			}
+		} else if (kind == "golem") {
+			if (c == "think") {
+				b.did.clear();
+				boss.think(thousandths(w[1]));
+				fprintf(out, "%s:%s\n", golem::State_names[boss.state], b.did.empty() ? " -" : b.did.c_str());
+			} else if (c == "attacking") {
+				fprintf(out, "attacking %d\n", boss.attacking() ? 1 : 0);
+			} else if (c == "can_be_hurt") {
+				fprintf(out, "can_be_hurt %d\n", boss.can_be_hurt() ? 1 : 0);
+			} else if (c == "fall") {
+				boss.fall();
+				fprintf(out, "fall: %s\n", golem::State_names[boss.state]);
 			} else {
 				ok = false;
 			}

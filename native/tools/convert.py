@@ -48,8 +48,8 @@ What goes in, and how it changes on the way:
   story      the map's story points (its wanderyn_story entities): a name of up to 11
              characters (targetname), its number, and where it is, Q16 map units. The story
              (native/src/story.h) reads them, as the game's story_manager.gd does.
-  things     the map's soldiers, darklings, props and effects (wanderyn_monster_soldier and
-             _darkling, wanderyn_item_*, wanderyn_weapon_* and wanderyn_effect entities): its
+  things     the map's soldiers, darklings, golem, props and effects (wanderyn_monster_soldier,
+             _darkling and _golem, wanderyn_item_*, wanderyn_weapon_* and wanderyn_effect entities): its
              kind (the classname's last word, capitalised: "Soldier", "Torch", "Effect") and its
              targetname (a darkling's: who it goes for first, "Player" by default), each up to 11
              characters, its body (skin, -1 a darkling's random one; an effect's type), its yaw
@@ -814,7 +814,7 @@ def main():
                     int(e.get("number", "0")), 0, *(q16(float(c)) for c in e["origin"].split()))
         for e in story)
     things = [e for e in ents if e.get("classname") in ("wanderyn_monster_soldier", "wanderyn_monster_darkling",
-                                                          "wanderyn_effect")
+                                                          "wanderyn_monster_golem", "wanderyn_effect")
               or e.get("classname", "").startswith(("wanderyn_item_", "wanderyn_weapon_"))]
 
     def thing_name_body(e):

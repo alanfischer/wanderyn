@@ -131,6 +131,8 @@ const uint8_t * load_resource(const resources::entry & e) {
 	return got_;
 }
 
+void free_resource(const uint8_t * data) { kfree(const_cast<uint8_t *>(data)); }
+
 uint32_t free_ram() {
 	static const char * const arenas[] = { "_uram", "_ostk" };
 	uint32_t n = 0;

@@ -73,7 +73,7 @@ uint16_t fog_565() {
 
 bool add(const uint8_t * blob) {
 	const header * h = reinterpret_cast<const header *>(blob);
-	if (!blob || h->magic != magic || h->version != 4 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
+	if (!blob || h->magic != magic || h->version != 5 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
 	    h->sheets > per_set || num_sets == max_sets)
 		return false;
 	sets_[num_sets++] = h;
