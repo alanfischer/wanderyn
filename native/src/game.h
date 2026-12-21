@@ -34,6 +34,23 @@ int darklings(char * out, int size);
 const char * golem(int32_t & health);
 // Whether the credits are showing (from the story's end at the portal).
 bool in_credits();
+// What the PC simulator's autopilot sees (cg50/sim): the camera, the story, where its actors
+// (story::Actor) and points (story::Point) are, the nearest live foe and the weapons lying about.
+// Q16 map units.
+struct autopilot {
+	int32_t eye[3];
+	int yaw, pitch;
+	bool flying;
+	int step;
+	const char * held;
+	int32_t actor[4][3];
+	bool present[4];
+	int32_t point[12][3];
+	bool has_point[12];
+	int32_t foe[3], oar[3], crossbow[3], sword[3]; // foe: its chest, and only one the eye can see
+	bool has_foe, foe_golem, has_oar, has_crossbow, has_sword;
+};
+bool autopilot_view(autopilot & out);
 // One frame: read the actions, move, render, present(). False once the player quits.
 bool frame();
 

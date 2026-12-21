@@ -416,6 +416,26 @@ const char * golem(int32_t & health) { return troupe.golem_report(health); }
 
 bool in_credits() { return credits_screen != 0; }
 
+bool autopilot_view(autopilot & out) {
+	memcpy(out.eye, cam.pos, sizeof out.eye);
+	out.yaw = cam.yaw;
+	out.pitch = cam.pitch;
+	out.flying = flying;
+	out.step = tale.get_step();
+	out.held = troupe.held_name();
+	memcpy(out.actor, seen.pos, sizeof out.actor);
+	for (int a = 0; a < story::actors; a++)
+		out.present[a] = seen.present[a];
+	memcpy(out.point, seen.at, sizeof out.point);
+	for (int p = 0; p < story::points; p++)
+		out.has_point[p] = seen.has[p];
+	out.has_foe = troupe.nearest_foe(cam.pos, out.foe, out.foe_golem);
+	out.has_oar = troupe.weapon_at("Oar", out.oar);
+	out.has_crossbow = troupe.weapon_at("Crossbow", out.crossbow);
+	out.has_sword = troupe.weapon_at("Sword", out.sword);
+	return true;
+}
+
 void set_view(int v) {
 	view_index = v;
 #ifdef RENDER_WIDE

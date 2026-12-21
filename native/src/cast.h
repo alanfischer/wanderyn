@@ -491,6 +491,52 @@ public:
 		out[n] = 0;
 		return n;
 	}
+	// The nearest live darkling (shown) or golem that an eye at eye can see: nothing of the level,
+	// the ground or another body between it and the foe's chest, which goes into out. False if
+	// none. For the simulator's autopilot.
+	bool nearest_foe(const int32_t eye[3], int32_t out[3], bool & is_golem) const {
+		int64_t best = INT64_MAX;
+		auto consider = [&](const int32_t feet[3], int32_t up, bool g) {
+			const int32_t chest[3] = { feet[0], feet[1], feet[2] + up };
+			const int64_t dx = (int64_t(chest[0]) - eye[0]) >> 8, dy = (int64_t(chest[1]) - eye[1]) >> 8;
+			if (dx * dx + dy * dy >= best || !sees(eye, chest))
+				return;
+			best = dx * dx + dy * dy;
+			memcpy(out, chest, sizeof chest);
+			is_golem = g;
+		};
+		for (int n = 0; n < num_darklings_; n++)
+			if (darklings_[n].here && !darklings_[n].hidden && !darklings_[n].life.dead)
+				consider(darklings_[n].pos, metre * 3 / 4, false);
+		if (golem_.here && !golem_.life.dead)
+			consider(golem_.pos, golem_height / 2, true);
+		return best != INT64_MAX;
+	}
+	// Whether the line from eye to at is clear, or stops on a body at at (the foe's own).
+	bool sees(const int32_t eye[3], const int32_t at[3]) const {
+		if (!world_)
+			return true;
+		using pmove::F;
+		F a[3], e[3];
+		for (int i = 0; i < 3; i++) {
+			a[i] = F::from_raw(eye[i]);
+			e[i] = F::from_raw(at[i]);
+		}
+		const pmove::trace_result tr = world_->probe(a, e);
+		if (!tr.hit)
+			return true;
+		const int64_t dx = (int64_t(tr.endpos[0].raw) - at[0]) >> 16, dy = (int64_t(tr.endpos[1].raw) - at[1]) >> 16;
+		return dx * dx + dy * dy < 40 * 40; // on the foe's own body
+	}
+	// Where a weapon of this kind lies, not yet taken, into out; false if none. For the simulator.
+	bool weapon_at(const char * kind, int32_t out[3]) const {
+		for (int i = 0; i < num_props_; i++)
+			if (props_[i].weapon && props_[i].shown && i != held_ && strcmp(props_[i].weapon, kind) == 0) {
+				memcpy(out, props_[i].pos, 3 * sizeof(int32_t));
+				return true;
+			}
+		return false;
+	}
 	// What the player holds ("Oar", "Sword"), or null.
 	const char * held_name() const { return held_ < 0 ? nullptr : props_[held_].weapon; }
 	// The darklings the last swing hit.
