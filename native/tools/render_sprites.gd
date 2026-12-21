@@ -18,6 +18,9 @@ extends SceneTree
 const DENSITY := 2.2 / 80.0 # every sheet, the darklings' too, has to fit the calculator's RAM
 const SS := 4 # rendered SS times finer each way, then averaged down
 const MAX_CELL := 240 # rows a column of sprite data can address
+const HELD_CELL := 112 # a held weapon's cell: the view's height, in about half the calculator's pixels
+const HELD_FOV := 75.0 # scenes/player.tscn's camera, top to bottom
+const HELD_ASPECT := 360.0 / 222.0 # the calculator's view, across to down
 
 ## name, folder, scene, the entity keys its setup() takes (and properties set after), and its
 ## animations: a name, the
@@ -66,9 +69,28 @@ const SHEETS := [
 	{ "name": "Talltorch", "folder": "Props", "scene": "res://scenes/entities/talltorch.tscn" },
 	{ "name": "Candle", "folder": "Props", "scene": "res://scenes/entities/candle.tscn" },
 	{ "name": "Book", "folder": "Props", "scene": "res://scenes/entities/book.tscn" },
-	{ "name": "Sword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn" },
-	{ "name": "Oar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn" },
-	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn" },
+	# The weapons lie flat on the ground: seen from level they are a sliver (the sword's under half
+	# a pixel thick, so nothing of it was drawn), so they are seen from above, about as the player
+	# looks down at one lying a few metres off. The sword's blade is thinner than a pixel even so:
+	# "bold" draws every pixel it touches, edged in dark (_bolden).
+	{ "name": "Sword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn", "above": 40.0,
+		"bold": true },
+	{ "name": "Oar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "above": 35.0 },
+	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "above": 30.0 },
+	# The weapons in the player's hand, as the player sees them (player.gd's pickup_item and
+	# weapon.gd's equipped): from its camera, held and then swung or fired. A cell is the right
+	# end of the view, as tall as the view and as wide: the native builds draw it there, over
+	# everything but the HUD's text.
+	{ "name": "Heldsword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn", "held": true,
+		"bold": true, "anims": [
+			["idle", { "": "hold" }, 1, 1000],
+			["attack", { "": "attack" }, 5, 0, true]] },
+	{ "name": "Heldoar", "folder": "Props", "scene": "res://scenes/entities/oar.tscn", "held": true, "anims": [
+			["idle", { "": "hold" }, 1, 1000],
+			["attack", { "": "attack" }, 5, 0, true]] },
+	{ "name": "Heldbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "held": true, "anims": [
+			["idle", { "": "" }, 1, 1000],
+			["attack", { "": "fire" }, 4, 0, true]] },
 	{ "name": "Lifeboat", "folder": "Props", "scene": "res://scenes/entities/lifeboat.tscn" },
 	{ "name": "Portal", "folder": "Props", "scene": "res://scenes/entities/portal.tscn" },
 	# The fires, by wanderyn_effect type: 0 a wall torch's (the torch carries it), 1 a tall
@@ -152,49 +174,92 @@ func _render(s: Dictionary) -> Array:
 		thing.get_node(hidden).visible = false
 	var anims: Array = s.get("anims", [["idle", {}, 1, 1000]])
 	var player: AnimationPlayer = thing.get("animation_player") if "animation_player" in thing else null
+	var held: bool = s.get("held", false)
+	var dirs := 1 if held else 8
 
-	# The cell: wide enough for the thing turned any way, tall enough for all of it.
-	var box := _bounds(thing)
-	var reach := 0.0
-	for c in 8:
-		var corner := box.get_endpoint(c)
-		reach = max(reach, Vector2(corner.x, corner.z).length())
-	var lo := minf(box.position.y, 0.0)
-	var span: float = s.get("span", maxf(2.0 * reach, box.end.y - lo) * 1.04)
-	var cell := mini(MAX_CELL, ceili(span / s.get("density", DENSITY)))
-	var below := clampi(ceili(-lo / span * cell), 0, cell / 2)
+	var cell: int
+	var span := 0.0
+	var below := 0
+	var up := Vector3.UP # the camera's up, for a sheet seen from above
+	var centre := 0.0 # how far up the cell's middle is from the origin, along up
+	if held:
+		# player.gd's pickup_item and weapon.gd's equipped, from its camera (player.tscn's fov):
+		# the cell is the square at the right end of a view HELD_ASPECT wide to 1 tall.
+		thing.position = Vector3(0.3, -0.3, -0.5)
+		thing.rotation = Vector3(0, PI, 0)
+		thing.scale *= thing.get("equipped_scale") if "equipped_scale" in thing else 1.0
+		cell = HELD_CELL
+		camera.projection = Camera3D.PROJECTION_FRUSTUM
+		camera.near = 0.05
+		var h := 2.0 * camera.near * tan(deg_to_rad(HELD_FOV / 2.0))
+		camera.size = h
+		camera.frustum_offset = Vector2(h * (HELD_ASPECT - 1.0) / 2.0, 0)
+		camera.transform = Transform3D.IDENTITY
+	else:
+		# The cell: wide enough for the thing turned any way, tall enough for all of it, as the
+		# camera sees it from level, or from `above` degrees over it.
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		var box := _bounds(thing)
+		var tilt := deg_to_rad(s.get("above", 0.0))
+		var reach := 0.0
+		var lo := 0.0
+		var hi := 0.0
+		for d in dirs:
+			var angle := deg_to_rad(45.0 * d)
+			var right := Vector3(cos(angle), 0, -sin(angle))
+			var cam_up := Vector3(-sin(angle) * sin(tilt), cos(tilt), -cos(angle) * sin(tilt))
+			for c in 8:
+				var corner := box.get_endpoint(c)
+				reach = maxf(reach, absf(corner.dot(right)))
+				lo = minf(lo, corner.dot(cam_up))
+				hi = maxf(hi, corner.dot(cam_up))
+		span = s.get("span", maxf(2.0 * reach, hi - lo) * 1.04)
+		cell = mini(MAX_CELL, ceili(span / s.get("density", DENSITY)))
+		below = clampi(ceili(-lo / span * cell), 0, cell / 2)
+		camera.size = span
+		centre = span / 2.0 - span * below / cell
 	viewport.size = Vector2i(cell * SS, cell * SS)
-	camera.size = span
-	var centre_y := span / 2.0 - span * below / cell
 
 	var columns := 0
 	for a in anims:
 		columns += a[2]
-	var sheet := Image.create(cell * columns, cell * 8, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(cell * columns, cell * dirs, false, Image.FORMAT_RGBA8)
 	var column := 0
+	var ms_of := [] # each animation's ms a column: its own length over its columns, where 0
 	for a in anims:
 		var anim: String = a[1].get(s["name"], a[1].get("", ""))
 		var length := player.get_animation(anim).length if player and not anim.is_empty() else 0.0
+		ms_of.append(a[3] if a[3] > 0 else maxi(1, roundi(length * 1000.0 / a[2])))
 		for f in a[2]:
 			if length > 0.0:
 				player.play(anim)
 				var at: float = float(f + 1) / a[2] if a.size() > 4 and a[4] else float(f) / a[2]
 				player.seek(length * at, true)
 				player.pause()
-			for d in 8:
-				var angle := deg_to_rad(45.0 * d)
-				camera.position = Vector3(sin(angle) * 50, centre_y, cos(angle) * 50)
-				camera.look_at(Vector3(0, centre_y, 0))
+			for d in dirs:
+				if not held:
+					var angle := deg_to_rad(45.0 * d)
+					var tilt := deg_to_rad(s.get("above", 0.0))
+					up = Vector3(-sin(angle) * sin(tilt), cos(tilt), -cos(angle) * sin(tilt))
+					var toward := Vector3(sin(angle) * cos(tilt), sin(tilt), cos(angle) * cos(tilt))
+					var target := up * centre
+					camera.position = target + toward * 50
+					camera.look_at(target, up)
 				await RenderingServer.frame_post_draw
 				await RenderingServer.frame_post_draw
-				sheet.blit_rect(_shrink(viewport.get_texture().get_image(), cell),
-						Rect2i(0, 0, cell, cell), Vector2i(column * cell, d * cell))
+				var img := _shrink(viewport.get_texture().get_image(), cell, false, s.get("bold", false))
+				if s.get("bold", false):
+					img = _bolden(img)
+				sheet.blit_rect(img, Rect2i(0, 0, cell, cell), Vector2i(column * cell, d * cell))
 			column += 1
 	thing.queue_free()
 	await process_frame
 	var info := { "cell": cell, "span": span, "below": below, "anims": [] }
-	for a in anims:
-		info["anims"].append([a[0], a[2], a[3]])
+	if held:
+		info["dirs"] = 1
+		info["screen"] = true
+	for i in anims.size():
+		info["anims"].append([anims[i][0], anims[i][2], ms_of[i]])
 	return [sheet, info]
 
 
@@ -215,6 +280,7 @@ func _render_fire(s: Dictionary) -> Array:
 	var span := maxf(size.y + lift, size.x * 2.0) * 1.1
 	var cell := mini(MAX_CELL, ceili(span / DENSITY))
 	viewport.size = Vector2i(cell * SS, cell * SS)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = span
 	camera.position = Vector3(0, span / 2.0, 50)
 	camera.look_at(Vector3(0, span / 2.0, 0))
@@ -235,7 +301,7 @@ func _render_fire(s: Dictionary) -> Array:
 
 ## SS x SS pixels to one, by area with alpha weighting. Added (glow): the light the block gives,
 ## shown where there is any to speak of.
-func _shrink(src: Image, cell: int, added := false) -> Image:
+func _shrink(src: Image, cell: int, added := false, bold := false) -> Image:
 	src.convert(Image.FORMAT_RGBA8)
 	var out := Image.create(cell, cell, false, Image.FORMAT_RGBA8)
 	var n := float(SS * SS)
@@ -257,5 +323,24 @@ func _shrink(src: Image, cell: int, added := false) -> Image:
 				if maxf(glow.r, maxf(glow.g, glow.b)) > 0.06:
 					out.set_pixel(x, y, glow)
 			elif cover > 0:
-				out.set_pixel(x, y, Color(r / cover, g / cover, b / cover, cover / n))
+				out.set_pixel(x, y, Color(r / cover, g / cover, b / cover, 1.0 if bold else cover / n))
+	return out
+
+
+## A thin thing made to show: a dark edge a pixel wide round what is drawn (the pixels a bold
+## _shrink made whole), so that a blade a pixel across still reads against the ground.
+func _bolden(img: Image) -> Image:
+	var out := img.duplicate() as Image
+	var w := img.get_width()
+	var h := img.get_height()
+	var edge := Color(0.12, 0.11, 0.1, 1.0)
+	for y in h:
+		for x in w:
+			if img.get_pixel(x, y).a >= 0.5:
+				continue
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var p: Vector2i = Vector2i(x, y) + o
+				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h and img.get_pixel(p.x, p.y).a >= 0.5:
+					out.set_pixel(x, y, edge)
+					break
 	return out
