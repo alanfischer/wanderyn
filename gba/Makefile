@@ -79,12 +79,19 @@ $(B)/island_hulls.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
 # The sprites (src/sprites_gba.h): native/maps.mk's SHEETS, little-endian, in a resource pack
-# (native/src/resources.h) read in place.
+# (native/src/resources.h) read in place; and the credits (CREDITS there), to fit the screen.
 $(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< -o $@
 
-$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin)
-	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) -o $@
+define credit_rule
+$(B)/credits$(1).bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)
+	$(PYTHON) $(NT)/image.py $$< --size 240 160 -o $$@
+endef
+$(foreach n,$(CREDIT_N),$(eval $(call credit_rule,$(n))))
+
+$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) \
+	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n).bin) -o $@
 
 DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin $(B)/resources.res
 $(B)/gamedata.o: src/gamedata.S $(DATA)

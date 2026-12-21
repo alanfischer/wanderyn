@@ -45,19 +45,29 @@ uint16_t glyph(char c) {
 	}
 }
 
-void dot(uint16_t * fb, int x, int y, uint8_t c, uint16_t * over) {
-	if (x < 0 || x >= renderer::width || y < 0 || y + 1 >= renderer::max_rows)
+// The text grid's pixel x, y: as many columns as make one of the grid's.
+void dot(renderer::pixel * fb, int x, int y, uint8_t c, uint16_t * over) {
+	if (x < 0 || x >= columns || y < 0 || y + 1 >= renderer::max_rows)
 		return;
-	uint16_t v = static_cast<uint16_t>(c | (c << 8));
+	const renderer::pixel v = renderer::pixel_of(c);
+#ifdef RENDER_WIDE
+	const int k = renderer::width / columns;
+	for (int i = y * renderer::width + x * k, e = i + k; i < e; i++) {
+		fb[i] = fb[i + renderer::width] = v;
+		if (over)
+			over[i] = over[i + renderer::width] = 0xFFFF;
+	}
+#else // one column to the grid's
 	fb[y * renderer::width + x] = v;
 	fb[(y + 1) * renderer::width + x] = v;
 	if (over)
 		over[y * renderer::width + x] = over[(y + 1) * renderer::width + x] = 0xFFFF;
+#endif
 }
 
 } // namespace
 
-int text(uint16_t * fb, int x, int y, const char * s, uint8_t colour, uint16_t * over) {
+int text(renderer::pixel * fb, int x, int y, const char * s, uint8_t colour, uint16_t * over) {
 	for (; *s; s++, x += 4) {
 		uint16_t g = glyph(*s);
 		for (int row = 0; row < 5; row++)

@@ -197,7 +197,7 @@ func _tell_story() -> void:
 	var portal_there: bool = portal_sprite != null and is_instance_valid(portal_sprite)
 	story.set_point(Story.Point.PORTAL, portal_there, portal_sprite.global_position if portal_there else Vector3.ZERO)
 	var golem_there: bool = golem != null and is_instance_valid(golem)
-	story.set_golem(golem_there, golem_there and golem.current_state == Golem.State.ROAR,
+	story.set_golem(golem_there, golem_there and golem.roaring(),
 			golem_there and golem.is_dead)
 	story.set_voice_waiting(waiting_for_voice)
 

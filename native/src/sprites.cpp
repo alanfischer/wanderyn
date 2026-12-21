@@ -1,5 +1,5 @@
 // See sprites.h. A sprite's cell is cell x cell square pixels covering span map units up and
-// across, the thing's origin on its middle column, `below` rows above its bottom. It is projected as the renderer projects (60 / z columns across, fy / z rows down), and
+// across, the thing's origin on its middle column, `below` rows above its bottom. It is projected as the renderer projects (half the view's columns / z across, fy / z rows down), and
 // those columns and rows are mapped onto the screen as the frame was, so a sprite lands where the
 // renderer would have drawn it but in the screen's finer pixels. Its depth and fog are its feet's;
 // each screen pixel is tested against the depth of the renderer pixel under it.
@@ -61,11 +61,17 @@ uint16_t mix(uint16_t a, uint16_t b, int t) {
 	return static_cast<uint16_t>(r << 11 | g << 5 | bl);
 }
 
+// The renderer's fog colour (RGB555, red low) as RGB565.
+uint16_t fog_565() {
+	const uint16_t fc = renderer::fog_colour();
+	return static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
+}
+
 } // namespace
 
 bool add(const uint8_t * blob) {
 	const header * h = reinterpret_cast<const header *>(blob);
-	if (!blob || h->magic != magic || h->version != 3 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
+	if (!blob || h->magic != magic || h->version != 5 || (h->dirs != dirs && h->dirs != 1) || h->anims != anims ||
 	    h->sheets > per_set || num_sets == max_sets)
 		return false;
 	sets_[num_sets++] = h;
@@ -82,12 +88,13 @@ int sheet_of(const char * name) {
 	return -1;
 }
 
-int column_of(int s, anim a, uint32_t ms) {
+int column_of(int s, anim a, uint32_t ms, bool once) {
 	const header * h = set_of(s);
 	if (!h)
 		return 0;
 	const anim_info & i = anims_of(h)[a];
-	return i.first + static_cast<int>(ms / i.ms % i.count);
+	const uint32_t c = ms / i.ms;
+	return i.first + static_cast<int>(!once ? c % i.count : c < i.count ? c : i.count - 1u);
 }
 
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {
@@ -130,15 +137,33 @@ bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
 	for (int64_t rest = ((int64_t(1) << 46) - r / 4 * z) * 4; rest >= z; rest -= z)
 		r++;
 	auto over_z = [r](int64_t x) { return x * r >> 32; }; // Q16 x / z, for |x| under 2^35
-	const int64_t fx = (int64_t(60) << 16) + 60 * over_z(v[0]); // renderer columns
+	const int64_t half = renderer::width / 2; // the horizontal focal length, columns
+	const int64_t fx = (half << 16) + half * over_z(v[0]); // renderer columns
 	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + fy * over_z(v[1]);
-	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
+	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale2 / 2, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
 	const int64_t size = over_z(h->span); // the cell's size, in Q16 focal lengths
-	const int64_t cw = 60 * size * to.xscale, ch = fy * size * to.yscale2 / 2;
+	const int64_t cw = half * size * to.xscale2 / 2, ch = fy * size * to.yscale2 / 2;
 	if (cw < (1 << 16) || ch < (1 << 16))
 		return false; // too far to show
 	const int64_t below = ch * ((h->below << 16) / h->cell) >> 16; // the rows under the origin
 	out = placed { sx - cw / 2, sy + below - ch, cw, ch, z };
+	return true;
+}
+
+bool place_spot(const screen & to, const int32_t pos[3], int32_t radius, placed & out) {
+	int32_t v[3];
+	renderer::to_view(pos, v);
+	const int32_t z = v[2];
+	if (z < renderer::near_plane * 4 || z >= renderer::far_plane())
+		return false;
+	const int64_t half = renderer::width / 2, fy = renderer::focal_rows();
+	auto over_z = [z](int64_t x) { return x >= 0 ? div16(x, z) : -div16(-x, z); }; // Q16 x / z
+	const int64_t fx = (half << 16) + over_z(half * v[0]); // renderer columns, Q16
+	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + over_z(fy * v[1]);
+	const int64_t sx = (int64_t(to.x0) << 16) + fx * to.xscale2 / 2, sy = (int64_t(to.y0) << 16) + fr * to.yscale2 / 2;
+	int64_t r = over_z(half * radius) * to.xscale2 / 2; // Q16 screen pixels
+	r = r < (1 << 16) ? (1 << 16) : r > (60 << 16) ? (60 << 16) : r;
+	out = placed { sx - r, sy - r, 2 * r, 2 * r, z };
 	return true;
 }
 
@@ -154,14 +179,13 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const bool added = h->flags & flag_add;
 	// The frame's own pixels: the sprite stays inside them.
 	const int rows = renderer::view_rows();
-	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale;
+	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
 	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
 
 	// Its colours, through the fog.
 	uint16_t colours[16];
 	const int fog = renderer::fog_of(at.z);
-	const uint16_t fc = renderer::fog_colour();
-	const uint16_t fog565 = static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
+	const uint16_t fog565 = fog_565();
 	for (int i = 0; i < 16; i++) // a fire's light fades in the fog, toward nothing
 		colours[i] = !fog ? sh.colours[i] : added ? mix(sh.colours[i], 0, fog) : mix(sh.colours[i], fog565, fog);
 
@@ -179,7 +203,7 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 		void column(int x) {
 			out = to.px + x;
 #ifdef RENDER_DEPTH
-			zcol = renderer::zbuf + (x - vx0) / to.xscale;
+			zcol = renderer::zbuf + (x - vx0) * 2 / to.xscale2;
 #endif
 		}
 		void pixel(int y, int i) {
@@ -202,6 +226,53 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 		plot.row_of[y - vy0] = static_cast<uint8_t>((y - vy0) * 2 / to.yscale2);
 #endif
 	raster(f, h->cell, at, vx0, vx1, vy0, vy1, plot);
+}
+
+void spot(const screen & to, const int32_t pos[3], int32_t radius, uint16_t colour, bool glow, int level) {
+	int32_t v[3];
+	renderer::to_view(pos, v);
+	const int32_t z = v[2];
+	if (z < renderer::near_plane * 4 || z >= renderer::far_plane())
+		return;
+	const int rows = renderer::view_rows(), fy = renderer::focal_rows();
+	const int64_t half = renderer::width / 2;
+	const int64_t fx = (half << 16) + (half * v[0] << 16) / z;
+	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + (int64_t(fy) * v[1] << 16) / z;
+	const int cx = static_cast<int>((to.x0 * 2 * 65536LL + fx * to.xscale2) >> 17);
+	const int cy = static_cast<int>((to.y0 * 2 * 65536LL + fr * to.yscale2) >> 17);
+	int r = static_cast<int>((half * radius / z) * to.xscale2 / 2);
+	r = r < 1 ? 1 : r > 60 ? 60 : r;
+	const int fog = renderer::fog_of(z);
+	const uint16_t fog565 = fog_565();
+	uint16_t c = !fog ? colour : glow ? mix(colour, 0, fog) : mix(colour, fog565, fog);
+	if (glow && level < 256)
+		c = mix(0, c, level);
+	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
+	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
+#ifdef RENDER_DEPTH
+	// Tested at its near side, so a burst on a wall shows whole.
+	const int32_t zn = z - radius > renderer::near_plane * 4 ? z - radius : renderer::near_plane * 4;
+	const int64_t dz = (int64_t(renderer::depth_k) << 16) / zn;
+	const uint16_t depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
+#endif
+	for (int y = cy - r + 1; y < cy + r; y++) {
+		if (y < vy0 || y >= vy1)
+			continue;
+		const int dy = y - cy;
+		int w = 0;
+		while ((w + 1) * (w + 1) + dy * dy < r * r)
+			w++;
+		for (int x = cx - w; x <= cx + w; x++) {
+			if (x < vx0 || x >= vx1)
+				continue;
+#ifdef RENDER_DEPTH
+			if (renderer::zbuf[((y - vy0) * 2 / to.yscale2) * renderer::width + (x - vx0) * 2 / to.xscale2] >= depth)
+				continue;
+#endif
+			uint16_t & o = to.px[y * to.stride + x];
+			o = glow ? add(o, c) : c;
+		}
+	}
 }
 
 } // namespace sprites

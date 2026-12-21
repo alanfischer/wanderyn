@@ -6,13 +6,17 @@ class_name Weapon
 @export var attack_range: float = 1.5  # ~60 units * 0.025 scale
 @export var equipped_scale: float = 0.5
 
+## A blow at a time: scripts/brains/weapon_brain.gd, which the calculator runs too (as the C++
+## native/tools/gdsub.py makes of it). A weapon of its own kind gives its swing() and strike().
+var attack := preload("res://scripts/brains/weapon_brain.gd").new()
+
 var animation_player: AnimationPlayer = null
-var is_attacking: bool = false
 var original_scale: Vector3
 
 
 func _ready() -> void:
 	super._ready()
+	attack.body = self
 	original_scale = scale
 
 	# Find animation player recursively in mesh hierarchy
@@ -44,30 +48,29 @@ func dropped() -> void:
 
 
 func use() -> void:
-	if is_attacking:
-		return
+	attack.use()
 
-	is_attacking = true
 
+# The weapon brain's body.
+
+func swing() -> void:
 	# Play attack animation
 	if animation_player and animation_player.has_animation("attack"):
 		animation_player.play("attack")
 		animation_player.animation_finished.connect(_on_attack_finished, CONNECT_ONE_SHOT)
+		# Play swing sound
+		_play_swing_sound()
 	else:
-		# No animation, just do damage check immediately
-		_do_attack()
-		is_attacking = false
-		return
+		# No animation: the blow alone, over at once
+		attack.finished()
 
-	# Play swing sound
-	_play_swing_sound()
 
-	# Do damage check
+func strike() -> void:
 	_do_attack()
 
 
 func _on_attack_finished(_anim_name: String) -> void:
-	is_attacking = false
+	attack.finished()
 
 	# Return to hold animation
 	if animation_player and animation_player.has_animation("hold"):

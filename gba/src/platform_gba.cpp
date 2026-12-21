@@ -8,7 +8,8 @@
 //   D-pad left/right  turn                    A              jump (flying: up)
 //   Select + up/down  look up / down          B (held)       walk, not run (flying: down)
 //   Select + L / R    change the view         Start          fly from here / walk from here
-//   Select + A        the map's next camera
+//   Select + A        the map's next camera   Select + B     swing or fire what the player holds
+//   In the credits, A goes on.
 #include <stdint.h>
 
 #include "game.h"
@@ -62,9 +63,9 @@ void flip() {
 // The views, the default first: half the rows, shown twice each, is the one that keeps the island
 // at 15 fps or more almost everywhere (ISLAND.md).
 constexpr platform::view views[] = {
-	{ 80, 60, "HALF" }, // 120 x 80, each row shown twice
-	{ 128, 120, "BAR" }, // 120 x 128, a 32-row bar below
-	{ 160, 120, "FULL" }, // the whole screen
+	{ 80, 60, 120, "HALF" }, // 120 x 80, each row shown twice
+	{ 128, 120, 120, "BAR" }, // 120 x 128, a 32-row bar below
+	{ 160, 120, 120, "FULL" }, // the whole screen
 };
 constexpr int num_views = sizeof views / sizeof views[0];
 
@@ -128,6 +129,8 @@ uint32_t actions() {
 			a |= act_view_next;
 		if (k & key_a)
 			a |= act_next_camera;
+		if (k & key_b)
+			a |= act_attack;
 		return a;
 	}
 	if (k & key_up)
@@ -153,10 +156,10 @@ uint32_t actions() {
 
 const char * help(int line, bool flying) {
 	static const char * const walking[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A JUMP  B WALK",
-		                                    "START FLY  SELECT L R VIEW" };
+		                                    "START FLY  SELECT L R VIEW", "SELECT B SWING" };
 	static const char * const flight[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A UP  B DOWN",
-		                                   "START WALK  SELECT L R VIEW" };
-	return line >= 0 && line < 3 ? (flying ? flight : walking)[line] : nullptr;
+		                                   "START WALK  SELECT L R VIEW", nullptr };
+	return line >= 0 && line < 4 ? (flying ? flight : walking)[line] : nullptr;
 }
 
 #ifndef GBA_CHECK
@@ -170,9 +173,40 @@ uint8_t * texture_ram(uint32_t & size) {
 	return tex_ram;
 }
 
-// The pack is in the cartridge, its entries read where they are.
+// The pack is in the cartridge, its entries read where they are: nothing to free.
 const uint8_t * resource_index() { return resource_pack; }
 const uint8_t * load_resource(const resources::entry & e) { return resource_pack + e.offset; }
+void free_resource(const uint8_t *) {}
+
+// One clock, 16.78 MHz.
+void fast_clock(bool) {}
+int clock_mhz() { return 0; }
+
+// The picture (packed to fit 240 x 160) on the whole screen at full rows, its 16 colours the
+// palette's first, black (17th) around it. The game draws nothing more once it shows one.
+void show_picture(const resources::image * im, int level) {
+	constexpr uint8_t black = 16;
+	PALETTE[black] = 0;
+	uint16_t * const fb = hidden();
+	for (int i = 0; i < 240 * 160 / 2; i++)
+		fb[i] = black * 0x101;
+	if (im && im->w <= 240 && im->h <= 160) {
+		for (int i = 0; i < 16; i++) { // RGB565 to BGR555, times level
+			const uint16_t c = im->colours[i];
+			const int r = ((c >> 11) * level) >> 8, g = (((c >> 6) & 31) * level) >> 8, b = ((c & 31) * level) >> 8;
+			PALETTE[i] = static_cast<uint16_t>(r | g << 5 | b << 10);
+		}
+		const int x0 = (240 - im->w) / 4 * 2, y0 = (160 - im->h) / 2; // even: two pixels a cell
+		const uint8_t * px = im->pixels();
+		for (int y = 0; y < im->h; y++) {
+			uint16_t * row = fb + ((y0 + y) * 240 + x0) / 2;
+			for (int x = 0; x < im->w; x += 2, px++)
+				row[x / 2] = static_cast<uint16_t>((*px >> 4) | (*px & 15) << 8);
+		}
+	}
+	REG_BG2PD = 0x100;
+	present();
+}
 
 uint32_t free_ram() { return 0x02040000u - reinterpret_cast<uint32_t>(__ewram_bss_end); }
 

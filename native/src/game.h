@@ -28,6 +28,12 @@ bool enter(int l);
 int current_level();
 // Where the story is (story.h's step).
 int story_step();
+// What each darkling is doing, a letter each (cast.h's darklings_report), into out; how many.
+int darklings(char * out, int size);
+// What the golem is doing ("STAND", "ROAR"...) and its health, thousandths; null if there is none.
+const char * golem(int32_t & health);
+// Whether the credits are showing (from the story's end at the portal).
+bool in_credits();
 // One frame: read the actions, move, render, present(). False once the player quits.
 bool frame();
 

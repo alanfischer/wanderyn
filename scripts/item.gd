@@ -4,17 +4,24 @@ class_name Item
 
 signal picked_up(by: Node3D)
 
+## When it can be picked up: scripts/brains/pickup_brain.gd, which the calculator runs too (as the
+## C++ native/tools/gdsub.py makes of it). is_equipped is the brain's.
+var pickup := preload("res://scripts/brains/pickup_brain.gd").new()
+
 var owner_entity: Node3D = null
-var is_equipped: bool = false
+var is_equipped: bool:
+	get:
+		return not pickup.available
 var mesh_instance: Node3D = null
 var pickup_area: Area3D = null
-var pickup_cooldown: float = 0.0
+var _toucher: Node3D = null  # whoever's touch the pickup brain is weighing
 
 @export var pickup_sound: String = "res://assets/sounds/gunpickup2.ogg"
 @export var pickup_radius: float = 1.0
 
 
 func _ready() -> void:
+	pickup.body = self
 	# Find mesh child
 	for child in get_children():
 		if child is Node3D and not child is CollisionShape3D and not child is Area3D:
@@ -48,21 +55,43 @@ func _create_pickup_area() -> void:
 
 
 func _process(delta: float) -> void:
-	if pickup_cooldown > 0:
-		pickup_cooldown -= delta
+	pickup.think(delta)
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if is_equipped:
-		return
+	_toucher = body
+	pickup.touched()
+	_toucher = null
 
-	if pickup_cooldown > 0:
-		return
 
-	if body.is_in_group("player") and body.has_method("pickup_item"):
-		# Defer: this runs inside the Area3D body_entered physics callback, where
-		# reparenting nodes and toggling monitoring is illegal. Run it at idle.
-		body.pickup_item.call_deferred(self)
+# The pickup brain's body.
+
+func toucher_alive() -> bool:
+	return not _toucher.get("is_dead")
+
+
+## The player takes it, dropping what they held; nobody else does.
+func give() -> bool:
+	if not (_toucher.is_in_group("player") and _toucher.has_method("pickup_item")):
+		return false
+	# Defer: this runs inside the Area3D body_entered physics callback, where
+	# reparenting nodes and toggling monitoring is illegal. Run it at idle.
+	_toucher.pickup_item.call_deferred(self)
+	return true
+
+
+## Wanderyn's pickups don't come back: a dropped one is dropped where the player was.
+func respawn_time() -> float:
+	return 0.0
+
+
+## equipped() makes it the player's, a moment later.
+func disappear() -> void:
+	pass
+
+
+func reappear() -> void:
+	pass
 
 
 func use() -> void:
@@ -72,7 +101,8 @@ func use() -> void:
 
 func equipped(new_owner: Node3D, silent: bool = false) -> void:
 	owner_entity = new_owner
-	is_equipped = true
+	if pickup.available: # held without a touch: carried from the last level
+		pickup.taken()
 
 	# Disable physics and pickup detection
 	freeze = true
@@ -88,15 +118,12 @@ func equipped(new_owner: Node3D, silent: bool = false) -> void:
 
 func dropped() -> void:
 	owner_entity = null
-	is_equipped = false
+	pickup.dropped()  # and a second before it can be picked up again
 
 	# Re-enable physics and pickup detection
 	freeze = false
 	if pickup_area:
 		pickup_area.monitoring = true
-
-	# Cooldown before can be picked up again
-	pickup_cooldown = 1.0
 
 
 func _play_sound(path: String) -> void:

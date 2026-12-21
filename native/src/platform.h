@@ -14,21 +14,23 @@
 #pragma once
 #include <stdint.h>
 
+#include "render.h"
 #include "resources.h"
 #include "sprites.h"
 
 namespace platform {
 
-// The frame the renderer draws into and the HUD writes on: renderer::width x max_rows cells. On
-// the GBA it is the hidden page of the screen itself.
-uint16_t * frame();
+// The frame the renderer draws into and the HUD writes on: renderer::max_cells pixels (render.h),
+// the view's columns by its rows. On the GBA it is the hidden page of the screen itself.
+renderer::pixel * frame();
 // The map's 256 colours (BGR555, render.h's palette()), each time a map is loaded.
 void set_palette(const uint16_t * colours);
 
-// A view: how many rows the renderer draws and its vertical focal length (renderer::set_view),
-// and its name for the HUD. The platform has as many as suit its screen, the default first.
+// A view: how many rows and columns the renderer draws and its vertical focal length
+// (renderer::set_view; columns 240 only with RENDER_WIDE), and its name for the HUD. The platform
+// has as many as suit its screen, the default first.
 struct view {
-	int rows, focal;
+	int rows, focal, columns;
 	const char * label;
 };
 int num_views();
@@ -65,9 +67,12 @@ enum action : uint32_t {
 	act_view_prev = 1u << 14,
 	act_view_0 = 1u << 15, // pressed: that view; act_view_0 << v for view v, up to 4
 	act_quit = 1u << 19, // leave the game, where the machine has somewhere to go back to
+	act_attack = 1u << 20, // pressed: swing or fire what the player holds; on in the credits
+	act_clock = 1u << 21, // pressed: the CPU's clock fast, or back (where the machine has a choice)
+	act_light = 1u << 22, // pressed: the maps' lightmaps on or off (with RENDER_LIGHT)
 };
 uint32_t actions();
-// The keys, for the key help shown at the start: up to three short lines, upper case (the HUD's
+// The keys, for the key help shown at the start: up to four short lines, upper case (the HUD's
 // font), for walking or flying. Null past the last.
 const char * help(int line, bool flying);
 
@@ -80,11 +85,23 @@ uint8_t * texture_ram(uint32_t & size);
 
 // The resource pack (resources.h): its header and entries, or null if there is none. On the
 // calculator Wanderyn.res beside the add-in, read into RAM; on the GBA, in the cartridge. And an
-// entry's data, where it stays: read into RAM, or in place where the machine can read it there;
-// null if it can't be.
+// entry's data, where it stays till it is freed: read into RAM, or in place where the machine can
+// read it there; null if it can't be.
 const uint8_t * resource_index();
 const uint8_t * load_resource(const resources::entry & e);
+void free_resource(const uint8_t * data);
 // Bytes of RAM still free for more (UINT32_MAX where it isn't counted, as on the PC).
 uint32_t free_ram();
+
+// The CPU's clock: fast (the fx-CG50's 232 MHz, gint's and Ptune's F4) or as it was when the game
+// started, which it is again on leaving. And the clock now, MHz (0 where it isn't known). Where the
+// machine has one clock, nothing.
+void fast_clock(bool on);
+int clock_mhz();
+
+// A still in place of the game (the credits): picture im (resources.h's, null for none) in the
+// middle of the black, its colours times level (of 256), shown at once. The picture fits the
+// screen: the build packs it to.
+void show_picture(const resources::image * im, int level);
 
 } // namespace platform

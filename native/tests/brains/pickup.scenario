@@ -1,0 +1,23 @@
+# A pickup: taken by a live toucher who takes it; not by the dead, nor by one with no room;
+# dropped, it can't be taken for a second; with a respawn time it comes back.
+brain pickup
+sense alive 0
+touched
+sense alive 1
+sense takes 0
+touched
+sense takes 1
+touched
+touched
+dropped
+think 0.5
+touched
+think 0.6
+touched
+sense respawn 2.0
+dropped
+think 1.1
+touched
+think 1.0
+think 1.1
+touched

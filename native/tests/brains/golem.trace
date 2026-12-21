@@ -1,0 +1,25 @@
+STAND: target_player; stop; animate STANDING;
+STAND: stop; animate STANDING;
+can_be_hurt 0
+ROAR: stop; animate STANDING; roar;
+can_be_hurt 0
+ROAR: stop; face_target 0.100; play_once ROARING;
+can_be_hurt 0
+WALK: stop; face_target 0.100;
+can_be_hurt 1
+WALK: face_target 0.100; walk_toward_target; animate WALKING;
+THROW: -
+attacking 1
+THROW: stop; face_target 0.400; play_once THROWING;
+THROW: stop; face_target 0.400; throw_rock;
+THROW: stop; face_target 0.400;
+WALK: stop; face_target 0.100;
+WALK: stop; face_target 0.500; animate STANDING;
+WALK: stop; face_target 0.500; animate STANDING;
+THROW: -
+WALK: stop; face_target 0.500; play_once THROWING;
+STAND: target_player;
+STAND: stop; animate STANDING;
+fall: DIE
+DIE: -
+attacking 0

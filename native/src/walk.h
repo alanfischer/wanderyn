@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "render.h"
+#include "walk_player.h"
 
 namespace walk {
 
@@ -33,6 +34,15 @@ void eye_between(int32_t a, int32_t eye[3]);
 
 // The player's origin, the centre of its box (Q16 map units).
 void origin(int32_t o[3]);
+
+// The player's world: the simulator, the level, and the player's body (self). Others share it
+// (cast.h's soldiers, darklings and golem add their own bodies), through a copy, each with its own
+// self. It is made anew whenever the player is placed (place_eye, init): generation counts the
+// times, so that whoever added bodies knows to add them again.
+walk_player::player_world * world();
+uint32_t generation();
+// The player's body out of everyone's way, while flying: placed again by the next tick.
+void park();
 
 // The walk's check: the scripted player (walk_script.h) from the map's start for n ticks, and a
 // hash of the player after each. Every build gives the same hash for the same map (1200 ticks:

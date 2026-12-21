@@ -17,25 +17,23 @@ func _ready() -> void:
 	arrow_scene = load("res://assets/models/Arrow/arrow.glb") as PackedScene
 
 
-func use() -> void:
-	if is_attacking:
-		return
+# Its swing and blow for the weapon brain (Weapon.use): the shot, then the bolt.
 
-	is_attacking = true
-
+func swing() -> void:
 	# Play fire animation if available
 	if animation_player and animation_player.has_animation("fire"):
 		animation_player.stop()
 		animation_player.play("fire")
 		animation_player.animation_finished.connect(_on_attack_finished, CONNECT_ONE_SHOT)
 	else:
-		# No animation - reset attacking flag after a short delay
-		get_tree().create_timer(0.3).timeout.connect(func(): is_attacking = false)
+		# No animation: ready again after a short delay
+		get_tree().create_timer(0.3).timeout.connect(attack.finished)
 
 	# Play crossbow fire sound
 	_play_fire_sound()
 
-	# Fire arrow
+
+func strike() -> void:
 	_fire_arrow()
 
 

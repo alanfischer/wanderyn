@@ -23,11 +23,12 @@ enum section_id {
 	sec_ground, // count 1 with ground (the island's terrain), else 0
 	sec_story, // count: story points
 	sec_things, // count: the map's things (soldiers and props)
+	sec_lights, // count: faces, each a light_map (with convert.py --lightmaps), else 0
 	sec_count
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 6;
+constexpr uint32_t blob_version = 7;
 constexpr int light_levels = 32;
 
 struct section {
@@ -66,6 +67,16 @@ struct face {
 };
 
 constexpr uint16_t face_sky = 1; // the sky: a flat colour, full bright
+
+// A face's lightmap (sec_lights, one per face, then their bytes): w x h luxels, each its light
+// level times 8, from offset bytes into the section after the entries. Luxel (0, 0) is at u0,
+// v0 in the face's own texel coordinates (as soff and toff, u = s.p + soff), and a texel is su,
+// sv luxels (all Q16). w 0: none, the face keeps its one level (face::light).
+struct light_map {
+	uint32_t offset;
+	uint16_t w, h;
+	int32_t u0, v0, su, sv;
+};
 
 struct texture {
 	uint16_t w, h;
@@ -159,13 +170,14 @@ inline const story_point * story_points(const uint8_t * blob, int & count) {
 	return reinterpret_cast<const story_point *>(blob + h->sec[sec_story].offset);
 }
 
-// A thing the map places: a soldier (wanderyn_monster_soldier), a prop (wanderyn_item_* and
+// A thing the map places: a soldier or a darkling (wanderyn_monster_*), a prop (wanderyn_item_* and
 // wanderyn_weapon_*: torches, the book, the weapons, the lifeboat, the portal) or an effect
 // (wanderyn_effect: a fire, or the portal's swirl).
 struct thing {
 	char kind[12]; // its classname's last word, capitalised, ended by a zero: "Soldier", "Torch", "Effect"
-	char name[12]; // its targetname, ended by a zero: "Bob" ("" if it has none)
-	int16_t body; // its skin; an effect's type (0 a wall torch's fire, which the torch carries,
+	char name[12]; // its targetname, ended by a zero: "Bob" ("" if it has none); a darkling's, who
+	               // it goes for first ("Player", "Bob")
+	int16_t body; // its skin (a darkling's -1: any); an effect's type (0 a wall torch's fire, which the torch carries,
 	              // 1 a tall torch's, 2 a campfire, 3 the portal's swirl)
 	int16_t yaw; // the way it faces, 1024 to a turn
 	int32_t pos[3]; // Q16 map units: its origin

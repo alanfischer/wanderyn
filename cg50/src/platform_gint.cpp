@@ -1,6 +1,7 @@
 // The fx-CG50 add-in's side of platform.h, on gint (the fxSDK's kernel): its VRAM and dupdate(),
-// its keyboard, a free-running TMU for the clock, and Wanderyn.res from the storage memory. The screen, the views and the key help are cg50.cpp's, shared with the simulator. Built
-// by CMakeLists.txt, with `fxsdk build-cg`.
+// its keyboard, a free-running TMU for the clock, the CPU's clock speed, and Wanderyn.res from the
+// storage memory. The screen, the views and the key help are cg50.cpp's, shared with the
+// simulator. Built by CMakeLists.txt, with `fxsdk build-cg`.
 #include <gint/clock.h>
 #include <gint/display.h>
 #include <gint/gint.h>
@@ -43,10 +44,14 @@ uint32_t actions() {
 	k.six = keydown(KEY_6);
 	k.eight = keydown(KEY_8);
 	k.two = keydown(KEY_2);
+	k.five = keydown(KEY_5);
 	k.f1 = keydown(KEY_F1);
 	k.f2 = keydown(KEY_F2);
 	k.f3 = keydown(KEY_F3);
 	k.f4 = keydown(KEY_F4);
+	k.f5 = keydown(KEY_F5);
+	k.f6 = keydown(KEY_F6);
+	k.optn = keydown(KEY_OPTN);
 	k.exe = keydown(KEY_EXE);
 	k.exit = keydown(KEY_EXIT);
 	k.alpha = keydown(KEY_ALPHA);
@@ -111,6 +116,8 @@ const uint8_t * load_resource(const resources::entry & e) {
 	return got_;
 }
 
+void free_resource(const uint8_t * data) { kfree(const_cast<uint8_t *>(data)); }
+
 uint32_t free_ram() {
 	static const char * const arenas[] = { "_uram", "_ostk" };
 	uint32_t n = 0;
@@ -120,6 +127,20 @@ uint32_t free_ram() {
 				n += st->free_memory;
 	return n;
 }
+
+namespace {
+int start_speed = CLOCK_SPEED_UNKNOWN; // the clock the add-in started at, to leave it so
+}
+
+void fast_clock(bool on) {
+	if (start_speed == CLOCK_SPEED_UNKNOWN)
+		start_speed = clock_get_speed();
+	const int want = on ? CLOCK_SPEED_F4 : start_speed;
+	if (want != CLOCK_SPEED_UNKNOWN)
+		clock_set_speed(want);
+}
+
+int clock_mhz() { return (clock_freq()->Iphi_f + 500000) / 1000000; }
 
 // The clock: a TMU that counts down from 0xffffffff at Pphi / 4 and wraps, which is what gint's
 // profiler (<gint/prof.h>, only on gint's dev branch) does. Negated, it counts up.
@@ -163,11 +184,13 @@ int main() {
 		dtext(4, 20, C_WHITE, "Was it converted with --big-endian?");
 		dupdate();
 		getkey();
+		platform::fast_clock(false);
 		platform::clock_stop();
 		return 1;
 	}
 	while (game::frame()) {
 	}
+	platform::fast_clock(false); // as the calculator had it
 	platform::clock_stop();
 	return 1;
 }

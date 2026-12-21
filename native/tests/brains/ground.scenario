@@ -1,0 +1,20 @@
+# A darkling standing in the cathedral: it hunts at once; out of sight and far it stands again,
+# and wakes when its target is near or seen.
+brain darkling
+start ground
+sense target 1
+sense distance 3.0
+sense sees 0
+think 0.05
+think 0.05
+sense distance 7.0
+think 0.05
+think 0.05
+sense distance 1.9
+think 0.05
+sense distance 6.0
+sense sees 1
+think 0.05
+sense distance 1.75
+think 0.05
+think 0.05

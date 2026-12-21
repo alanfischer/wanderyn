@@ -11,7 +11,7 @@ uint32_t mask_cycles, draw_cycles;
 
 namespace {
 
-constexpr int max_shown = 52; // the game gives at most cast.h's max_visible, 51
+constexpr int max_shown = 100; // the game gives at most cast.h's max_visible, 100
 constexpr int row_words = (renderer::width + 31) / 32; // a mask's row: a bit a column
 constexpr int pool_words = 3072; // the frame's masks, 12 KB: 6 sprites the height of the screen
 constexpr int fog_steps = 8;
@@ -21,10 +21,10 @@ const uint16_t * pal; // the map's colours, BGR555
 
 // The frame's sprites, the farthest first, and what the walk left open of each.
 struct shown {
-	sprites::item it;
+	const sprites::item * it; // the game's, which stay till the frame is drawn
 	int leaf;
 	sprites::placed at; // set when its leaf is reached
-	int x0, x1, y0, y1; // its cell on the frame, in columns and rows, clipped
+	int16_t x0, x1, y0, y1; // its cell on the frame, in columns and rows, clipped
 	int mask; // its rows' first word in pool, or -1: not reached, not drawn
 	// After its mask in pool: for each of its columns, the top row of the ground nearer than it
 	// (ground.h's watch). From there down the ground hides it.
@@ -149,19 +149,20 @@ void open(uint32_t * row, int a, int b) {
 void reached(int l) {
 	const uint32_t t0 = gba::cycles();
 	const int rows = renderer::view_rows();
-	const sprites::screen to { nullptr, 0, 0, 0, 1, 2 }; // the frame's own columns and rows
+	const sprites::screen to { nullptr, 0, 0, 0, 2, 2 }; // the frame's own columns and rows
 	for (int k = 0; k < count; k++) {
 		shown & s = list[k];
-		if (s.leaf != l || s.mask >= 0 || !sprites::place(to, s.it.sheet, s.it.feet, s.at))
+		if (s.leaf != l || s.mask >= 0)
 			continue;
-		s.x0 = static_cast<int>(s.at.left >> 16);
-		s.x1 = static_cast<int>((s.at.left + s.at.cw + 0xFFFF) >> 16);
-		s.y0 = static_cast<int>(s.at.top >> 16);
-		s.y1 = static_cast<int>((s.at.top + s.at.ch + 0xFFFF) >> 16);
-		s.x0 = s.x0 < 0 ? 0 : s.x0;
-		s.x1 = s.x1 > renderer::width ? renderer::width : s.x1;
-		s.y0 = s.y0 < 0 ? 0 : s.y0;
-		s.y1 = s.y1 > rows ? rows : s.y1;
+		if (!(s.it->sheet == sprites::spot_sheet ? sprites::place_spot(to, s.it->feet, s.it->radius, s.at)
+		                                        : sprites::place(to, s.it->sheet, s.it->feet, s.at)))
+			continue;
+		const int64_t x0 = s.at.left >> 16, x1 = (s.at.left + s.at.cw + 0xFFFF) >> 16;
+		const int64_t y0 = s.at.top >> 16, y1 = (s.at.top + s.at.ch + 0xFFFF) >> 16;
+		s.x0 = static_cast<int16_t>(x0 < 0 ? 0 : x0 > renderer::width ? renderer::width : x0);
+		s.x1 = static_cast<int16_t>(x1 > renderer::width ? renderer::width : x1 < 0 ? 0 : x1);
+		s.y0 = static_cast<int16_t>(y0 < 0 ? 0 : y0 > rows ? rows : y0);
+		s.y1 = static_cast<int16_t>(y1 > rows ? rows : y1 < 0 ? 0 : y1);
 		const int words = (s.y1 - s.y0) * row_words, top_words = (s.x1 - s.x0 + 3) / 4;
 		if (s.x0 >= s.x1 || s.y0 >= s.y1 || pool_used + words + top_words > pool_words)
 			continue;
@@ -219,6 +220,31 @@ struct plot_opaque : plot_base {
 			col[y * renderer::width] = static_cast<uint16_t>(index[i] * 0x101);
 	}
 };
+// A round spot (a bolt, a rock, a burst), its centre and radius place_spot's square's: each row's
+// span in the circle, through the mask, in one colour or (a glow) its light added.
+void draw_spot(const plot_base & base, const sprites::placed & at, int x0, int x1, int y0, int y1, int index, int r, int g,
+    int b, bool glow) {
+	const int cx = static_cast<int>((at.left + at.cw / 2) >> 16), cy = static_cast<int>((at.top + at.ch / 2) >> 16);
+	const int rad = static_cast<int>(at.cw >> 17) > 1 ? static_cast<int>(at.cw >> 17) : 1;
+	plot_base p = base;
+	for (int y = y0; y < y1; y++) {
+		const int dy = y - cy;
+		int w = 0;
+		while ((w + 1) * (w + 1) + dy * dy < rad * rad)
+			w++;
+		if (dy * dy >= rad * rad)
+			continue;
+		const int xa = cx - w > x0 ? cx - w : x0, xb = cx + w + 1 < x1 ? cx + w + 1 : x1;
+		for (int x = xa; x < xb; x++) {
+			p.column(x);
+			if (!p.open_at(y))
+				continue;
+			uint16_t & o = p.col[y * renderer::width];
+			o = static_cast<uint16_t>((glow ? lit(pal[o & 0xFF], r, g, b) : index) * 0x101);
+		}
+	}
+}
+
 struct plot_light : plot_base {
 	int r[16], g[16], b[16];
 	void pixel(int y, int i) {
@@ -239,7 +265,7 @@ void ahead(const sprites::item * items, int n) {
 		const int leaf = leaf_of(items[i].feet);
 		if (leaf <= 0)
 			continue;
-		list[count++] = shown { items[i], leaf, {}, 0, 0, 0, 0, -1, nullptr };
+		list[count++] = shown { &items[i], leaf, {}, 0, 0, 0, 0, -1, nullptr };
 		renderer::watch_leaf(leaf, true);
 	}
 }
@@ -248,9 +274,31 @@ void draw(uint16_t * fb) {
 	const uint32_t t0 = gba::cycles();
 	for (int k = 0; k < count; k++) { // the farthest first
 		const shown & s = list[k];
+		if (s.it->sheet == sprites::spot_sheet) {
+			if (s.mask < 0)
+				continue;
+			// Its colour into the fog: a glow's light fades toward nothing, scaled by its level.
+			const int fog = renderer::fog_of(s.at.z);
+			const uint16_t fc = renderer::fog_colour();
+			int r, g, b;
+			rgb_of(s.it->colour, r, g, b);
+			if (s.it->glow) {
+				const int keep = (256 - fog) * s.it->level >> 8;
+				r = r * keep >> 8;
+				g = g * keep >> 8;
+				b = b * keep >> 8;
+			} else {
+				r += ((fc & 31) - r) * fog >> 8;
+				g += (((fc >> 5) & 31) - g) * fog >> 8;
+				b += (((fc >> 10) & 31) - b) * fog >> 8;
+			}
+			const plot_base base { fb, pool + s.mask, s.y0, s.tops, s.x0, nullptr, 0, 0, 0 };
+			draw_spot(base, s.at, s.x0, s.x1, s.y0, s.y1, s.it->glow ? 0 : nearest(r, g, b), r, g, b, s.it->glow);
+			continue;
+		}
 		sprites::sheet_info info;
-		const uint8_t * f = sprites::frame_of(s.it.sheet, s.it.column, s.it.dir);
-		if (s.mask < 0 || !f || !sprites::info_of(s.it.sheet, info))
+		const uint8_t * f = sprites::frame_of(s.it->sheet, s.it->column, s.it->dir);
+		if (s.mask < 0 || !f || !sprites::info_of(s.it->sheet, info))
 			continue;
 		const int step = (renderer::fog_of(s.at.z) * fog_steps + 128) >> 8;
 		const plot_base base { fb, pool + s.mask, s.y0, s.tops, s.x0, nullptr, 0, 0, 0 };
@@ -266,7 +314,7 @@ void draw(uint16_t * fb) {
 			sprites::raster(f, info.cell, s.at, s.x0, s.x1, s.y0, s.y1, p);
 		} else {
 			uint8_t scratch[16];
-			plot_opaque p { base, colours_of(s.it.sheet, step, info, scratch) };
+			plot_opaque p { base, colours_of(s.it->sheet, step, info, scratch) };
 			sprites::raster(f, info.cell, s.at, s.x0, s.x1, s.y0, s.y1, p);
 		}
 	}

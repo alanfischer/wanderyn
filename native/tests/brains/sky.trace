@@ -1,0 +1,24 @@
+WAIT: -
+WAIT: hide_away; choose_target;
+WAIT: hide_away; choose_target;
+ROLL: hide_away; choose_target; fall_from_sky;
+ROLL: roll_toward_target; rolled_into_something;
+ROLL_TO_STAND: roll_toward_target; rolled_into_something; land;
+attacking 0
+ROLL_TO_STAND: stand_up;
+ROLL_TO_STAND: stand_up;
+CHASE: -
+CHASE: face_target 0.033; walk_toward_target; animate WALKING;
+CHASE: face_target 0.033; walk_toward_target; animate WALKING;
+JUMP: face_target 0.033;
+JUMP: leap;
+JUMP: -
+CHASE: hurt_target 2.250;
+ATTACK: face_target 0.033;
+attacking 1
+ATTACK: stop; strike;
+ATTACK: stop; hurt_target 2.250;
+ATTACK: stop;
+CHASE: stop;
+IDLE: target_player;
+IDLE: target_player; stop; animate STANDING;

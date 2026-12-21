@@ -1,0 +1,15 @@
+touched -> 0: - | available 1 retake 0.000 respawn 0.000
+touched -> 0: give; | available 1 retake 0.000 respawn 0.000
+touched -> 1: give; disappear; | available 0 retake 0.000 respawn 0.000
+touched -> 0: - | available 0 retake 0.000 respawn 0.000
+dropped: - | available 1 retake 1.000 respawn 0.000
+think: - | available 1 retake 0.500 respawn 0.000
+touched -> 0: - | available 1 retake 0.500 respawn 0.000
+think: - | available 1 retake -0.100 respawn 0.000
+touched -> 1: give; disappear; | available 0 retake -0.100 respawn 0.000
+dropped: - | available 1 retake 1.000 respawn 0.000
+think: - | available 1 retake -0.100 respawn 0.000
+touched -> 1: give; disappear; | available 0 retake -0.100 respawn 2.000
+think: - | available 0 retake -0.100 respawn 1.000
+think: reappear; | available 1 retake -0.100 respawn -0.100
+touched -> 1: give; disappear; | available 0 retake -0.100 respawn 2.000

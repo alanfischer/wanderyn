@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "map.h"
+#include "render.h"
 
 namespace renderer::ground {
 
@@ -16,7 +17,7 @@ void set_view(int rows, int focal);
 // cam: Q16 map units. cy: the row the horizon is on. fb as renderer::render's. Returns the
 // first row any ground reached: what is undrawn above it is sky, for the caller to fill (it knows
 // the undrawn runs); the sky from there down, this has filled.
-int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy);
+int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy);
 // The sky's colour, a palette index.
 uint8_t sky_index();
 

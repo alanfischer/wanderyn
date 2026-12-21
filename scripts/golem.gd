@@ -3,26 +3,21 @@ class_name Golem
 ## Golem Boss Enemy
 ##
 ## Large enemy that throws rocks at the player. 40 HP, roars when spotting target,
-## then alternates between walking and throwing.
+## then alternates between walking and throwing. What it decides is its brain,
+## scripts/golem/golem_brain.gd, which the calculator runs too (as the C++
+## native/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
+
+const Brain := preload("res://scripts/golem/golem_brain.gd")
 
 signal rock_thrown(rock: Node3D)
 
-enum State { STAND, ROAR, WALK, THROW, DIE }
-
-const ATTACK_RANGE: float = 10.0  # Distance to throw rocks
-const SPOT_RANGE: float = 10.0   # Distance to spot player and roar
 const WALK_SPEED_GOLEM: float = 1.75  # 14 units/sec * 0.125 scale
 const ROAR_SOUND: AudioStream = preload("res://assets/sounds/golem_roar.ogg")
 const THROW_SOUND: AudioStream = preload("res://assets/sounds/mortar.ogg")
 const ROCK_IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 
-var current_state: State = State.STAND
-var has_spotted_target: bool = false
-var throw_cooldown: float = 0.0
+var brain := Brain.new()
 var rock_scene: PackedScene = null
-var _anim_started: bool = false
-var _throw_time: float = 0.0
-var _rock_thrown: bool = false
 
 
 func _ready() -> void:
@@ -30,10 +25,11 @@ func _ready() -> void:
 	walk_speed = WALK_SPEED_GOLEM
 	run_speed = WALK_SPEED_GOLEM
 	health = 40.0
-	target_distance = ATTACK_RANGE
+	target_distance = Brain.ATTACK_RANGE
 
 	# Preload rock model
 	rock_scene = load("res://assets/models/Rocks/rocka.glb") as PackedScene
+	brain.body = self
 
 
 func _setup_collision() -> void:
@@ -54,133 +50,66 @@ func _setup_collision() -> void:
 func _think(delta: float) -> void:
 	if is_dead:
 		return
-
-	if throw_cooldown > 0:
-		throw_cooldown -= delta
-
-	if target == null:
-		target = find_player()
-
-	match current_state:
-		State.STAND:
-			_stand_behavior(delta)
-		State.ROAR:
-			_roar_behavior(delta)
-		State.WALK:
-			_walk_behavior(delta)
-		State.THROW:
-			_throw_behavior(delta)
-		State.DIE:
-			pass
+	brain.think(delta)
 
 
-func _stand_behavior(_delta: float) -> void:
+## Roaring: the story waits for it to finish.
+func roaring() -> bool:
+	return brain.state == Brain.State.ROAR
+
+
+# What the brain sees (golem_brain_host.gd hands each on to here).
+
+func has_target() -> bool:
+	return target != null
+
+
+func distance_to_target() -> float:
+	return get_distance_to_target()
+
+
+func animation_over() -> bool:
+	return animation_player != null and not animation_player.is_playing()
+
+
+# What the brain does.
+
+func target_player() -> void:
+	target = find_player()
+
+
+func stop() -> void:
 	velocity.x = 0
 	velocity.z = 0
 
-	play_animation("stand")
 
-	# Search for target
-	if target and not has_spotted_target:
-		var dist = get_distance_to_target()
-		if dist < SPOT_RANGE:
-			has_spotted_target = true
-			_change_state(State.ROAR)
-			_play_roar_sound()
-
-
-func _roar_behavior(_delta: float) -> void:
-	velocity.x = 0
-	velocity.z = 0
-
-	face_target(_delta)
-
-	# Start animation only once
-	if not _anim_started:
-		_anim_started = true
-		if animation_player and animation_player.has_animation("roar"):
-			var anim = animation_player.get_animation("roar")
-			if anim:
-				anim.loop_mode = Animation.LOOP_NONE
-			animation_player.stop()
-			animation_player.play("roar")
-
-	# Check if roar animation finished
-	if animation_player == null:
-		_change_state(State.WALK)
-		return
-
-	if not animation_player.is_playing():
-		_change_state(State.WALK)
-
-
-func _walk_behavior(delta: float) -> void:
-	if target == null:
-		_change_state(State.STAND)
-		return
-
-	var dist = get_distance_to_target()
-
-	# If close enough to throw
-	if dist < ATTACK_RANGE:
-		if throw_cooldown <= 0:
-			# Ready to throw
-			_change_state(State.THROW)
-		else:
-			# In range but on cooldown - stand and wait, don't walk closer
-			velocity.x = 0
-			velocity.z = 0
-			face_target(delta)
-			play_animation("stand")
-		return
-
-	# Too far - walk toward target
-	face_target(delta)
-
+func walk_toward_target() -> void:
 	var direction = (target.global_position - global_position).normalized()
 	direction.y = 0
-
 	velocity.x = direction.x * walk_speed
 	velocity.z = direction.z * walk_speed
 
-	play_animation("walk")
+
+func animate(anim: int) -> void:
+	play_animation("walk" if anim == Brain.Anim.WALKING else "stand")
 
 
-func _throw_behavior(delta: float) -> void:
-	velocity.x = 0
-	velocity.z = 0
-
-	face_target(delta)
-
-	# Start animation only once
-	if not _anim_started:
-		_anim_started = true
-		_throw_time = 0.0
-		_rock_thrown = false
-		if animation_player and animation_player.has_animation("throw"):
-			var anim = animation_player.get_animation("throw")
-			if anim:
-				anim.loop_mode = Animation.LOOP_NONE
-			animation_player.stop()
-			animation_player.play("throw")
-
-	# Track time and spawn rock at 0.7 seconds (original timing)
-	_throw_time += delta
-	if not _rock_thrown and _throw_time >= 0.7:
-		_rock_thrown = true
-		_spawn_rock()
-		throw_cooldown = 2.0  # Cooldown between throws
-
-	# Check if throw animation finished
-	if animation_player and not animation_player.is_playing():
-		_change_state(State.WALK)
+func play_once(anim: int) -> void:
+	var anim_name := "roar" if anim == Brain.Anim.ROARING else "throw"
+	if animation_player and animation_player.has_animation(anim_name):
+		var animation = animation_player.get_animation(anim_name)
+		if animation:
+			animation.loop_mode = Animation.LOOP_NONE
+		animation_player.stop()
+		animation_player.play(anim_name)
 
 
-func _change_state(new_state: State) -> void:
-	current_state = new_state
-	_anim_started = false
-	_throw_time = 0.0
-	_rock_thrown = false
+func roar() -> void:
+	_play_roar_sound()
+
+
+func throw_rock() -> void:
+	_spawn_rock()
 
 
 func _spawn_rock() -> void:
@@ -300,7 +229,7 @@ func take_damage(amount: float, attacker: Node3D = null) -> void:
 		return
 
 	# Immune until roar finishes
-	if not has_spotted_target or current_state == State.ROAR:
+	if not brain.can_be_hurt():
 		return
 
 	super.take_damage(amount, attacker)
@@ -313,13 +242,11 @@ func take_damage(amount: float, attacker: Node3D = null) -> void:
 			_play_sound_3d(stream, 0.0)
 
 
+## Dead (the health brain's, once): its fall, and it stays where it fell.
 func die() -> void:
-	if is_dead:
-		return
-
 	is_dead = true
 	velocity = Vector3.ZERO
-	_change_state(State.DIE)
+	brain.fall()
 
 	# Disable collision so player can walk through
 	collision_layer = 0
@@ -340,4 +267,4 @@ func die() -> void:
 
 
 func is_attacking() -> bool:
-	return current_state == State.THROW
+	return brain.attacking()

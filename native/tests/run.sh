@@ -11,6 +11,11 @@
 #   - FUZZ (300) random scenarios (story_fuzz.py), which float and Q16 must agree on;
 #   - with Godot (GODOT=path, or godot on the path), all of those through story.gd itself, which
 #     must say the same as the C++;
+#   - the game objects' brains the same way (the darkling's, scripts/darkling/darkling_brain.gd,
+#     the golem's, scripts/golem/golem_brain.gd,
+#     and scripts/brains/' pickup, weapon and health): their C++ (native/src/*_gen.h) up to date,
+#     and each scenario in brains/ and FUZZ random ones (brain_fuzz.py) through it and, with
+#     Godot, through the GDScript, on a body that does as each scenario says it senses;
 #   - gdsub.py itself: gdsub/sample.gd, every construct of its subset, prints the same in C++ as
 #     in Godot, and gdsub/errors.py, scripts outside the subset, are each refused.
 set -euo pipefail
@@ -53,6 +58,27 @@ for s in "$out"/fuzz/*.scenario; do
     expect_same "$out/fuzz/$n.q16" "$out/fuzz/$n.float" "random $n (q16 against float)"
 done
 
+# The game objects' brains: their C++ up to date, then every scenario in brains/ and FUZZ random
+# ones through it (all at once: brain_trace takes many).
+gdsub_brain() { # script namespace
+    python3 "$root/native/tools/gdsub.py" "$root/$1" "$root/native/src/$2_gen.h" --namespace "$2" --forward --check
+}
+gdsub_brain scripts/darkling/darkling_brain.gd darkling
+gdsub_brain scripts/golem/golem_brain.gd golem
+for b in pickup weapon health; do
+    gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
+done
+"$cxx" "${flags[@]}" -I"$root/native/src" "$here/brain_trace.cpp" -o "$out/brain_trace"
+brains=("$here"/brains/*.scenario)
+mkdir -p "$out/brains" "$out/bfuzz" "$out/bfuzz.cpp"
+"$out/brain_trace" "$out/brains" "${brains[@]}"
+for s in "${brains[@]}"; do
+    n="$(basename "$s" .scenario)"
+    expect_same "$out/brains/$n.trace" "$here/brains/$n.trace" "brain $n"
+done
+python3 "$here/brain_fuzz.py" "$out/bfuzz" "$fuzz" "${FUZZ_SEED:-1}"
+"$out/brain_trace" "$out/bfuzz.cpp" "$out"/bfuzz/*.scenario
+
 python3 "$root/native/tools/gdsub.py" "$here/gdsub/sample.gd" "$out/sample_gen.h" --namespace sample
 "$cxx" "${flags[@]}" -I"$out" "$here/gdsub/sample.cpp" -o "$out/sample"
 "$out/sample" > "$out/sample.cpp.txt"
@@ -73,6 +99,16 @@ if [ -n "$godot" ]; then
         n="$(basename "$s" .scenario)"
         expect_same "$out/gdfuzz/$n.trace" "$out/fuzz/$n.float" "random $n (GDScript against C++)"
     done
+    mkdir -p "$out/bgd"
+    run_godot "$here/brain_trace.gd" -- "$root" "$out/bgd" "${brains[@]}" "$out"/bfuzz/*.scenario
+    for s in "${brains[@]}"; do
+        n="$(basename "$s" .scenario)"
+        expect_same "$out/bgd/$n.trace" "$here/brains/$n.trace" "brain $n (GDScript)"
+    done
+    for s in "$out"/bfuzz/*.scenario; do
+        n="$(basename "$s" .scenario)"
+        expect_same "$out/bgd/$n.trace" "$out/bfuzz.cpp/$n.trace" "random brain $n (GDScript against C++)"
+    done
     run_godot "$here/gdsub/run_sample.gd" -- "$here/gdsub/sample.gd" > "$out/sample.gd.txt"
     expect_same "$out/sample.cpp.txt" "$out/sample.gd.txt" "gdsub/sample.gd (C++ against GDScript)"
     played="C++ in float and Q16, and GDScript in Godot"
@@ -85,3 +121,4 @@ if [ "$fails" -gt 0 ]; then
     exit 1
 fi
 echo "story: ${#scenarios[@]} scenarios and $fuzz random ones say the same, through $played"
+echo "brains (darkling, golem, pickup, weapon, health): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"

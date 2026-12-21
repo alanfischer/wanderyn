@@ -1,0 +1,10 @@
+WAIT: -
+ROLL: hide_away; choose_target; fall_from_sky;
+ROLL: roll_toward_target; rolled_into_something;
+ROLL: roll_toward_target; rolled_into_something;
+ROLL: roll_toward_target; rolled_into_something;
+attacking 1
+ROLL_TO_STAND: roll_toward_target; rolled_into_something; land;
+attacking 0
+ROLL_TO_STAND: stand_up;
+CHASE: -

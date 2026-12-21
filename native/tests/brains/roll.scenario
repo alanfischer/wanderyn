@@ -1,0 +1,18 @@
+# A roll that meets nothing ends after three seconds; a darkling that has landed never rolls again.
+brain darkling
+start sky
+sense target 1
+sense from_spawn 2.0
+sense height 10.0
+sense rolled 0
+think 0.017
+think 0.017
+think 1.0
+think 1.0
+think 0.9
+attacking
+think 0.2
+attacking
+think 0.1
+sense over 1
+think 0.1

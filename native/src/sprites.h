@@ -12,12 +12,22 @@
 namespace sprites {
 
 constexpr int dirs = 8;
-enum anim : uint8_t { idle, run, talk, anims };
+// The animations a sheet can have (sprites.py's ANIM_NAMES): a sheet without one plays its first.
+// The darklings' roll, stand, attack, leap and die play once, and the golem's roar, attack (its
+// throw) and die.
+enum anim : uint8_t { idle, run, talk, roll, stand, attack, leap, die, roar, anims };
 
 // One sprite of a frame, as the game hands it to the platform (platform.h's sprites_ahead): column
-// column of sheet sheet, seen from direction dir, its origin at feet (Q16 map units).
+// column of sheet sheet, seen from direction dir, its origin at feet (Q16 map units). Or, with
+// sheet -1, a spot (spot()): a crossbow bolt, a rock, a burst, at feet.
+constexpr int spot_sheet = -1;
 struct item {
-	int sheet, column, dir;
+	int16_t sheet, column;
+	uint8_t dir;
+	bool glow; // a spot's light, added to what is behind
+	int16_t level; // a glow's, 256 whole
+	uint16_t colour; // a spot's, RGB565
+	int32_t radius; // a spot's, Q16 map units
 	int32_t feet[3];
 };
 
@@ -26,7 +36,7 @@ struct screen {
 	uint16_t * px;
 	int stride; // pixels a row
 	int x0, y0; // the frame's top left
-	int xscale; // screen pixels a renderer column
+	int xscale2; // screen pixels a renderer column, times two (3: 240 columns over 360 pixels)
 	int yscale2; // screen pixels a renderer row, times two: row r covers r yscale2 / 2 on
 };
 
@@ -37,14 +47,19 @@ bool add(const uint8_t * blob);
 void clear();
 // The sheet named name ("Bob"), or -1.
 int sheet_of(const char * name);
-// The column of sheet s's anim a that shows ms into it (looping).
-int column_of(int s, anim a, uint32_t ms);
+// The column of sheet s's anim a that shows ms into it: looping, or played once (its last column
+// from its end on).
+int column_of(int s, anim a, uint32_t ms, bool once = false);
 // Which direction a sprite facing yaw is seen from, by a camera at eye (1024 to a turn).
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
 // Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the
 // renderer's last frame where it lies on s. Draw the farthest first. Not a sheet packed for OBJ
 // hardware (flag_obj): those are the platform's to draw.
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]);
+// A round spot of radius (Q16 map units, a pixel at least) at pos, in colour (RGB565), into the
+// fog and hidden behind what is nearer as a sprite is; glow adds its light to what is behind,
+// scaled by level (256 whole). A crossbow bolt, and its burst.
+void spot(const screen & to, const int32_t pos[3], int32_t radius, uint16_t colour, bool glow = false, int level = 256);
 
 // For a platform that draws the sprites its own way (the GBA, into its paletted frame).
 constexpr uint16_t flag_add = 1; // a fire: its light is added to what is behind it
@@ -63,6 +78,9 @@ struct placed {
 	int32_t z; // Q16 view z, for renderer::fog_of
 };
 bool place(const screen & to, int s, const int32_t feet[3], placed & out);
+// The square around a spot (an item with sheet spot_sheet) of radius at pos, as place()'s, for a
+// platform that draws spots its own way: its centre is the square's, its radius half its side.
+bool place_spot(const screen & to, const int32_t pos[3], int32_t radius, placed & out);
 
 // a * 2^16 / b, floored, for a >= 0 and b > 0. A platform with a faster fixed16 divide (the GBA's,
 // in ARM code in IWRAM: hop's HOP_FIXED16_DIV_RAW) gives it the cases that fit it, the same bits.

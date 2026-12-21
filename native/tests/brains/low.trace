@@ -1,0 +1,4 @@
+WAIT: -
+ROLL: hide_away; choose_target; fall_from_sky;
+ROLL: roll_toward_target; rolled_into_something;
+ROLL_TO_STAND: roll_toward_target; rolled_into_something; land;

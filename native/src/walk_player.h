@@ -6,8 +6,8 @@
 // The simulator is hop::lite, or with WALK_HOP defined full hop: PHYSICS=hop, for the add-in and
 // the calculator's PC sim (the GBA has no IWRAM left for it). The two take the same calls, so one
 // pmove world (pmove-godot's pmove_world.h) is written against both, and the simulator's type
-// below is all that knows which it is. Full hop needs the heap and libstdc++; lite needs neither, and is what the
-// cart and the add-in ship with.
+// below is all that knows which it is. Full hop needs the heap and libstdc++; lite needs neither,
+// and is what the cart and the add-in ship with.
 //
 // Nothing here is a global: each build keeps the level and the simulator where it wants them (the
 // GBA in EWRAM), built in place, since as globals with constructors they would need static
@@ -30,13 +30,19 @@
 #include <pmove.h>
 #include <pmove_world.h>
 
+// How many bodies hop::lite holds: the player's and the cast's (cast.h's soldiers, darklings and
+// golem are bodies too). Full hop has no limit.
+#ifndef WALK_BODIES
+#define WALK_BODIES 24
+#endif
+
 namespace walk_player {
 
 using F = pmove::F;
 #ifdef WALK_HOP
 using sim_t = hop::simulator<F>;
 #else
-using sim_t = hop::lite::world<F, 1, 1, true>;
+using sim_t = hop::lite::world<F, WALK_BODIES, 1, true>;
 #endif
 using player_world = pmove_world::world<sim_t, lite_world::level, lite_world::units_per_metre>;
 

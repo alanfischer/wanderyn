@@ -2,7 +2,7 @@
 //
 // The ground is a grid of cells, each a height and a lit colour. It is marched front to back
 // over lines of constant depth z, the same lines for every column: a line at depth z crosses
-// the 120 columns' rays at evenly spaced points, so each sample is two adds from the last. A
+// the columns' rays at evenly spaced points, so each sample is two adds from the last. A
 // sample's height projects to a row; each column keeps the highest row it has drawn (ybuf),
 // and a sample higher than that draws the column up to its row in its colour. The ground
 // hides itself that way, front to back, with no depth test.
@@ -85,7 +85,7 @@ int32_t step_z[max_steps] EWRAM_BSS; // map units
 int32_t step_ys[max_steps] EWRAM_BSS; // fy / z, Q12
 const uint8_t * step_cmap[max_steps] EWRAM_BSS;
 
-alignas(4) uint8_t ybuf[renderer::width] IWRAM_DATA; // per column, the top row of ground drawn so far
+alignas(4) uint8_t ybuf[renderer::max_width] IWRAM_DATA; // per column, the top row of ground drawn so far
 
 // The depths watched (map units), where each wants its columns of ybuf, and the order to keep
 // them in.
@@ -123,7 +123,7 @@ COLD int fog_level_at(int32_t z) {
 
 // What ground_arm.s's loops take; laid out as it reads them.
 struct line_args {
-	uint16_t * fb;
+	renderer::pixel * fb;
 	int32_t u, v, du, dv, a, b;
 	const uint8_t * cmap;
 	const uint16_t * grid;
@@ -216,7 +216,7 @@ uint16_t line_depth; // this line's depth, renderer::depth_k / z
 // only draws on maps with ground, where the BSP keeps depth). The ground draws if it is undrawn
 // or the ground is nearer (depth, this line's), and then keeps its own depth, for a later pair of
 // columns that comes back over it and for the sprites drawn over the frame.
-inline void put(uint16_t * fb, uint16_t * p, uint16_t c, uint16_t depth) {
+inline void put(renderer::pixel * fb, renderer::pixel * p, renderer::pixel c, uint16_t depth) {
 	uint16_t & d = renderer::zbuf[p - fb];
 	if (*p == 0 || d < depth) {
 		*p = c;
@@ -232,7 +232,7 @@ extern "C" void ground_pairs_arm(const line_args * L);
 // One line of constant depth across the columns. u, v: the first column's sample, in cells,
 // Q16; du, dv a column's step. a - h * b is the row of height byte h, Q12.
 LINE_CODE void line(
-    uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
+    renderer::pixel * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const grid_ref G = grid_now();
 #ifdef RENDER_DEPTH
 	const uint16_t depth = line_depth;
@@ -245,16 +245,15 @@ LINE_CODE void line(
 			continue;
 		if (y < 0)
 			y = 0;
-		uint32_t c = cmap[colour];
-		c |= c << 8;
-		uint16_t * p = fb + top * renderer::width + x;
+		const renderer::pixel c = renderer::pixel_of(cmap[colour]);
+		renderer::pixel * p = fb + top * renderer::width + x;
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width;
 #ifdef RENDER_DEPTH
-			put(fb, p, static_cast<uint16_t>(c), depth);
+			put(fb, p, c, depth);
 #else
 			if (*p == 0)
-				*p = static_cast<uint16_t>(c);
+				*p = c;
 #endif
 		}
 		ybuf[x] = static_cast<uint8_t>(y);
@@ -262,12 +261,18 @@ LINE_CODE void line(
 }
 
 // A line far off, where a column is a small part of a cell: one sample for each pair of
-// columns, at the pair's middle (u, v there; du, dv a pair's step), drawn a word (two columns) at a
-// time. The pair draws from the lower of its two tops: the other column is drawn there already,
-// and the test for 0 keeps it.
-typedef uint32_t __attribute__((may_alias)) word_alias;
+// columns, at the pair's middle (u, v there; du, dv a pair's step), drawn two columns at a time
+// (a word of 16-bit pixels, or a halfword of bytes). The pair draws from the lower of its two
+// tops: the other column is drawn there already, and the test for 0 keeps it.
+#ifdef RENDER_WIDE
+typedef uint16_t __attribute__((may_alias)) pair_alias;
+#else
+typedef uint32_t __attribute__((may_alias)) pair_alias;
+#endif
+constexpr int pixel_bits = 8 * sizeof(renderer::pixel);
+constexpr uint32_t first_mask = (1u << pixel_bits) - 1, second_mask = first_mask << pixel_bits;
 LINE_CODE void line_pairs(
-    uint16_t * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
+    renderer::pixel * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const grid_ref G = grid_now();
 #ifdef RENDER_DEPTH
 	const uint16_t depth = line_depth;
@@ -281,42 +286,40 @@ LINE_CODE void line_pairs(
 			continue;
 		if (y < 0)
 			y = 0;
-		uint32_t c = cmap[colour];
-		c |= c << 8;
-		c |= c << 16;
+		const renderer::pixel c1 = renderer::pixel_of(cmap[colour]);
+		const uint32_t c = c1 | static_cast<uint32_t>(c1) << pixel_bits;
 #ifdef RENDER_DEPTH
 		// Rows [lo, top) are ground already in the column whose top is lo: only the other column
 		// draws there. Rows [y, lo) are open in both.
 		const int lo = t0 < t1 ? t0 : t1;
-		const uint16_t c16 = static_cast<uint16_t>(c);
 		if (t0 != t1) {
-			uint16_t * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
+			renderer::pixel * q = fb + top * renderer::width + x + (t0 > t1 ? 0 : 1);
 			for (int n = top - (y > lo ? y : lo); n > 0; n--) {
 				q -= renderer::width;
-				put(fb, q, c16, depth);
+				put(fb, q, c1, depth);
 			}
 		}
-		uint16_t * q = fb + lo * renderer::width + x;
+		renderer::pixel * q = fb + lo * renderer::width + x;
 		for (int n = lo - y; n > 0; n--) {
 			q -= renderer::width;
-			if (*reinterpret_cast<word_alias *>(q) == 0) {
-				*reinterpret_cast<word_alias *>(q) = c;
+			if (*reinterpret_cast<pair_alias *>(q) == 0) {
+				*reinterpret_cast<pair_alias *>(q) = static_cast<pair_alias>(c);
 			} else {
-				put(fb, q, c16, depth);
-				put(fb, q + 1, c16, depth);
+				put(fb, q, c1, depth);
+				put(fb, q + 1, c1, depth);
 			}
 		}
 #else
-		word_alias * p = reinterpret_cast<word_alias *>(fb + top * renderer::width + x);
+		pair_alias * p = reinterpret_cast<pair_alias *>(fb + top * renderer::width + x);
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width / 2;
 			uint32_t w = *p;
 			if (w == 0)
-				*p = c;
-			else if ((w & 0xFFFF) == 0)
-				*p = w | (c & 0xFFFF);
-			else if ((w >> 16) == 0)
-				*p = w | (c & 0xFFFF0000);
+				*p = static_cast<pair_alias>(c);
+			else if ((w & first_mask) == 0)
+				*p = static_cast<pair_alias>(w | (c & first_mask));
+			else if ((w >> pixel_bits) == 0)
+				*p = static_cast<pair_alias>(w | (c & second_mask));
 		}
 #endif
 		if (y < t0)
@@ -330,12 +333,12 @@ LINE_CODE void line_pairs(
 
 // The sky: whatever is still undrawn above each column's ground, from row top down. (Above
 // top no column has ground, and render.cpp fills the sky there from its undrawn runs.)
-IWRAM_CODE void sky(uint16_t * fb, uint32_t c, int top) {
+IWRAM_CODE void sky(renderer::pixel * fb, uint32_t c, int top) { // c: a pixel, renderer::pixel_of
 	for (int x = 0; x < renderer::width; x++) {
-		uint16_t * p = fb + top * renderer::width + x;
+		renderer::pixel * p = fb + top * renderer::width + x;
 		for (int y = ybuf[x] - top; y > 0; y--, p += renderer::width)
 			if (*p == 0)
-				*p = static_cast<uint16_t>(c);
+				*p = static_cast<renderer::pixel>(c);
 	}
 }
 
@@ -422,7 +425,7 @@ COLD bool watch(int32_t z, uint8_t * out, int x0, int x1) {
 
 COLD void unwatch() { num_watched = 0; }
 
-COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
+COLD int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy) {
 	stats = draw_stats {};
 	if (!g)
 		return 0;
@@ -446,16 +449,16 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	cu = cu < lo ? lo : cu > hi ? hi : cu;
 	cv = cv < lo ? lo : cv > hi ? hi : cv;
 	// A Q14 direction times z (map units) is Q14 map units; times inv_cell (Q24) and >> 22: Q16
-	// cells. ic60 is a column's share: 1/60 of the view's half width.
-	const int32_t ic = g->inv_cell, ic60 = g->inv_cell / 60;
+	// cells. icx is a column's share: one over the view's half width (60 columns at 120).
+	const int32_t ic = g->inv_cell, icx = g->inv_cell / (renderer::width / 2);
 	int32_t eye = (cam[2] - g->base) >> 16; // map units above height 0
 	int32_t hstep = g->step >> 16;
 	for (int i = 0; i < num_steps; i++) {
 		int32_t z = step_z[i], ys = step_ys[i];
 		if (next < num_watched)
 			next = keep_tops(next, z);
-		// Column x looks along forward + right (x + 1/2 - 60) / 60.
-		int32_t du = mul_shift(z * rx, ic60, 22), dv = mul_shift(z * ry, ic60, 22);
+		// Column x looks along forward + right (x + 1/2 - width / 2) / (width / 2).
+		int32_t du = mul_shift(z * rx, icx, 22), dv = mul_shift(z * ry, icx, 22);
 		int32_t u = cu + mul_shift(z * (fx - rx), ic, 22) + du / 2;
 		int32_t v = cv + mul_shift(z * (fyw - ry), ic, 22) + dv / 2;
 		int32_t a = (cy << ys_bits) + eye * ys;
@@ -486,7 +489,7 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	for (int x = 0; x < renderer::width; x++)
 		if (ybuf[x] < top)
 			top = ybuf[x];
-	sky(fb, g->sky | g->sky << 8, top);
+	sky(fb, g->sky | g->sky << (8 * sizeof(renderer::pixel) - 8), top);
 	return top;
 }
 

@@ -7,8 +7,24 @@
 
 namespace renderer {
 
-constexpr int width = 120; // logical pixels; each is written as a pair on the GBA's 240-wide mode 4
 constexpr int max_rows = 160; // the most rows a view can have
+#ifdef RENDER_WIDE
+// The fx-CG50's build: a view of 120 or 240 columns (set_view), each pixel one byte, a palette
+// index. The horizontal field of view is 90 degrees either way: a column is half as wide at 240.
+constexpr int max_width = 240;
+constexpr int max_cells = 240 * 148; // the most pixels a view can have: 240 x 148, or 120 x 160
+extern int width; // this view's columns
+typedef uint8_t pixel;
+#else
+// One view width: 120 logical pixels, each written as a pair on the GBA's 240-wide mode 4, so a
+// pixel is a 16-bit cell holding its palette index twice.
+constexpr int max_width = 120;
+constexpr int width = 120;
+constexpr int max_cells = width * max_rows;
+typedef uint16_t pixel;
+#endif
+// A pixel of palette index c.
+inline pixel pixel_of(uint32_t c) { return static_cast<pixel>(sizeof(pixel) == 1 ? c : c | c << 8); }
 
 struct camera {
 	int32_t pos[3]; // Q16 map units
@@ -53,13 +69,18 @@ extern uint32_t (*clock)(); // a cycle counter, set by the platform
 // blob: the converter's output. tex_ram: where to copy the textures (fast RAM on the GBA), if
 // they fit in tex_ram_size bytes; with nullptr, or if they don't, they are read in place.
 bool init(const uint8_t * blob, uint8_t * tex_ram = nullptr, uint32_t tex_ram_size = 0);
-// The view: how many rows to draw (from the top of fb) and the vertical focal length in rows.
-// 160 rows at 120 is the full screen with square pixels; 128 at 120 leaves a 32-row status bar;
-// 80 at 60 is half the rows, for the display to show each one twice. Defaults to 160 at 120.
+// The view: how many rows to draw (from the top of fb), the vertical focal length in rows, and
+// (with RENDER_WIDE) how many columns, 120 or 240, at most max_cells in all. 160 rows at 120 is
+// the GBA's full screen with square pixels; 128 at 120 leaves a 32-row status bar; 80 at 60 is
+// half the rows, for the display to show each one twice. Defaults to 160 at 120, 120 columns.
+#ifdef RENDER_WIDE
+void set_view(int rows, int focal, int columns = 120);
+#else
 void set_view(int rows, int focal);
+#endif
 int view_rows();
-// fb: width x max_rows 16-bit cells, row after row. Each cell is one pixel's palette index, twice.
-void render(const camera & cam, uint16_t * fb);
+// fb: width x rows pixels, row after row.
+void render(const camera & cam, pixel * fb);
 // Which leaf a point is in (0 is the solid outside).
 int point_leaf(const int32_t pos[3]);
 // For sprites drawn into the frame without a depth buffer (the GBA's): mark the leaves (point_leaf's)
@@ -79,9 +100,16 @@ int open_runs(int y, const uint8_t *& s, const uint8_t *& e);
 // RENDER_DEPTH the BSP always wins, as on the GBA. With ground (or keep_depth), every pixel's
 // depth is this frame's: 0 (farthest) where only sky is, so that sprites can be tested against it.
 constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
-extern uint16_t zbuf[width * max_rows];
+extern uint16_t zbuf[max_cells];
 // Depth on a map without ground too, for sprites drawn over it (the cathedral's props).
 void keep_depth(bool on);
+#endif
+
+#ifdef RENDER_LIGHT
+// Lightmaps (the fx-CG50's build, on a map converted with --lightmaps): light that varies across
+// each face, instead of its one level. On unless turned off; has_lightmaps: the map has them.
+void set_lighting(bool on);
+bool has_lightmaps();
 #endif
 
 // The last render's view, for what is drawn over it (sprites.h): a point in view space (Q16

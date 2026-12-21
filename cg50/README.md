@@ -8,8 +8,8 @@ A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Grap
 software renderer the GBA uses ([../native](../native/README.md)) on the calculator's colour
 screen, and the GBA walk's player in it: pmove's movement with hop::lite collision against the
 map's BSP hulls and the island's ground, so you run, jump, climb stairs and slide along walls. F4
-switches to flying through walls. The renderer's 120-column frame is scaled up to fill most of the
-396 × 224 display.
+switches to flying through walls. The renderer's frame, 240 columns in the SHARP view it starts in
+(120 in the others), is scaled up to fill most of the 396 × 224 display, with the CPU at 232 MHz.
 
 The demo starts as the game does, on the island at the lifeboat (the game's player start, the
 south tip). The way into the cathedral is the game's own: at the island's north end, a narrow
@@ -23,9 +23,31 @@ story: walk up to Bob, who talks to you, walks to the next points and runs off; 
 turns talking, then run ahead through their points to the cellar. They are sprites rendered from
 the game's own soldier model (`native/tools/render_sprites.gd`), from 8 directions, standing,
 running and talking, and drawn at the screen's own resolution over the scaled-up frame: walls and
-hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption
-("BOB: LINE 2") for as long as the game's recording of it lasts. They walk straight to each point
-over the ground, with nothing to stop them.
+hills hide them, at the frame's resolution. There is no sound, so a line shows as a caption of
+its words, written down from the game's recording, for as long as the recording lasts. They walk
+straight to each point over the ground, with nothing to stop them.
+
+The darklings are there too, where the maps put them, and do as they do in the game, because
+their brain is the game's own (`scripts/darkling/darkling_brain.gd`, which Godot runs too, as C++
+here, as the story is): the island's wait unseen till you or the soldier they're after come near,
+fall from the sky and roll at you, get up, chase, strike and leap; the cathedral's stand and
+hunt. They and the soldiers are bodies in the player's own physics world, each moved by the
+player's move (pmove) at the velocity its brain asks for, as the game's creatures are: they fall,
+step up and slide along walls as the player does, and they and the player can't walk through each
+other. Walk over the oar (by the lifeboat) or the sword to pick it up and press **5** to swing it:
+two blows from the oar, one from the sword, take a darkling down. The cathedral's crossbow fires
+a bolt where you look instead, straight at 25 m/s until it meets a wall or a body, which it hurts
+(4: twice a darkling's health), with everyone whose feet are within 0.8 m of where it stops. As in
+the game, they can't hurt you; a soldier falls to one blow or bolt, and is gone.
+Picking up, the swing and how a blow lands are the game's own rules too, shared the same way
+(`scripts/brains/`: a pickup's, a weapon's and a creature's health).
+
+The cathedral ends as the game does, with its golem. It stands till you come within 10 m, roars
+(it can't be hurt till the roar is over), then walks at you and, from 10 m, throws a rock every
+two seconds; as in the game, the rocks can't hurt you. Ten bolts (or many more blows) bring it
+down, its brain the game's own as the darklings' is (`scripts/golem/golem_brain.gd`, C++ here).
+It leaves the portal, and walking into it plays the credits: the game's six screens, each fading
+in, 5 or EXE for the next, and after the last a fade to black, where EXIT leaves.
 
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
@@ -38,26 +60,38 @@ what is behind them.
 
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
-(about 95 KB each, 15 colours to a soldier), each prop (91 KB for all nine, the portal 53 KB
-of it) and each fire (13 KB for the three): 386 KB. It is where more models' sprites go later (`native/src/resources.h`, written by
-`native/tools/resources.py`); each entry is read into RAM when the add-in starts. gint leaves
-about 440 KB of RAM free after the add-in's own and the screen's, so they should fit with some
-55 KB to spare; under the island's name at the start, the add-in shows how much the sprites
-took and how much RAM is left. Without the pack the soldiers still play their part, unseen, and
-the island's banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
+(about 47 KB each, 15 colours to a soldier), the darkling (96 KB), the golem (178 KB), each prop
+(88 KB for all nine, the portal 53 KB of it) and each fire (10 KB for the three), and the six
+credits screens (25 KB each, 224 × 224 in 16 colours, `native/tools/image.py`): 650 KB. Every
+sheet is drawn at 80 pixels to 2.2 m (the golem, at 48, is coarser), and the soldiers run in 4
+frames and talk in 2, so that the darklings fit too. It is where more models' sprites go later
+(`native/src/resources.h`, written by `native/tools/resources.py`). Each map reads the sheets it
+uses into RAM as it loads, in place of the last map's: the island 328 KB (no golem), the
+cathedral 363 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
+of RAM free after the add-in's own and the screen's, so they should fit with some 50 KB to spare
+in the cathedral; under each map's name as it loads, the add-in shows how much its sprites took
+and how much RAM is left. Without the pack the soldiers still play their part, unseen, and the
+banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
-script) flies along to watch the soldiers' scenes through to the cellar, and `... OUTDIR props`
-flies round the props.
+script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
+flies round the props, `... OUTDIR darklings` picks up the oar and fights the darkling that
+waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
+and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal
+and pages through the credits.
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
+
+![A darkling on the PC simulator: falling from the sky, rolling, getting up, then coming for the player](docs/darklings.png)
 
 ![Props on the PC simulator: the lifeboat, the candle by Bob, the book, a torch on the island, the cathedral's tall torch and crossbow](docs/props.png)
 
 On the island the buildings and the terrain are depth tested against each other, which the GBA
 build doesn't do: a hill hides the fort behind it, and the ground hides wall foundations below
 it. The terrain is also smoothed: heights blend from cell to cell and colours are dithered
-between cells, where the GBA draws each 0.8 m cell as a flat block. See "Depth between buildings
-and terrain" and "Smoothing the terrain" below.
+between cells, where the GBA draws each 0.8 m cell as a flat block. And walls and floors are lit
+by the maps' own lightmaps, so light falls off across them as in the game, where the GBA gives
+each face one level. See "Depth between buildings and terrain", "Smoothing the terrain" and
+"Lighting" below.
 
 ![The demo on the PC simulator: the island from the lifeboat, running and flying over it, dropping into the hole by the tower, and walking in the cathedral](docs/sim.png)
 
@@ -68,8 +102,8 @@ and terrain" and "Smoothing the terrain" below.
 | Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,808,136-byte add-in (of the 2 MB an add-in may be), using 235,872 bytes of static RAM; 1,895,084 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
-| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view. The island start is built and checked, not yet run on one |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,995,552-byte add-in (of the 2 MB an add-in may be), using 275,360 bytes of static RAM; 2,089,604 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
+| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those, the island start, the darklings, the golem and the credits are built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
 need of a new CPU is the blobs in that CPU's byte order. The SH4 runs add-ins **big-endian**; the
@@ -189,9 +223,12 @@ maps' `WALK_HASH` match. The GBA stays on lite: the cart has no IWRAM left for f
 | 8 | jump | rise |
 | 2 | | sink |
 | ALPHA (held) | walk, not run | |
+| 5 | swing the oar or sword, or fire the crossbow, once picked up; in the credits, the next screen | |
 | F4 | fly from here | walk from here (from the level's start if you're in a wall or outside the map) |
-| F1 / F2 / F3 | view: BIG, GBA, FAST | the same |
-| EXE | in the cathedral: stand at the next camera on a tour of it | fly to it |
+| F1 / F2 / F3 / F5 | view: BIG, GBA, FAST, SHARP | the same |
+| F6 | the CPU's clock: 232 MHz (the start) or as the calculator had it | the same |
+| OPTN | lighting: the lightmaps (the start) or each face's one level | the same |
+| EXE | in the cathedral: stand at the next camera on a tour of it; in the credits, the next screen | fly to it |
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
@@ -201,29 +238,43 @@ GBA, and the camera is drawn between the last two ticks, so the frame rate isn't
 tick rate.
 
 The top line shows frames a second, then R: the renderer's milliseconds a frame, and, walking,
-T: the milliseconds a player tick takes, then the view and the mode. Those are the real numbers
-for this CPU.
+T: the milliseconds a player tick takes. Under it: the view, the mode, the CPU's clock and LIT
+while the lightmaps are on. Those are the real numbers for this CPU: F6 and OPTN switch the clock
+and the lighting, so each one's cost shows.
+
+The demo runs the CPU at 232 MHz (gint's and Ptune's F4: the CPU twice its usual 116 MHz, the
+bus as usual), and leaves it as it was on EXIT. That speed is the community's usual overclock,
+but it is still more than Casio runs it at, and it uses the battery faster.
 
 ## The views
 
-The renderer draws 120 columns. Each view keeps pixels square: its horizontal focal length is 60
-columns, so its vertical focal length is 60 × (screen pixels per column) / (screen pixels per row),
-and 240 over that must be a whole even number (the renderer's `ky`), which leaves 120 or 60.
+The renderer draws 120 columns, or 240 here (`RENDER_WIDE`, which also makes a pixel one byte,
+not the GBA's 16-bit pair). The horizontal field of view is 90 degrees either way, so the
+horizontal focal length is half the columns. Each view keeps the picture square: its vertical
+focal length is (columns / 2) × (screen pixels per column) / (screen pixels per row), and 240
+over that must be a whole even number (the renderer's `ky`), which leaves 120 or 60.
 
 | View | Rendered | On screen | Pixels drawn |
 |---|---|---|---|
-| BIG (F1, the default) | 120 × 148, focal 120 | 360 × 222: 3 wide, rows 1.5 tall | 17,760 |
+| SHARP (F5, the default) | 240 × 148, focal 120 | 360 × 222: columns and rows each 1.5 pixels (1 and 2 by turns) | 35,520 |
+| BIG (F1) | 120 × 148, focal 120 | 360 × 222: 3 wide, rows 1.5 tall | 17,760 |
 | GBA (F2) | 120 × 160, focal 120 | 240 × 160: the GBA's full view, pixel for pixel | 19,200 |
 | FAST (F3) | 120 × 74, focal 60 | 360 × 222 in 3 × 3 blocks | 8,880 |
 
+SHARP is twice BIG's pixels for the spans and the ground; the BSP walk, the faces' setup and the
+edges cost the same. On the PC its frames take 1.3 times BIG's in the cathedral and 1.6 times on
+the island; the 232 MHz clock is there to pay for it.
+
 ## Memory
 
-From the SH4 build: 1,808,136 bytes in the add-in, of the 2 MB an add-in may be: about 102 KB of
-code, the island's 1,311,996-byte blob and its 122,980 bytes of hulls, and the cathedral's
-176,132-byte blob and its 46,716 bytes of hulls, all read in place (the sprites are in
-`Wanderyn.res`, beside it). That leaves about 289 KB for more code and data before blobs have to
-move out to files. Static RAM is 235,872 bytes (the renderer's buffers, the 38 KB frame, the 38 KB depth buffer, the walk's few KB) of
-gint's 491 KB; the second map adds none, because only one is loaded at a time.
+From the SH4 build: 1,995,552 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 138 KB of
+code, the island's 1,375,760-byte blob (with its lightmaps and their entries) and its 122,980 bytes
+of hulls, and the cathedral's 264,440-byte blob and its 46,716 bytes of hulls, all read in place
+(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 99 KB,
+so the full port's data will have to move out to files. Static RAM is 275,360 bytes (the
+renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the walk's few KB,
+room for 24 bodies) of gint's 491 KB; the sprites take what is left, and each map's banner shows
+what that leaves. The second map adds none, because only one is loaded at a time.
 
 ## Depth between buildings and terrain
 
@@ -259,6 +310,27 @@ of the frame (an estimate: the HUD's R shows it on the calculator). The walk sti
 hulls, so where the drawn ground is between two cells' heights the feet can be a few centimetres
 off it. Only the C loops have it, and the GBA build draws exactly as before.
 
+## Lighting
+
+GoldSrc maps carry a lightmap for each face: a luxel every 16 texels, from the map compiler's
+light. The GBA build gives each face the average of its lightmap, one colormap row, so a wall is
+one flat level, with a step at each face's edge. This build converts its maps with
+`--lightmaps` and compiles the renderer with `RENDER_LIGHT`: each face keeps its lightmap (a byte
+a luxel, its light level), and each span reads it at each 16-pixel segment's ends, bilinear
+between the four luxels round the texel there, and steps the light across the segment with the
+texture, each pixel taking its own colormap row. The palette's 32 light levels are its only
+shades, so light changes in small steps across a wall rather than smoothly.
+
+Faces merged by the converter take their parts' lightmaps on one grid. Faces with no lightmap
+(full bright stained glass, the sky) keep their one level. The cathedral keeps every luxel (73
+KB); the island keeps one for each 2 × 2 (`--lightmaps 2`, 34 KB), to fit the add-in's 2 MB.
+
+![Two cathedral cameras at 240 columns: each face one level (left), and lit by its lightmap (right)](docs/lighting.png)
+
+On the PC a lit frame takes 1.4 times an unlit one in the cathedral (its walls are most of each
+frame) and the same on the island (mostly ground). OPTN turns it off, to compare on the
+calculator.
+
 ## Shared with the GBA build
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
@@ -268,13 +340,15 @@ story told, the HUD), the walk (`walk.cpp`), the renderer, ground and HUD, the s
 `story_gen.h`, made from the Godot game's `story.gd`), the soldiers who play it and their sprites
 (`cast.h`, `sprites.h`), the free camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
-the PC tools. The renderer and ground differ here only by two calculator-only switches,
-`RENDER_DEPTH` and `GROUND_SMOOTH`.
+the PC tools. The renderer and ground differ here only by four calculator-only switches,
+`RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`, and the GBA draws exactly as
+before.
 
 The game asks its machine for everything through `native/src/platform.h`. What stays here is the
-calculator's answer: its screen (`src/cg50.cpp`: scaling 120 columns to 396 × 224, RGB565, the
-sprites drawn over it, the views and the key help), its keys, clock and resource pack
-(`src/platform_gint.cpp` on the calculator, `sim/main.cpp` on the PC), and the CMake build.
+calculator's answer: its screen (`src/cg50.cpp`: scaling 120 or 240 columns to 396 × 224, RGB565,
+the sprites and spots drawn over it, the credits' pictures, the views and the key help), its keys,
+clock (and its 232 MHz switch) and resource pack (`src/platform_gint.cpp` on the calculator,
+`sim/main.cpp` on the PC), and the CMake build.
 
 ## Files
 

@@ -12,5 +12,5 @@ frame 2300: story step 17
 frame 2400: story step 18
 frame 2470: story step 20
 frame 2600: story step 21
-frame 3000: story step 22
+frame 3000: story step 23
 frame 3500: story step 23

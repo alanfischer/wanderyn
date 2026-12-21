@@ -1,7 +1,8 @@
 // See game.h. The flight is native/src/flight.h's, timed in microseconds. The walk is the shared
 // player (walk_player.h), through walk.h: the player ticks at 20 Hz and the camera is drawn between
 // the last two ticks. Everything of the machine is platform.h's: the frame and its views, the
-// actions, the clock, the resource pack. On the GBA this file's variables are in EWRAM (gba.ld).
+// actions, the clock, the resource pack, the credits' pictures. On the GBA this file's variables
+// are in EWRAM (gba.ld).
 #include "game.h"
 
 #include <string.h>
@@ -30,11 +31,16 @@ cast::troupe troupe;
 sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for sprites_ahead()
 const char * banner = nullptr; // the map's name, shown a while on entering it
 const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
-uint32_t sprite_bytes = 0; // the resource pack's sprites
-char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the island's banner
+uint32_t sprite_bytes = 0; // the resource pack's sprites, for this map
+char memory_line[40]; // "SPRITES 364K RAM FREE 52K", under the map's banner
+constexpr int max_loaded = 32;
+const uint8_t * loaded[max_loaded]; // the sheets read for this map, to free for the next
+int num_loaded = 0;
 uint32_t banner_us = 0;
 
 int view_index = 0;
+bool fast_cpu = true; // the CPU's clock fast, where the machine has a choice (act_clock toggles)
+[[maybe_unused]] bool lit = true; // the maps' lightmaps, where they have them (act_light toggles)
 renderer::camera cam;
 flight::aim aim; // finer than cam's yaw and pitch
 // In the cathedral, the next camera steps through these of its cameras (its busiest views), then
@@ -89,7 +95,7 @@ void walk_frame(uint32_t k, uint32_t dt_us) {
 // "0.8"
 char * ms_text(uint32_t us, char * out) { return hud::tenths((us + 50) / 100, out); }
 
-void draw_hud(uint16_t * fb) {
+void draw_hud(renderer::pixel * fb) {
 	char line[64], num[16];
 	char * p = hud::cat(line, hud::tenths(shown_fps10, num));
 	p = hud::cat(p, " FPS R");
@@ -98,43 +104,73 @@ void draw_hud(uint16_t * fb) {
 		p = hud::cat(p, " T");
 		p = hud::cat(p, ms_text(info.tick_us, num));
 	}
-	p = hud::cat(p, "MS ");
-	p = hud::cat(p, view_of(view_index).label);
-	hud::cat(p, flying ? " FLY" : " WALK");
+	p = hud::cat(p, "MS");
+	// The view and walking or flying, and where it is known the CPU's clock and the lightmaps: on
+	// this line, or the next if there is more to say ("SHARP WALK 232MHZ LIT").
+	const int mhz = clock_mhz();
+#ifdef RENDER_LIGHT
+	const bool lighting = lit && renderer::has_lightmaps();
+#else
+	const bool lighting = false;
+#endif
+	char second[40];
+	char * q = mhz || lighting ? second : p;
+	if (q == p)
+		q = hud::cat(q, " ");
+	q = hud::cat(q, view_of(view_index).label);
+	q = hud::cat(q, flying ? " FLY" : " WALK");
+	if (mhz) {
+		q = hud::cat(q, " ");
+		q = hud::cat(q, hud::utoa(static_cast<uint32_t>(mhz), num));
+		q = hud::cat(q, "MHZ");
+	}
+	if (lighting)
+		hud::cat(q, " LIT");
 #ifdef RENDER_DEPTH
 	// The text is marked nearest in the depth buffer, so the sprites drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
 #else
 	uint16_t * const over = nullptr;
 #endif
-	hud::text(fb, 2, 2, line, hud::white, over);
-	// What the soldiers say, at the bottom, above the key help while it shows, below the top line.
-	const int help_y = renderer::view_rows() - 36; // the key help's three lines, at the bottom
+	int top = 2; // the next line's row
+	hud::text(fb, 2, top, line, hud::white, over);
+	top += 12;
+	if (mhz || lighting) {
+		hud::text(fb, 2, top, second, hud::white, over);
+		top += 12;
+	}
+	if (const char * held = troupe.held_name()) { // "OAR" (the font's letters are capitals), and "HIT" while a swing that hit lasts
+		p = hud::cat(line, held);
+		if (troupe.swinging() && troupe.hits())
+			hud::cat(p, " HIT");
+		hud::text(fb, 2, top, line, hud::white, over);
+		top += 12;
+	}
+	// What the soldiers say, at the bottom, above the key help while it shows, below the lines above.
+	int help_lines = 0;
+	while (help_lines < 4 && help(help_lines, flying))
+		help_lines++;
+	const int help_y = renderer::view_rows() - 12 * help_lines; // the key help, at the bottom
 	const int last = help_us ? help_y - 14 : renderer::view_rows() - 14;
 	char said[cast::troupe::caption_rows][cast::troupe::caption_cols + 1];
-	const int rows = troupe.caption(said, (last - 14) / 12 + 1);
+	const int rows = troupe.caption(said, (last - top) / 12 + 1);
 	const int first_y = last - (rows - 1) * 12;
 	for (int i = 0; i < rows; i++)
-		hud::text(fb, (renderer::width - static_cast<int>(strlen(said[i])) * 4) / 2, first_y + 12 * i, said[i],
+		hud::text(fb, (hud::columns - static_cast<int>(strlen(said[i])) * 4) / 2, first_y + 12 * i, said[i],
 		    hud::white, over);
 	if (banner_us && banner) {
 		// A third of the way down, or higher in a short view (the GBA's half rows), clear of the help;
-		// not over a caption.
+		// not over a caption. Under it, how much the sprites took and what is left.
 		const int y = renderer::view_rows() / 3 < help_y - 24 ? renderer::view_rows() / 3 : help_y - 24;
-		const bool memory = level_now == island; // how much the sprites took, and what is left
-		if (!rows || y + (memory ? 24 : 12) <= first_y) {
-			hud::text(fb, (renderer::width - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
-			if (memory)
-				hud::text(fb, (renderer::width - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
-				    hud::white, over);
+		if (!rows || y + 24 <= first_y) {
+			hud::text(fb, (hud::columns - static_cast<int>(strlen(banner)) * 4) / 2, y, banner, hud::white, over);
+			hud::text(fb, (hud::columns - static_cast<int>(strlen(memory_line)) * 4) / 2, y + 12, memory_line,
+			    hud::white, over);
 		}
 	}
-	if (help_us) {
-		const int y = help_y;
-		for (int i = 0; i < 3; i++)
-			if (const char * h = help(i, flying))
-				hud::text(fb, 2, y + 12 * i, h, hud::white, over);
-	}
+	if (help_us)
+		for (int i = 0; i < help_lines; i++)
+			hud::text(fb, 2, help_y + 12 * i, help(i, flying), hud::white, over);
 }
 
 // Walking from where the camera is; from the player start if the player doesn't fit there.
@@ -153,6 +189,8 @@ void set_flying(bool f) {
 	flying = f;
 	if (!flying)
 		land();
+	else
+		walk::park(); // nobody bumps into a player who isn't there
 }
 
 // The map's story points, for the story to see.
@@ -170,6 +208,54 @@ void see_points(const uint8_t * blob) {
 	seen.present[story::PLAYER] = true;
 }
 
+// The credits (story_manager.gd's): six screens, each fading in over a second, then waiting for
+// act_attack, act_next_camera or act_rise to go on; after the last, a fade to black, and the game is over.
+// Each screen is a picture in the resource pack (credits1 to credits6), loaded while it shows.
+int credits_screen = 0; // 1 to 6, 7 fading out, 8 over; 0 none
+uint32_t credits_us = 0; // since this screen came
+const uint8_t * credits_data = nullptr;
+
+void show_credits(int screen) {
+	if (credits_data)
+		free_resource(credits_data);
+	credits_data = nullptr;
+	credits_screen = screen;
+	credits_us = 0;
+	if (screen > 6)
+		return;
+	int n;
+	const resources::entry * e = resources::entries(resource_index(), n);
+	char name[] = "credits0";
+	name[7] = static_cast<char>('0' + screen);
+	for (int i = 0; e && i < n; i++)
+		if (e[i].kind == resources::kind_image && strcmp(e[i].name, name) == 0)
+			credits_data = load_resource(e[i]);
+}
+
+// A frame of the credits: a press, once a screen has faded in, goes on.
+void credits_frame(uint32_t pressed, uint32_t frame_us) {
+	credits_us += frame_us;
+	const uint32_t fade_us = 1000000;
+	const bool ready = credits_us >= fade_us;
+	if (credits_screen <= 6 && ready && (pressed & (act_attack | act_next_camera | act_rise))) {
+		if (credits_screen < 6) {
+			show_credits(credits_screen + 1);
+		} else { // the last: it fades out, keeping its picture
+			credits_screen = 7;
+			credits_us = 0;
+		}
+	} else if (credits_screen == 7 && ready) {
+		show_credits(8); // over: black
+	}
+	const resources::image * im = reinterpret_cast<const resources::image *>(credits_data);
+	if (!im || im->magic != resources::kind_image || credits_screen > 7) {
+		show_picture(nullptr, 0);
+		return;
+	}
+	const uint32_t t = credits_us < fade_us ? credits_us : fade_us;
+	show_picture(im, static_cast<int>((credits_screen == 7 ? fade_us - t : t) * 256 / fade_us));
+}
+
 // dt_us of the cast, then one think of the story with the player where it is now and the cast
 // doing what it says: true when it goes into the cathedral.
 bool tell_story(uint32_t dt_us) {
@@ -177,6 +263,7 @@ bool tell_story(uint32_t dt_us) {
 		memcpy(seen.pos[story::PLAYER], cam.pos, sizeof cam.pos);
 	else
 		walk::origin(seen.pos[story::PLAYER]);
+	troupe.use_world(walk::world(), walk::generation());
 	troupe.step(dt_us / 1000, seen);
 	troupe.report(seen);
 	story::command said[8];
@@ -185,6 +272,8 @@ bool tell_story(uint32_t dt_us) {
 	for (int i = 0; i < n; i++) {
 		if (said[i].what == story::act::load_level_2)
 			cathedral = true;
+		if (said[i].what == story::act::credits)
+			show_credits(1);
 		troupe.obey(said[i]);
 		troupe.see(said[i]);
 	}
@@ -198,29 +287,47 @@ void next_camera() {
 	jump_to(level_now == cathedral && n > 63 ? tour[tour_pos % tour_len] : tour_pos % n);
 }
 
-// Every sprite sheet in the resource pack. Null, or why there are none or not all.
-const char * load_sprites() {
+// Whose sheets map l has no use for: the island has no golem, and the cathedral no soldiers. The
+// rest (the darklings, the props, the fires) both have.
+bool not_on(int l, const char * name) {
+	static const char * const island_only[] = { "bob", "jeff", "fred" };
+	if (l == island)
+		return strcmp(name, "golem") == 0;
+	for (const char * n : island_only)
+		if (strcmp(name, n) == 0)
+			return true;
+	return false;
+}
+
+// The sprite sheets in the resource pack that map l uses, loaded in place of the last map's, so
+// that the two maps' together needn't fit. Null, or why there are none or not all; and
+// memory_line says how much they took and how much RAM is left.
+const char * load_sprites(int l) {
+	sprites::clear();
+	for (int i = 0; i < num_loaded; i++)
+		free_resource(loaded[i]);
+	num_loaded = 0;
+	sprite_bytes = 0;
 	const uint8_t * index = resource_index();
 	int n;
 	const resources::entry * e = resources::entries(index, n);
-	if (!e)
-		return "NO SPRITES: SOLDIERS UNSEEN";
-	int wanted = 0, added = 0;
-	for (int i = 0; i < n; i++)
-		if (e[i].kind == resources::kind_sprites) {
-			wanted++;
-			if (const uint8_t * blob = load_resource(e[i])) {
-				added += sprites::add(blob);
-				sprite_bytes += e[i].size;
+	const char * missing = nullptr;
+	if (!e) {
+		missing = "NO SPRITES: SOLDIERS UNSEEN";
+	} else {
+		int wanted = 0, added = 0;
+		for (int i = 0; i < n; i++)
+			if (e[i].kind == resources::kind_sprites && !not_on(l, e[i].name)) {
+				wanted++;
+				if (const uint8_t * blob = num_loaded < max_loaded ? load_resource(e[i]) : nullptr) {
+					loaded[num_loaded++] = blob;
+					added += sprites::add(blob);
+					sprite_bytes += e[i].size;
+				}
 			}
-		}
-	return added < wanted ? "SPRITES DID NOT ALL LOAD" : nullptr;
-}
-
-} // namespace
-
-bool init(const level & island_level, const level & cathedral_level) {
-	sprites_missing = load_sprites();
+		if (added < wanted)
+			missing = "SPRITES DID NOT ALL LOAD";
+	}
 	char num[12];
 	char * p = hud::cat(memory_line, "SPRITES ");
 	p = hud::cat(p, hud::utoa((sprite_bytes + 512) / 1024, num));
@@ -230,9 +337,16 @@ bool init(const level & island_level, const level & cathedral_level) {
 		p = hud::cat(p, hud::utoa(left / 1024, num));
 		hud::cat(p, "K");
 	}
+	return missing;
+}
+
+} // namespace
+
+bool init(const level & island_level, const level & cathedral_level) {
 	levels[island] = island_level;
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
+	fast_clock(fast_cpu);
 	if (!enter(island))
 		return false;
 	help_us = 4000000;
@@ -247,18 +361,21 @@ bool enter(int l) {
 		return false;
 	level_now = l;
 	see_points(levels[l].map);
+	sprites_missing = load_sprites(l);
 	troupe.enter(levels[l].map);
 #ifdef RENDER_DEPTH
 	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls
 #endif
 	if (l == island)
 		tale.set_step(story::FIRST_STEP);
+	else if (tale.get_step() < story::LEVEL_2) // walked into straight away, as level_loader.gd lets the game
+		tale.set_step(story::LEVEL_2);
 	set_palette(renderer::palette());
 	set_view(view_index); // renderer::init sets its own
 	tour_pos = -1; // the next camera then tours the map's cameras
 	flying = false;
 	jump_to(0); // the player start, as in the game: on the island, the lifeboat at its south tip
-	banner = l == island ? (sprites_missing ? sprites_missing : "THE ISLAND") : "THE CATHEDRAL";
+	banner = sprites_missing ? sprites_missing : l == island ? "THE ISLAND" : "THE CATHEDRAL";
 	banner_us = 2000000;
 	return true;
 }
@@ -267,9 +384,19 @@ int current_level() { return level_now; }
 
 int story_step() { return tale.get_step(); }
 
+int darklings(char * out, int size) { return troupe.darklings_report(out, size); }
+
+const char * golem(int32_t & health) { return troupe.golem_report(health); }
+
+bool in_credits() { return credits_screen != 0; }
+
 void set_view(int v) {
 	view_index = v;
+#ifdef RENDER_WIDE
+	renderer::set_view(view_of(v).rows, view_of(v).focal, view_of(v).columns);
+#else
 	renderer::set_view(view_of(v).rows, view_of(v).focal);
+#endif
 	show_view(v);
 }
 
@@ -306,6 +433,10 @@ bool frame() {
 	held_before = k;
 	if (k & act_quit)
 		return false;
+	if (credits_screen) { // the game stands still behind them, as in story_manager.gd
+		credits_frame(pressed, info.frame_us);
+		return true;
+	}
 	const int views = num_views();
 	for (int v = 0; v < views && v < 4; v++)
 		if (pressed & (act_view_0 << v))
@@ -318,6 +449,14 @@ bool frame() {
 		set_flying(!flying);
 	if (pressed & act_next_camera)
 		next_camera();
+	if (pressed & act_clock)
+		fast_clock(fast_cpu = !fast_cpu);
+#ifdef RENDER_LIGHT
+	if (pressed & act_light)
+		renderer::set_lighting(lit = !lit);
+#endif
+	if ((pressed & act_attack) && !flying)
+		troupe.swing(cam.pos, cam.yaw, cam.pitch);
 	const uint32_t dt_us = info.frame_us < 250000 ? info.frame_us : 250000; // a stall moves a quarter second
 	look(k, dt_us);
 	if (flying)
@@ -327,7 +466,7 @@ bool frame() {
 	if (tell_story(dt_us))
 		enter(cathedral); // into the cathedral, as the game does
 
-	uint16_t * const fb = platform::frame();
+	renderer::pixel * const fb = platform::frame();
 	sprites_ahead(shown, troupe.visible(cam.pos, shown));
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
