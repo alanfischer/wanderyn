@@ -1,5 +1,9 @@
 # Spike 0b: the BSP hull trace in fixed point
 
+> Notes from the spikes, with the numbers as they were measured. The game ROM
+> ([README.md](README.md)) builds on this work; the trace bench (`make trace-bench`) and its
+> harness have since been removed for it, and are in the git history before the game ROM.
+
 Spike **0b** from the GBA port plan (`wizardwars/plans/gba_port.md`): run hop-godot's GoldSrc
 hull trace in hop's `fixed16` on the ARM7. Every collision with the map goes through it: pmove's
 walking, hop's bodies against the world, projectiles and hitscan. hop-godot's version was

@@ -1,13 +1,14 @@
-// See walk.h. The player's world is the shared one (native/src/walk_player.h), kept in this file's
-// memory; this file only holds the player between frames.
+// See walk.h. The player's world is the shared one (walk_player.h), kept in this file's memory
+// (on the GBA in EWRAM: gba.ld); this file only holds the player between frames.
 #include "walk.h"
 
 #include "walk_player.h"
 
-#if defined(__sh__) && !defined(WALK_HOP)
-// Nothing is freed on the calculator with lite (full hop, PHYSICS=hop, frees, and brings malloc).
-// The level's vtable names its deleting destructor, which would bring libstdc++'s operator delete,
-// and malloc behind it, into the add-in.
+#if (defined(__sh__) || (defined(__arm__) && !defined(__linux__))) && !defined(WALK_HOP)
+// Nothing is freed on the devices with lite (full hop, PHYSICS=hop, frees, and brings malloc). The
+// level's vtable names its deleting destructor, which would bring libstdc++'s operator delete, and
+// malloc behind it, into the add-in or the cartridge (on the GBA, newlib's malloc and its data into
+// IWRAM).
 void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned) noexcept {}
 #endif

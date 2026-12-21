@@ -1,7 +1,7 @@
-// The walk's scripted player, shared by the walk ROM (gba/src/walk_main.cpp), the lite bench
-// (gba/src/lite_bench.cpp) and the calculator: where it starts, and a wanderer that walks and
-// sprints from there, turns when something stops it, strafes and jumps now and then. The script
-// reads only the player's own state, so the same ticks come out however the frames fall.
+// The player's numbers and start, for the game's walk (walk.cpp), and the scripted player of the
+// walk's check (walk::script_hash, WALK_HASH): a wanderer that walks and sprints from the start,
+// turns when something stops it, strafes and jumps now and then. The script reads only the
+// player's own state, so the same ticks come out however the frames fall.
 //
 // Integer arithmetic throughout, so the GBA and the PC take the same steps bit for bit.
 #pragma once

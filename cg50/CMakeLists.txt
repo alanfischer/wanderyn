@@ -13,6 +13,14 @@ include(GenerateG3A)
 find_package(Gint 2.9 REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# The fxSDK's stable release compiles with -ffreestanding, under which GCC 14's libstdc++ refuses
+# <cmath> and <vector>. Its dev branch has dropped it for -fno-builtin; do the same here, so the
+# add-in builds with either.
+get_directory_property(FXSDK_OPTIONS COMPILE_OPTIONS)
+list(TRANSFORM FXSDK_OPTIONS REPLACE "^-ffreestanding$" "-fno-builtin")
+list(REMOVE_DUPLICATES FXSDK_OPTIONS)
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "${FXSDK_OPTIONS}")
+
 set(NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/../native)
 set(EXTERN ${CMAKE_CURRENT_SOURCE_DIR}/../extern)
 set(TABLES ${CMAKE_CURRENT_BINARY_DIR}/tables.h)
@@ -42,9 +50,10 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/mapdata.S PROPERTIES
   OBJECT_DEPENDS "${ISLAND_BLOB};${ISLAND_HULLS};${CATHEDRAL_BLOB};${CATHEDRAL_HULLS}")
 
 set(SOURCES
-  src/demo.cpp
-  src/walk.cpp
+  src/cg50.cpp
   src/platform_gint.cpp
+  ${NATIVE}/src/game.cpp
+  ${NATIVE}/src/walk.cpp
   ${NATIVE}/src/render.cpp
   ${NATIVE}/src/ground.cpp
   ${NATIVE}/src/hud.cpp
@@ -64,9 +73,9 @@ target_include_directories(wanderyn PRIVATE src ${NATIVE}/src ${CMAKE_CURRENT_BI
 # is in), but none of its code.
 target_compile_options(wanderyn PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 -g
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics>)
-# Depth between the buildings and the ground (native/src/render.h), and the ground smoothed
-# (native/src/ground.cpp): the calculator has the RAM and the time.
-target_compile_definitions(wanderyn PRIVATE WALK_BODIES=24 RENDER_DEPTH RENDER_WIDE RENDER_LIGHT GROUND_SMOOTH)
+# Depth between the buildings and the ground (native/src/render.h), 240-column views and the maps'
+# lightmaps, and the ground smoothed (native/src/ground.cpp): the calculator has the RAM and the time.
+target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH RENDER_WIDE RENDER_LIGHT GROUND_SMOOTH)
 # PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h). Configure
 # with `fxsdk build-cg -c -DPHYSICS=hop`, then `fxsdk build-cg`. Full hop needs the heap, so
 # src/hop_runtime.cpp gives it new/delete and the few libstdc++ pieces gint lacks.

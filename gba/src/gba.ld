@@ -1,4 +1,7 @@
-/* GBA memory map. Hot code (render.o, ARM) and data go to IWRAM; big buffers to EWRAM. */
+/* GBA memory map. IWRAM (32 KB, 32-bit, no wait states) is the renderer's: its hot code (render.o,
+   ARM, and every .iwram section) and the variables of render.o and ground.o that they don't put in
+   EWRAM themselves. Every other variable (the game's, the walk's, the sprites', the libraries')
+   goes to EWRAM (256 KB, 16-bit), and the rest of the code and data stays in the cartridge. */
 OUTPUT_FORMAT("elf32-littlearm")
 OUTPUT_ARCH(arm)
 ENTRY(_start)
@@ -32,13 +35,15 @@ SECTIONS {
         __iwram_start = .;
         *render.o(.text .text.*)
         *(.iwram .iwram.* .iwram_data)
-        *(.data .data.*)
+        *render.o(.data .data.*)
+        *ground.o(.data .data.*)
         . = ALIGN(4);
         __iwram_end = .;
     } > iwram
     .bss (NOLOAD) : {
         __bss_start = .;
-        *(.bss .bss.* COMMON)
+        *render.o(.bss .bss.* COMMON)
+        *ground.o(.bss .bss.* COMMON)
         . = ALIGN(4);
         __bss_end = .;
     } > iwram
@@ -47,12 +52,14 @@ SECTIONS {
     .ewram : AT(__ewram_lma) {
         __ewram_start = .;
         *(.ewram .ewram.*)
+        *(.data .data.*)
         . = ALIGN(4);
         __ewram_end = .;
     } > ewram
     .ewram_bss (NOLOAD) : {
         __ewram_bss_start = .;
         *(.ewram_bss .ewram_bss.*)
+        *(.bss .bss.* COMMON)
         . = ALIGN(4);
         __ewram_bss_end = .;
         __end__ = .;

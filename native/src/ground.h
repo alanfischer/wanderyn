@@ -21,6 +21,16 @@ int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy);
 // The sky's colour, a palette index.
 uint8_t sky_index();
 
+// For a platform that hides sprites without a depth buffer (the GBA's, gba/src/sprites_gba.h).
+// During the BSP walk, watch(z, out, x0, x1) asks draw to keep, in out[0, x1 - x0), columns
+// [x0, x1)'s top row of the ground nearer than z (Q16 view z, as sprites::placed's) less a
+// cell: below it the ground hides a thing at z. Until draw keeps them, and if it doesn't run,
+// out holds max_rows: nothing hides. False when the list is full, and then out stays so.
+// render() empties the list each frame (unwatch).
+constexpr int max_watched = 24;
+bool watch(int32_t z, uint8_t * out, int x0, int x1);
+void unwatch();
+
 struct draw_stats {
 	uint32_t steps, samples, pixels;
 };

@@ -47,7 +47,7 @@ enum profile_bucket {
 };
 
 // Counters for the last frame. spans, segments and pixels (and the cycle buckets) are only
-// counted when profile is on, in a build with RENDER_PROFILE (`make buckets`). Elsewhere the
+// counted when profile is on, in a build with RENDER_PROFILE. Elsewhere the
 // checks are compiled out: at run time they cost the hot paths about 5%.
 struct frame_stats {
 	uint32_t leaves_visible, nodes_walked, nodes_occluded;
@@ -81,8 +81,16 @@ void set_view(int rows, int focal);
 int view_rows();
 // fb: width x rows pixels, row after row.
 void render(const camera & cam, pixel * fb);
-// Which leaf the camera is in (0 is the solid outside).
+// Which leaf a point is in (0 is the solid outside).
 int point_leaf(const int32_t pos[3]);
+// For sprites drawn into the frame without a depth buffer (the GBA's): mark the leaves (point_leaf's)
+// they stand in before render(). The walk goes front to back, and as it reaches each marked leaf
+// it calls leaf_reached(l), if set; open_runs then gives what nothing nearer has drawn: row y's
+// undrawn runs [s[i], e[i]), how many (0 once the row is drawn). A leaf the walk doesn't reach
+// (out of view, or hidden whole) is never called for.
+void watch_leaf(int l, bool on);
+extern void (*leaf_reached)(int l);
+int open_runs(int y, const uint8_t *& s, const uint8_t *& e);
 
 #ifdef RENDER_DEPTH
 // Depth testing between the BSP and the ground (the fx-CG50's build; the GBA has no room for it).

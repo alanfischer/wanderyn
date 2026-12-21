@@ -1,12 +1,13 @@
-// The demo on a PC: platform.h with a 396 x 224 VRAM in memory, a scripted walk and flight for the
-// keys and a clock that moves 1/30 s a frame. It writes the frames the script marks as PPM files,
-// so the calculator's screen can be checked without the calculator, and then the walk's checks
+// The game on a PC, as the calculator runs it: platform.h through cg50.cpp, with a 396 x 224 VRAM
+// in memory, a scripted walk and flight for the keys and a clock that moves 1/30 s a frame. It
+// writes the frames the script marks as PPM files, so the calculator's screen can be checked
+// without the calculator, and then the walk's checks
 // (walk::script_hash, the GBA walk's WALK_HASH) on each map. Built big-endian too (Makefile's
 // `sim-be`, under qemu), to check the --big-endian blobs draw the same pixels and walk the same
 // steps.
 //
 // The script starts on the island, walks and flies, then flies into the island's way into the
-// cathedral (demo.h's exit) and walks the cathedral. With a last argument of `story`, it plays
+// cathedral (the story's LoadLevel2) and walks the cathedral. With a last argument of `story`, it plays
 // the soldiers' part instead: flying, it watches Bob talk and walk off, then Jeff and Fred. With
 // `props`, it flies to look at each kind of prop on each map. With `darklings`, it walks: picks up
 // the oar, stands near a darkling that waits for the player, and fights it when it comes. With
@@ -20,14 +21,15 @@
 #include <string>
 #include <vector>
 
-#include "demo.h"
+#include "cg50.h"
+#include "game.h"
 #include "host_file.h"
 #include "platform.h"
 #include "walk.h"
 
 namespace {
 
-alignas(4) uint16_t screen[platform::screen_w * platform::screen_h]; // word aligned, as gint's VRAM
+alignas(4) uint16_t screen[cg50::screen_w * cg50::screen_h]; // word aligned, as gint's VRAM
 uint32_t clock_us = 0, held = 0;
 int frame_no = 0;
 int entered = -1; // the frame the cathedral was entered
@@ -39,7 +41,7 @@ void write_ppm(const char * path) {
 		perror(path);
 		exit(1);
 	}
-	fprintf(f, "P6\n%d %d\n255\n", platform::screen_w, platform::screen_h);
+	fprintf(f, "P6\n%d %d\n255\n", cg50::screen_w, cg50::screen_h);
 	for (uint16_t c : screen) {
 		unsigned char px[3] = { static_cast<unsigned char>((c >> 11) << 3),
 		                        static_cast<unsigned char>(((c >> 5) & 63) << 2),
@@ -54,7 +56,54 @@ struct step {
 	int from, to;
 	uint32_t keys;
 };
-using namespace platform;
+// The calculator's keys, as the scripts hold them.
+enum key_bits : uint32_t {
+	key_up = 1u << 0,
+	key_down = 1u << 1,
+	key_left = 1u << 2,
+	key_right = 1u << 3,
+	key_shift = 1u << 4,
+	key_strafe_l = 1u << 5, // 4
+	key_strafe_r = 1u << 6, // 6
+	key_rise = 1u << 7, // 8
+	key_sink = 1u << 8, // 2
+	key_view1 = 1u << 9, // F1
+	key_view2 = 1u << 10, // F2
+	key_view3 = 1u << 11, // F3
+	key_next = 1u << 12, // EXE
+	key_exit = 1u << 13, // EXIT
+	key_mode = 1u << 14, // F4
+	key_walk = 1u << 15, // ALPHA
+	key_attack = 1u << 16, // 5
+	key_view4 = 1u << 17, // F5
+	key_clock = 1u << 18, // F6
+	key_light = 1u << 19, // OPTN
+};
+uint32_t actions_of(uint32_t k) {
+	cg50::keys c;
+	c.up = k & key_up;
+	c.down = k & key_down;
+	c.left = k & key_left;
+	c.right = k & key_right;
+	c.shift = k & key_shift;
+	c.four = k & key_strafe_l;
+	c.six = k & key_strafe_r;
+	c.eight = k & key_rise;
+	c.two = k & key_sink;
+	c.five = k & key_attack;
+	c.f1 = k & key_view1;
+	c.f2 = k & key_view2;
+	c.f3 = k & key_view3;
+	c.f4 = k & key_mode;
+	c.f5 = k & key_view4;
+	c.f6 = k & key_clock;
+	c.optn = k & key_light;
+	c.exe = k & key_next;
+	c.exit = k & key_exit;
+	c.alpha = k & key_walk;
+	return cg50::actions_of(c);
+}
+
 const step script[] = {
 	// The island.
 	{ 0, 10, 0 }, // the player start, the lifeboat, standing, with the key help and the map's name
@@ -218,10 +267,10 @@ std::vector<uint8_t> pack; // the resource pack, read whole
 
 } // namespace
 
-namespace platform {
+namespace cg50 {
 uint16_t * vram() { return screen; }
-void present() {
-	if (entered < 0 && demo::current_level() == demo::cathedral)
+void update() {
+	if (entered < 0 && game::current_level() == game::cathedral)
 		entered = frame_no;
 	if (props_mode && frame_no % look_frames == look_frames - 1) {
 		char path[512];
@@ -230,18 +279,18 @@ void present() {
 	}
 	if (golem_mode && frame_no % 10 == 0) {
 		int32_t health;
-		const char * what = demo::golem(health);
-		printf("frame %d: golem %s %d story step %d\n", frame_no, what ? what : "-", health, demo::story_step());
+		const char * what = game::golem(health);
+		printf("frame %d: golem %s %d story step %d\n", frame_no, what ? what : "-", health, game::story_step());
 	}
 	if (darkling_mode && frame_no % 10 == 0) {
 		char what[32];
-		demo::darklings(what, sizeof what);
+		game::darklings(what, sizeof what);
 		printf("frame %d: darklings %s\n", frame_no, what);
 	}
 	for (int s : run.saves)
 		if (s == frame_no) {
 			if (story_mode)
-				printf("frame %d: story step %d\n", frame_no, demo::story_step());
+				printf("frame %d: story step %d\n", frame_no, game::story_step());
 			char path[512];
 			snprintf(path, sizeof path, "%s/frame%03d.ppm", out_dir, frame_no);
 			write_ppm(path);
@@ -249,14 +298,17 @@ void present() {
 	frame_no++;
 	clock_us += 33333;
 }
+} // namespace cg50
+
+namespace {
 uint32_t keys() {
 	if (props_mode) {
 		const int i = frame_no / look_frames, f = frame_no % look_frames;
 		if (i >= static_cast<int>(std::size(prop_looks)))
 			return key_exit;
 		const look & l = prop_looks[i];
-		if (f == 0 && demo::current_level() != l.level) {
-			demo::enter(l.level); // walking, at its start
+		if (f == 0 && game::current_level() != l.level) {
+			game::enter(l.level); // walking, at its start
 			props_flying = false;
 		}
 		if (f == 1 && !props_flying) {
@@ -267,18 +319,18 @@ uint32_t keys() {
 			int32_t eye[3];
 			for (int k = 0; k < 3; k++)
 				eye[k] = l.eye[k] << 16;
-			demo::place(eye, l.yaw);
+			game::place(eye, l.yaw);
 		}
 		return 0;
 	}
 	if ((crossbow_mode || golem_mode) && frame_no == 0)
-		demo::enter(demo::cathedral);
+		game::enter(game::cathedral);
 	for (const put & p : run.puts)
 		if (p.frame == frame_no) {
 			int32_t eye[3];
 			for (int i = 0; i < 3; i++)
 				eye[i] = p.eye[i] << 16;
-			demo::place(eye, p.yaw);
+			game::place(eye, p.yaw);
 		}
 	held = 0;
 	for (const step & s : run.steps)
@@ -286,6 +338,10 @@ uint32_t keys() {
 			held |= s.keys;
 	return held;
 }
+} // namespace
+
+namespace platform {
+uint32_t actions() { return actions_of(keys()); }
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
 const uint8_t * resource_index() { return pack.empty() ? nullptr : pack.data(); }
@@ -321,11 +377,11 @@ int main(int argc, char ** argv) {
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);
-	if (!demo::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() })) {
+	if (!game::init({ island.data(), island_hulls.data() }, { cathedral.data(), cathedral_hulls.data() })) {
 		fprintf(stderr, "a map or hull blob rejected (the wrong byte order for this CPU?)\n");
 		return 1;
 	}
-	while (demo::frame()) {
+	while (game::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
 	if (story_mode || props_mode || darkling_mode || crossbow_mode || golem_mode)

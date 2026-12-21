@@ -1,54 +1,76 @@
-# native: the code the GBA and fx-CG50 builds share
+# native: the game the GBA and fx-CG50 builds share
 
-Wanderyn's small-device engine, used by both the GBA build ([../gba](../gba/README.md)) and the
-fx-CG50 port ([../cg50](../cg50/README.md)), and the C++ of the game logic the Godot game shares
-with them (the story, made from its GDScript by `tools/gdsub.py`). Neither build includes the other's files: each
-includes these, and keeps only what its own platform has (start-up, screen, keys, clock, ARM
-loops, build files). A change here reaches both builds.
+Wanderyn on small machines: the game itself (`src/game.cpp`), its engine (the renderer, the
+walk), and the C++ of the game logic the Godot game shares with them (the story, made from its
+GDScript by `tools/gdsub.py`). The GBA build ([../gba](../gba/README.md)) and the fx-CG50 port
+([../cg50](../cg50/README.md)) each run this same game; neither includes the other's files.
+
+The game reaches its machine only through `src/platform.h`, which each build fills in, and
+nothing else of either build is here:
+
+| Asks the platform for | fx-CG50 (`cg50/src/cg50.cpp`, on `platform_gint.cpp` or the simulator) | GBA (`gba/src/platform_gba.cpp`) |
+|---|---|---|
+| the frame the renderer draws into, and showing it (`frame`, `present`) | an array in RAM, scaled up onto the 396 × 224 RGB565 screen | mode 4's hidden page, flipped at the vertical blank |
+| the map's palette (`set_palette`) | an RGB565 table for the scaling | the GBA's palette registers |
+| the views (`num_views`, `view_of`, `show_view`) | BIG, GBA, FAST | HALF (rows shown twice), BAR, FULL |
+| the sprites (`sprites_ahead` before the render, `frame_drawn` after it) | drawn in software at the screen's resolution over the scaled-up frame, behind what is nearer (its depth) | drawn in software into the frame before the HUD, through masks of what the renderer's walk left open when it reached each sprite's leaf, matched to the map's palette (`gba/src/sprites_gba.h`) |
+| the player's actions (`actions`) and the key help (`help`) | a key each | the D-pad, A, B, L, R, Start, and Select chords |
+| the clock (`ticks`, `ticks_to_us`) | a TMU through gint | timers 2 and 3, counting CPU cycles |
+| fast RAM for a map's textures (`texture_ram`) | none: the caches serve them in place | 80 KB of EWRAM |
+| the resource pack (`resource_index`, `load_resource`, `free_ram`) | `Wanderyn.res` beside the add-in, read into RAM | in the cartridge, read in place |
+
+They are plain functions, each defined once by the build's own file: no virtual calls, so the
+layer costs nothing on a 16 MHz ARM. Each build keeps what only its machine has: start-up, the
+screen, keys, clock, its ARM loops (the GBA's span, ground and fixed-point divide), where its
+memory goes (the GBA's linker script) and its build files. A change here reaches both builds.
 
 Everything here is portable C++ (integer only on the devices, so every build draws the same pixels
 and walks the same steps) or a PC-side tool. Shared game logic stays plain for the small targets:
-no heap, no exceptions, no library beyond `<stdint.h>`, `<string.h>` and `<type_traits>`, and it
-is templated on its scalar, so the devices run it in fixed point and the tests in float too.
+no heap, no exceptions, no library beyond `<stdint.h>`, `<string.h>` and `<type_traits>`, and the
+story is templated on its scalar, so the devices run it in fixed point and the tests in float too.
 `gba/Makefile` and `cg50/Makefile` (and through it `cg50/CMakeLists.txt`) compile it.
 
 | Path | What | Used by |
 |---|---|---|
+| `src/game.cpp`, `game.h` | the game: the island and the cathedral and the way between them, walking and flying, the story told and its cast, the fight with the golem and the credits, the HUD | both |
+| `src/platform.h` | what the game needs of a machine (above) | both, each filling it in |
+| `src/walk.cpp`, `walk.h` | the player between frames, and the walk's check (`walk::script_hash`, WALK_HASH) | both, and the PC's checks |
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the map blob's layout | both (`RENDER_DEPTH`, `RENDER_WIDE` for 240 columns and `RENDER_LIGHT` for lightmaps on the calculator) |
-| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA ROM uses `gba/src/ground_arm.s`) | both (`GROUND_SMOOTH`, and `RENDER_WIDE`, on the calculator) |
+| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA uses `gba/src/ground_arm.s`), and for the GBA's sprites the ground's top in each column nearer than a depth (`watch`) | both (`GROUND_SMOOTH`, and `RENDER_WIDE`, on the calculator) |
 | `src/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
-| `src/flight.h` | turning, looking and flying | the renderer ROM, the walk ROM, the calculator |
-| `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk ROM and its PC check, the calculator |
-| `src/walk_script.h` | the player's numbers, start and test script | the walk ROM, the lite bench, the calculator |
-| `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the benches, the calculator |
-| `src/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the calculator |
-| `src/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the calculator |
-| `src/darkling_gen.h` | what a darkling decides, made by `tools/gdsub.py` from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this. With `--forward`, gdsub writes its host too, from `darkling_brain_host.gd`: each function hands on to the C++ body's of the same name | the calculator |
-| `src/golem_gen.h` | what the golem decides, made the same way from `scripts/golem/golem_brain.gd` (which Godot's `golem.gd` runs) | the calculator |
-| `src/pickup_gen.h`, `weapon_gen.h`, `health_gen.h` | when a pickup can be taken, a weapon's swing and blow, and how a blow lands on a creature's health, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `creature.gd` run): edit those, not these; their hosts are written the same way | the calculator |
-| `src/cast.h`, `angle.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its darklings' and golem's bodies, its props and its fires, and the player's oar, sword or crossbow, with its bolts and the golem's rocks | the calculator |
-| `src/sprites.cpp`, `sprites.h` | sprites at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the calculator |
-| `src/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`): sprite sheets and pictures | the calculator |
-| `tools/gdsub.py` | a subset of GDScript to C++ (below) | the story |
+| `src/flight.h` | turning, looking and flying | the game |
+| `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame; and which simulator (hop::lite with room for `WALK_BODIES`, 24, of the player's and the cast's bodies, or full hop with `WALK_HOP`) | the walk, the cast |
+| `src/walk_script.h` | the player's numbers, start and test script | the walk |
+| `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the cast |
+| `src/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
+| `src/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the game |
+| `src/darkling_gen.h` | what a darkling decides, made by `tools/gdsub.py` from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this. With `--forward`, gdsub writes its host too, from `darkling_brain_host.gd`: each function hands on to the C++ body's of the same name | the cast |
+| `src/golem_gen.h` | what the golem decides, made the same way from `scripts/golem/golem_brain.gd` (which Godot's `golem.gd` runs) | the cast |
+| `src/pickup_gen.h`, `weapon_gen.h`, `health_gen.h` | when a pickup can be taken, a weapon's swing and blow, and how a blow lands on a creature's health, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `creature.gd` run): edit those, not these; their hosts are written the same way | the cast |
+| `src/cast.h`, `angle.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its darklings' and golem's bodies, its props and its fires, the player's oar, sword or crossbow, with its bolts and the golem's rocks, and the sprites and spots they show as | the game |
+| `src/sprites.cpp`, `sprites.h` | the sprite sheets; where a sprite or a spot (a bolt, a rock, a burst) lands on the screen (`place`, `place_spot`); the scaling of a frame onto the screen (`raster`, through a platform's plotter); and drawing them in software at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the game; `place`, `place_spot` and `raster`, both; the drawing, the calculator |
+| `src/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`): sprite sheets and pictures | the game |
+| `tools/gdsub.py` | a subset of GDScript to C++ (below) | the story, the cast |
 | `tests/run.sh` | checks every `*_gen.h` is up to date, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the game objects' brains (`tests/brains/`, the darkling's, the golem's and the small ones) through their C++ and GDScript: all must say the same | |
-| `src/host_file.h` | reading a file on the PC | the PC renderers, walk check, map tools, the calculator's simulator |
+| `src/host_file.h` | reading a file on the PC | the PC tools, the calculator's simulator |
 | `tools/convert.py`, `ground.py` | BSP + WAD (and the island's terrain) to the map blob, with its story points and soldiers, `--big-endian` and `--lightmaps` for the calculator | both |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Golem/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
-| `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet, `--big-endian` for the calculator | the calculator |
-| `tools/image.py` | a picture (the credits' screens) to 16 colours for the resource pack, `--big-endian` for the calculator | the calculator |
+| `tools/sprites.py` | sprite sheets to sprite data, 15 colours a sheet: `--big-endian` for the calculator | both |
+| `tools/image.py` | a picture (the credits' screens) to 16 colours for the resource pack, `--big-endian` for the calculator | both |
 | `tools/resources.py` | blobs into a resource pack, `--big-endian` for the calculator | the calculator |
 | `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob | both |
 | `tools/gen_tables.py` | sine and reciprocal tables (`tables.h`) | both |
 | `tools/contact_sheet.py` | tiles frames into one PNG | both |
-| `pc/main.cpp` | the renderer on a PC, writing frames (`gba/`'s `make shots`, `make island-shots`) | the GBA build |
-| `pc/path_render.cpp` | frames along a path, for `gba/tools/path_gif.py` | the GBA build |
-| `maps.mk` | the maps' sources and the island's sky, fog and convert options | `gba/Makefile`, `cg50/Makefile` |
+| `pc/main.cpp` | the renderer on a PC, writing each of a map's cameras as a frame (`gba/`'s `make shots`) | the GBA build |
+| `pc/walk_hash.cpp` | the walk's check on a PC, for `gba/`'s `make check` to hold the GBA's against | the GBA build |
+| `maps.mk` | the maps' sources, the island's sky, fog and convert options, and the sprite sheets | `gba/Makefile`, `cg50/Makefile` |
 
 The details of each piece are in the GBA build's notes, where they were worked out: the renderer
-in [../gba/README.md](../gba/README.md), the ground in [../gba/ISLAND.md](../gba/ISLAND.md), the
-traces in [../gba/TRACE.md](../gba/TRACE.md) and [../gba/PHYSICS.md](../gba/PHYSICS.md), the walk
-in [../gba/WALK.md](../gba/WALK.md).
+in [../gba/RENDERER.md](../gba/RENDERER.md), the ground in [../gba/ISLAND.md](../gba/ISLAND.md),
+the traces in [../gba/TRACE.md](../gba/TRACE.md) and [../gba/PHYSICS.md](../gba/PHYSICS.md), the
+walk in [../gba/WALK.md](../gba/WALK.md). They were written with benchmark ROMs that have since
+been removed for the game ROM; their numbers stand as measured then.
 
 ## gdsub: GDScript for the native builds
 

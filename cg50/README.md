@@ -1,4 +1,8 @@
-# Wanderyn on the Casio fx-CG50: the island and cathedral demo
+# Wanderyn on the Casio fx-CG50: the island and the cathedral
+
+The game is shared with the GBA build: it is [../native](../native/README.md)'s `game.cpp`, on
+the calculator's side of `platform.h` (`src/cg50.cpp` and `src/platform_gint.cpp`). What follows
+calls it the demo, as it was when it lived here.
 
 A first step from the GBA port ([../gba](../gba/README.md)) to the fx-CG50 (Graph 90+E): the
 software renderer the GBA uses ([../native](../native/README.md)) on the calculator's colour
@@ -95,11 +99,11 @@ each face one level. See "Depth between buildings and terrain", "Smoothing the t
 
 | | |
 |---|---|
-| Code | `src/demo.cpp` (the two levels, walk and flight, views, scaling, HUD), `src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
+| Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `130b63f37eafcd12` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings: GCC 13.2, gint 2.11. A 1,979,700-byte add-in (of the 2 MB an add-in may be), using 262,048 bytes of static RAM |
-| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those are not yet run on one |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,995,552-byte add-in (of the 2 MB an add-in may be), using 275,360 bytes of static RAM; 2,089,604 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
+| On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those, the island start, the darklings, the golem and the credits are built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
 need of a new CPU is the blobs in that CPU's byte order. The SH4 runs add-ins **big-endian**; the
@@ -117,7 +121,7 @@ older **PrizmSDK with libfxcg**. This uses gint:
 - **More RAM.** gint's link script gives an add-in 491 KB of static RAM, and malloc beyond
   that. libfxcg's link script assumes 64 KB. The demo alone needs about 190 KB.
 - **Keys and timers for a game.** `keydown()` for held keys, a TMU-backed microsecond clock
-  (`prof_*`), and overclock levels (F4 is 232 MHz) when the full port needs them.
+  (`timer_configure()`), and overclock levels (F4 is 232 MHz) when the full port needs them.
 - **C++ is supported.** `sh-elf-gcc` builds C++20 and, once fxlibc is installed, libstdc++.
   hop and pmove use its headers (`<cstdint>`, `<cmath>`, `<type_traits>`); with no exceptions or
   RTTI, as on the GBA, none of its code ends up in the add-in.
@@ -136,16 +140,23 @@ giteapc install Lephenixnoir/OpenLibm Vhex-Kernel-Core/fxlibc Lephenixnoir/gint
 
 `sh-elf-gcc` builds libstdc++ only once fxlibc is in, which is why the second line comes
 after it: if `sh-elf-g++` can't find `<cstdint>`, run `giteapc install Lephenixnoir/sh-elf-gcc`
-again.
+again. On macOS, install `Lephenixnoir/fxsdk:noudisks2`: UDisks2 is Linux's. `build_casio.sh`
+below does all of this for you.
 
 Then, with python3, numpy and Pillow (`pip install numpy pillow`), and the git submodules (hop,
 hop-godot and pmove-godot, under `extern/`):
 
 ```sh
 git submodule update --init --recursive
-cd cg50
-fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
+./build_casio.sh   # from the repository's top: -> cg50/Wanderyn.g3a and cg50/Wanderyn.res
 ```
+
+`build_casio.sh` checks for what the build needs. If something is missing it says what, and
+offers to install it: on macOS through Homebrew (with Xcode's Command Line Tools), on Debian or
+Ubuntu through apt, then GiteaPC and the fxSDK, gint and the cross-compiler through it, the steps
+above (30 to 60 minutes, once; `--install` skips the question, `--no-install` never installs).
+Then it runs `fxsdk build-cg` in `cg50/` (also `make g3a` there) and lists the two files with
+their sizes. `--clean` rebuilds from scratch.
 
 The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
 so the maps' sources and the island's sky and fog are the GBA build's, from `native/maps.mk`),
@@ -176,22 +187,29 @@ The walk runs on `hop::lite` by default. One switch moves it to the full `hop` s
 same level, player and code (`native/src/walk_player.h` picks the world):
 
 ```sh
-fxsdk build-cg -c -DPHYSICS=hop && fxsdk build-cg   # -> cg50/WandHop.g3a, "Wanderyn hop"
-fxsdk build-cg -c -DPHYSICS=lite && fxsdk build-cg  # back to Wanderyn.g3a
+./build_casio.sh --hop                              # from the top: cg50/WandHop.g3a, "Wanderyn hop"
+fxsdk build-cg -c -DPHYSICS=hop && fxsdk build-cg   # the same by hand, in cg50/
+fxsdk build-cg -c -DPHYSICS=lite && fxsdk build-cg  # back to Wanderyn.g3a (build_casio.sh without --hop)
 make sim PHYSICS=hop                                # the PC sim on full hop (make clean first)
 ```
 
+`release_casio.sh --hop` copies `WandHop.g3a` to the calculator in its place.
+
 The full-hop add-in has its own name, so both can sit on the calculator side by side. Full hop
-traces the same level shapes as lite (a lite traceable is hop's `simple_traceable`, which a hop shape takes through `hop::make_traceable`), so the two walk the same:
-the sim's frames and both maps' `WALK_HASH` match. On the GBA, `make PHYSICS=hop` builds the PC
-`walk_host` only; the cart has no IWRAM left for full hop.
+traces the same level shapes as lite (a lite traceable is hop's `simple_traceable`, which a hop
+shape takes through `hop::make_traceable`), so the two walk the same: the sim's frames and both
+maps' `WALK_HASH` match. The GBA stays on lite: the cart has no IWRAM left for full hop.
 
 ## Install on the calculator
 
 1. Connect the fx-CG50 to the computer with its USB cable.
 2. On the calculator, pick **USB Flash** (or press F1) on the "Select Connection Mode" screen.
-3. It appears as a USB drive. Copy `Wanderyn.g3a` to the drive's top folder.
-4. Eject the drive on the computer, then unplug the cable.
+3. It appears as a USB drive, NO NAME. From the repository's top, run `./release_casio.sh`:
+   it builds, copies `Wanderyn.g3a` and `Wanderyn.res` to the drive's top folder (on macOS,
+   `/Volumes/NO NAME`; set `CASIO_VOLUME` for another place) and ejects it. `--no-build`
+   copies what was built last; `--no-eject` leaves it mounted. By hand: copy the two files to
+   the drive's top folder and eject it.
+4. Unplug the cable.
 5. Press **MENU**: Wanderyn is a new icon at the end of the main menu.
 
 ## Controls
@@ -249,15 +267,14 @@ the island; the 232 MHz clock is there to pay for it.
 
 ## Memory
 
-From the SH4 build: 2,001,992 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 120 KB of
-code, the island's 1,375,760-byte blob (with 34 KB of lightmaps and 29 KB of their entries) and
-its 122,980 bytes of hulls, and the cathedral's 264,400-byte blob (73 KB of lightmaps, 15 KB of
-entries) and its 46,716 bytes of hulls, all read in place. That leaves only about 93 KB, so the
-full port's data will have to move out to files (the resource pack). Static RAM is 264,528
-bytes (the renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the
-walk's few KB, room for 24 bodies) of gint's 491 KB, 32 KB more than before SHARP; the sprites take what is left, and
-each map's banner shows what that leaves. The second map adds none, because only one is loaded
-at a time.
+From the SH4 build: 1,995,552 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 138 KB of
+code, the island's 1,375,760-byte blob (with its lightmaps and their entries) and its 122,980 bytes
+of hulls, and the cathedral's 264,440-byte blob and its 46,716 bytes of hulls, all read in place
+(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 99 KB,
+so the full port's data will have to move out to files. Static RAM is 275,360 bytes (the
+renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the walk's few KB,
+room for 24 bodies) of gint's 491 KB; the sprites take what is left, and each map's banner shows
+what that leaves. The second map adds none, because only one is loaded at a time.
 
 ## Depth between buildings and terrain
 
@@ -318,27 +335,29 @@ calculator.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the renderer, ground and HUD, the story (`story.h`, `story_gen.h`, made from the Godot game's `story.gd`), the
-soldiers who play it and their sprites (`cast.h`, `sprites.h`), the free
-camera (`flight.h`), the player's world and its numbers
+the game itself (`game.cpp`: the two maps and the way between them, walking and flying, the
+story told, the HUD), the walk (`walk.cpp`), the renderer, ground and HUD, the story (`story.h`,
+`story_gen.h`, made from the Godot game's `story.gd`), the soldiers who play it and their sprites
+(`cast.h`, `sprites.h`), the free camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
-the PC renderers. The renderer and ground differ here only by four calculator-only switches,
+the PC tools. The renderer and ground differ here only by four calculator-only switches,
 `RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`, and the GBA draws exactly as
 before.
 
-What stays here is what only the calculator has: its screen (scaling 120 or 240 columns to 396 × 224,
-RGB565), its keys and clock (`platform.h`), the demo's two-map flow, and the CMake build.
+The game asks its machine for everything through `native/src/platform.h`. What stays here is the
+calculator's answer: its screen (`src/cg50.cpp`: scaling 120 or 240 columns to 396 × 224, RGB565,
+the sprites and spots drawn over it, the credits' pictures, the views and the key help), its keys,
+clock (and its 232 MHz switch) and resource pack (`src/platform_gint.cpp` on the calculator,
+`sim/main.cpp` on the PC), and the CMake build.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `src/demo.cpp`, `demo.h` | the demo: the island and the cathedral and the way between them, walk and flight, views, scaling onto the screen, HUD |
-| `src/walk.cpp`, `walk.h` | the player between frames, on the shared player's world (`native/src/walk_player.h`) |
-| `src/platform.h` | what the demo needs of a platform: screen, keys, clock |
-| `src/platform_gint.cpp` | the calculator's, on gint; `main()` |
+| `src/cg50.cpp`, `cg50.h` | the calculator's side of `native/src/platform.h` that the add-in and the simulator share: the frame scaled onto the screen with the sprites over it, the views, the keys as the game's actions, the key help |
+| `src/platform_gint.cpp` | the rest of it on gint: the VRAM and its update, the keys, the clock, `Wanderyn.res`; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |
-| `sim/main.cpp` | the PC's: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
+| `sim/main.cpp` | the rest of it on the PC: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |
 | `CMakeLists.txt` | the fxSDK build |
 | `Makefile` | the simulator, the big-endian check, the big-endian maps (`make maps-be`, which CMake runs), `make g3a` |
 | `assets-cg/` | the menu icons, 92 × 64, from a render of the nave |

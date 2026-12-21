@@ -64,8 +64,9 @@ static bool depth_wanted; // keep_depth()
 
 frame_stats stats;
 bool profile = false;
-static uint32_t no_clock() { return 0; }
+COLD static uint32_t no_clock() { return 0; }
 uint32_t (*clock)() = no_clock;
+void (*leaf_reached)(int l) EWRAM_BSS; // set by whoever marks leaves (watch_leaf)
 static uint32_t prof_last;
 // Charge the time since the last tick to bucket b.
 #define TICK(b) \
@@ -107,9 +108,11 @@ const int32_t * verts;
 const map::texture * textures;
 const uint8_t * texdata;
 const uint8_t * vis;
-const uint16_t * pal;
-const map::camera * cams;
-int num_nodes, num_leaves, num_faces, num_verts, num_cams;
+// Read once a frame or less: in EWRAM, leaving IWRAM to the hot code and data.
+const uint16_t * pal EWRAM_BSS;
+const map::camera * cams EWRAM_BSS;
+int num_cams EWRAM_BSS;
+int num_nodes, num_leaves, num_faces, num_verts;
 
 // View.
 int vh = max_rows; // rows drawn
@@ -143,6 +146,7 @@ uint8_t face_frame[max_faces] EWRAM_BSS;
 #define OCC_MIN_FACES 32
 #endif
 uint8_t occ_worth[max_nodes / 8] EWRAM_BSS;
+uint8_t leaf_watch[max_leaves / 8] EWRAM_BSS; // bit l: call leaf_reached when the walk reaches leaf l
 
 // A vertex transformed this frame. A map can have more vertices than the cache has room for
 // (ww_chasm has 15,853), so each slot holds whichever vertex last used it.
@@ -1320,6 +1324,8 @@ void walk(int n, int planes_left) {
 			return;
 		for (int i = 0; i < lf.nummarks; i++)
 			face_frame[marks[lf.firstmark + i]] = frame;
+		if (leaf_watch[l >> 3] & (1 << (l & 7)))
+			leaf_reached(l);
 		return;
 	}
 	if (node_frame[n] != frame)
@@ -1498,10 +1504,23 @@ COLD void set_view(int rows, int focal) {
 	ground::set_view(rows, focal);
 }
 
-int view_rows() { return vh; }
+COLD int view_rows() { return vh; }
 COLD int point_leaf(const int32_t pos[3]) { return leaf_at(pos); }
-const uint16_t * palette() { return pal; }
-int num_cameras() { return num_cams; }
+COLD void watch_leaf(int l, bool on) {
+	if (l > 0 && l < max_leaves) {
+		if (on)
+			leaf_watch[l >> 3] |= static_cast<uint8_t>(1 << (l & 7));
+		else
+			leaf_watch[l >> 3] &= static_cast<uint8_t>(~(1 << (l & 7)));
+	}
+}
+COLD int open_runs(int y, const uint8_t *& s, const uint8_t *& e) {
+	s = lines[y].s;
+	e = lines[y].e;
+	return lines[y].n == line_full ? 0 : lines[y].n;
+}
+COLD const uint16_t * palette() { return pal; }
+COLD int num_cameras() { return num_cams; }
 #ifdef RENDER_DEPTH
 void keep_depth(bool on) { depth_wanted = on; }
 #endif
@@ -1516,11 +1535,11 @@ COLD void to_view(const int32_t p[3], int32_t v[3]) {
 	v[1] = ((q[0] * cD[0] + q[1] * cD[1] + q[2] * cD[2]) >> 2) - cam_view[1];
 	v[2] = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
 }
-int centre_row() { return cy; }
-int focal_rows() { return fy; }
+COLD int centre_row() { return cy; }
+COLD int focal_rows() { return fy; }
 COLD int fog_of(int32_t z) { return z >= fog_start_z && fog_levels ? fog_level_z(z) * 256 / fog_levels : 0; }
-uint16_t fog_colour() { return pal[fog_index]; }
-int32_t far_plane() { return far_z; }
+COLD uint16_t fog_colour() { return pal[fog_index]; }
+COLD int32_t far_plane() { return far_z; }
 
 COLD camera get_camera(int i) {
 	const map::camera & c = cams[i];
@@ -1539,6 +1558,7 @@ COLD void render(const camera & c, pixel * target) {
 		frame = 1;
 	}
 	prof_last = clock();
+	ground::unwatch(); // the sprites' depths are this frame's (ground.h's watch)
 	for (int i = 0; i < 3; i++)
 		cam[i] = c.pos[i];
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);

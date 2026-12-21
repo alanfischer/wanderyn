@@ -1,0 +1,49 @@
+// Wanderyn on the native builds: the game the fx-CG50 and the GBA both run, on platform.h alone.
+// The renderer (render.h) draws the island and then the cathedral; the player walks with pmove's
+// movement and hop::lite's collision (walk.h), or flies. As in the Godot game, the player starts
+// on the island, where Bob, Jeff and Fred play their parts in the story (story.h, carried out by
+// cast.h, drawn as sprites where the platform can), and goes down into the cathedral at the
+// island's way in (the game's story_manager.gd, LoadLevel2). The PC simulator (cg50/sim) runs
+// exactly this.
+#pragma once
+#include <stdint.h>
+
+namespace game {
+
+// A map: its blob (convert.py's, in the CPU's byte order: --big-endian for the calculator) and
+// its collision hulls (convert_hulls.py's, the same way).
+struct level {
+	const uint8_t * map;
+	const uint8_t * hulls;
+};
+enum { island = 0, cathedral = 1, num_levels = 2 };
+
+// The maps, island first, and the player at the island's start, with the sprites in the
+// platform's resource pack (without one, the soldiers play their part unseen). False if a map's
+// blob is rejected.
+bool init(const level & island_level, const level & cathedral_level);
+// The player at map l's start (island or cathedral), walking: the map's info_player_start, its
+// camera 0. False if its blob is rejected.
+bool enter(int l);
+int current_level();
+// Where the story is (story.h's step).
+int story_step();
+// What each darkling is doing, a letter each (cast.h's darklings_report), into out; how many.
+int darklings(char * out, int size);
+// What the golem is doing ("STAND", "ROAR"...) and its health, thousandths; null if there is none.
+const char * golem(int32_t & health);
+// Whether the credits are showing (from the story's end at the portal).
+bool in_credits();
+// One frame: read the actions, move, render, present(). False once the player quits.
+bool frame();
+
+// View v of the platform's (platform.h).
+void set_view(int v);
+// The camera at eye (Q16 map units) facing yaw (1024 to a turn), level; walking, the player
+// stands there if it fits, else at the map's start.
+void place(const int32_t eye[3], int yaw);
+// The camera at camera i of the map it's in (the converter samples 64 around a map); walking,
+// the player stands there.
+void jump_to(int i);
+
+} // namespace game

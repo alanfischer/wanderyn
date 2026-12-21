@@ -24,42 +24,45 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 |---|---|
 | `native/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
 | `native/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop is unchanged |
-| pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the demo's walk (`src/walk.cpp`) |
+| pmove (`src/pmove.h`, `src/pmove_world.h`) | **As is**, in the game's walk (`native/src/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
 | `native/tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
 | `native/tools/convert_hulls.py` | **Done:** `--big-endian` |
 | `native/tools/gen_tables.py` | As is (it writes C source, which has no byte order) |
 | The ground's hulls (hop-godot's `grow_ground`) | **Done:** they're in the map blob, and `--big-endian` swaps them |
-| The trace bench's blob (`tracedata.s`) | Needs big-endian output, like the map and hull blobs |
-| `crt0.s`, `gba.ld`, `gba.h`, `main_gba.cpp` | GBA only. Their jobs belong to gint and a new `platform_gint.cpp` |
+| `crt0.s`, `gba.ld`, `gba.h` | GBA only. Their jobs belong to gint and `platform_gint.cpp` |
 | `flight.h`, `walk_player.h`, `hud::tenths`, `maps.mk`, `host_file.h` | **Shared:** in `native/`, so both builds use one copy |
 
-One codebase, not two: anything both builds need lives in `native/` and both use it; `gba/` and
-`cg50/` keep only what their own platform has (on the calculator its screen, keys, clock and CMake
-build), and neither includes the other. A GBA-only file that the full port needs moves to
+One codebase, not two: anything both builds need lives in `native/` and both use it, the game
+itself included (`native/src/game.cpp`, which the GBA runs too); `gba/` and `cg50/` keep only what
+their own platform has (on the calculator its screen, keys, clock and CMake build), and neither
+includes the other. A GBA-only file that the full port needs moves to
 `native/` when the port gets to it, rather than being copied.
 
 ## The platform layer
 
-`cg50/src/platform.h` is that layer, kept small: the 396 × 224 VRAM and `present()`, held keys
-as bits, and a microsecond clock. The demo uses nothing else. The full port adds:
+`native/src/platform.h` is that layer, kept small and shared with the GBA: the frame the renderer
+draws into and `present()`, the sprites (`sprites_ahead()`, `frame_drawn()`), the map's palette, the views, the player's actions
+and the key help, a clock, texture RAM and the resource pack. The game uses nothing else. On the
+calculator `src/cg50.cpp` answers it (the screen, the views, the key help), on gint's VRAM, keys
+and clock (`src/platform_gint.cpp`). The full port adds:
 
 - **A frame budget clock** on gint's timers, with the overclock as a setting.
 - **Saves** through gint's BFile wrappers (settings and progress in the storage memory).
 - **The OS menu**: MENU already goes back to the calculator and returns. Anything that holds
   the display (DMA) has to finish first; gint handles that in `gint_osmenu()`.
 
-The PC simulator (`sim/main.cpp`) implements the same header, so every step can be checked on a
-PC first, and big-endian under qemu (`make sim-be`).
+The PC simulator (`sim/main.cpp`) answers it the same way, on `src/cg50.cpp` too, so every step
+can be checked on a PC first, and big-endian under qemu (`make sim-be`).
 
 ## Order of work
 
 1. **Run the demo on the calculator:** done for the flying demo.
-2. **Walk the cathedral:** done. The GBA walk's player (`native/src/walk_player.h`, shared with `walk_main.cpp`) on `platform.h`, the hulls
+2. **Walk the cathedral:** done. The GBA walk's player (`native/src/walk_player.h`) on `platform.h`, the hulls
    big-endian, and `make sim-be` checks the walk bit for bit as well as the frames. Next on the
    calculator: read the HUD's R and T for each view, at 116 MHz and at the F4 overclock. Those
    decide the default view and whether the tick needs a faster divide.
-3. **Big-endian blobs for the rest:** the ground's hulls are done; the trace bench's blob is left.
+3. **Big-endian blobs for the rest:** done: the ground's hulls were the last.
 4. **The island:** done in the simulator. The demo starts on the island at the game's start
    and loads the cathedral at the game's exit. The ground is trimmed to the island's 256 × 256
    cells to fit the 2 MB add-in (`convert.py --ground-trim`), and the C ground loop draws sea
@@ -67,8 +70,8 @@ PC first, and big-endian under qemu (`make sim-be`).
    about 63% of the cathedral's speed, which would put BIG view at about 15 to 16 fps.
    The buildings and the terrain are depth tested (`RENDER_DEPTH`, calculator only): hills
    hide buildings. On the GBA it would cost an estimated 3 to 4% of the frame and doesn't fit
-   as is: the 38 KB buffer is more than the walk ROM's 15 KB of free EWRAM (unless textures
-   move to ROM), and the span loop's IWRAM has 20 bytes left.
+   as is: the 38 KB buffer would just fit in the game ROM's free EWRAM (39 KB), but the ARM span
+   and ground loops would have to write it, and IWRAM has 44 bytes left.
    The terrain is smoothed (`GROUND_SMOOTH`, calculator only): heights blend between cells and
    colours are dithered between them, so the 0.8 m cells no longer show as blocks. Finer cells
    (0.4 m, about 590 KB more) would need the ground loaded from a file.
@@ -100,8 +103,8 @@ first half. What the calculator changes in that plan:
   assets will have to load from files in the storage memory (gint's BFile) rather than be
   linked into the add-in.
 - **The cost of a full-screen update.** gint sends the 396 × 224 VRAM (177 KB) to the display
-  every frame. The demo times the blit separately from the render (`demo::last_frame()`), so
-  the first run tells how much of the frame it takes.
+  every frame. The HUD's R times the render alone, so the frame rate against R tells how much
+  of the frame the blit takes.
 - **Byte order everywhere a blob is read in place.** The map and hull blobs are done and proven;
   every other blob needs the same treatment and the same bit-for-bit check.
 - **hop's heap use** (`shared_ptr`, growing scratch space): roomier than the GBA's EWRAM, but

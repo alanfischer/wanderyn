@@ -1,4 +1,4 @@
-// The GBA hardware the spikes share: registers, the cycle counter, mGBA's debug log and the
+// The GBA hardware the game uses: registers, the cycle counter, mGBA's debug log and the
 // stack's high-water mark.
 #pragma once
 #include <stdint.h>

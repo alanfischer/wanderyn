@@ -1,13 +1,13 @@
-// The walking player's world, one copy for every build that walks: the GBA walk ROM and its PC
-// check (gba/src/walk_main.cpp) and the calculator (cg50/src/walk.cpp). pmove-godot's player move
-// (pmove.h) in fixed16, its traces through a simulator whose level is lite_world.h's: the map's BSP
-// hulls and, on the island, its ground.
+// The walking player's world, for the walk (walk.cpp) of every native build: the game on the GBA,
+// the calculator and its simulator, and the walk's check on the PC (pc/walk_hash.cpp).
+// pmove-godot's player move (pmove.h) in fixed16, its traces through a simulator whose level is
+// lite_world.h's: the map's BSP hulls and, on the island, its ground.
 //
-// The simulator is hop::lite (pmove_lite.h), or with WALK_HOP defined full hop (pmove_hop.h):
-// PHYSICS=hop, for the add-in, the calculator's PC sim and the GBA walk's PC check. Both worlds
-// have the same members and take the same level, so nothing past the lines below knows which it
-// has. Full hop needs the heap and libstdc++; lite needs neither, and is what the cart and the
-// add-in ship with.
+// The simulator is hop::lite, or with WALK_HOP defined full hop: PHYSICS=hop, for the add-in and
+// the calculator's PC sim (the GBA has no IWRAM left for it). The two take the same calls, so one
+// pmove world (pmove-godot's pmove_world.h) is written against both, and the simulator's type
+// below is all that knows which it is. Full hop needs the heap and libstdc++; lite needs neither,
+// and is what the cart and the add-in ship with.
 //
 // Nothing here is a global: each build keeps the level and the simulator where it wants them (the
 // GBA in EWRAM), built in place, since as globals with constructors they would need static
@@ -23,28 +23,28 @@
 #include "map.h"
 #include "walk_script.h"
 
-#include <pmove.h>
+#include <hop/lite.h>
 #ifdef WALK_HOP
-#include <pmove_hop.h>
-#else
-#include <pmove_lite.h>
+#include <hop/hop.h>
 #endif
+#include <pmove.h>
+#include <pmove_world.h>
 
-// How many bodies the simulator holds: the player's alone, or (the calculator, whose soldiers and
-// darklings are bodies too, cast.h's) more.
+// How many bodies hop::lite holds: the player's and the cast's (cast.h's soldiers, darklings and
+// golem are bodies too). Full hop has no limit.
 #ifndef WALK_BODIES
-#define WALK_BODIES 1
+#define WALK_BODIES 24
 #endif
 
 namespace walk_player {
 
 using F = pmove::F;
 #ifdef WALK_HOP
-using player_world = pmove_hop::world<lite_world::level>;
+using sim_t = hop::simulator<F>;
 #else
-using player_world = pmove_lite::world<hop::lite::world<F, WALK_BODIES, 1, true>, lite_world::level>;
+using sim_t = hop::lite::world<F, WALK_BODIES, 1, true>;
 #endif
-using sim_t = player_world::simulator;
+using player_world = pmove_world::world<sim_t, lite_world::level, lite_world::units_per_metre>;
 
 // Room for the simulator, kept where the build wants it. fresh() builds a new one there, taking
 // the last one down first when it has something to free: full hop's holds the heap, lite's doesn't.

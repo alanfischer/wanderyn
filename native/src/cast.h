@@ -591,9 +591,14 @@ public:
 		}
 	}
 
-	// The soldiers' and props' sprites over the renderer's last frame, on the screen, the
-	// farthest first.
-	void draw(const sprites::screen & to, const int32_t eye[3]) const {
+	// The most sprites visible() gives: every soldier, darkling and prop, the golem, and the bolts'
+	// spots (four to a flying bolt).
+	static constexpr int max_visible = story::actors + max_props + max_darklings + 1 + 4 * max_bolts;
+
+	// The soldiers', darklings', golem's and props' sprites as seen from eye, the farthest first,
+	// and then the bolts' and rocks' spots, into out (room for max_visible): what the platform draws
+	// with the frame (platform.h's sprites_ahead). Returns how many.
+	int visible(const int32_t eye[3], sprites::item * out) const {
 		struct item {
 			int sheet, column, yaw;
 			const int32_t * pos;
@@ -624,33 +629,52 @@ public:
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
 				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
 				    props_[i].yaw, props_[i].pos);
-		for (int i = 0; i < n; i++)
-			sprites::draw(to, items[i].sheet, items[i].column, sprites::dir_of(items[i].yaw, items[i].pos, eye), items[i].pos);
+		for (int i = 0; i < n; i++) {
+			sprites::item & o = out[i];
+			o = sprites::item {};
+			o.sheet = static_cast<int16_t>(items[i].sheet);
+			o.column = static_cast<int16_t>(items[i].column);
+			o.dir = static_cast<uint8_t>(sprites::dir_of(items[i].yaw, items[i].pos, eye));
+			memcpy(o.feet, items[i].pos, sizeof o.feet);
+		}
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
 		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).
+		auto spot = [&](const int32_t * pos, int32_t radius, uint16_t colour, bool glow = false, int level = 256) {
+			sprites::item & o = out[n++];
+			o = sprites::item {};
+			o.sheet = sprites::spot_sheet;
+			memcpy(o.feet, pos, sizeof o.feet);
+			o.radius = radius;
+			o.colour = colour;
+			o.glow = glow;
+			o.level = static_cast<int16_t>(level);
+		};
 		for (const bolt & b : bolts_)
 			if (b.rock && b.flying) { // a grey rock, a fifth of a metre across
-				sprites::spot(to, b.pos, metre / 10, 0x7BCF);
+				spot(b.pos, metre / 10, 0x7BCF);
 			} else if (b.rock && b.burst) { // its puff of smoke (the game's SmokeBallHL), growing and fading
 				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / smoke_ms);
-				sprites::spot(to, b.pos, metre * 2 / 5 + mul(metre * 4 / 5, grown << 6), 0x4208, true, 256 - grown);
+				spot(b.pos, metre * 2 / 5 + mul(metre * 4 / 5, grown << 6), 0x4208, true, 256 - grown);
 			} else if (b.flying) {
-				sprites::spot(to, b.pos, metre / 25, 0xCE5A);
+				spot(b.pos, metre / 25, 0xCE5A);
 				for (int k = 1; k <= 3; k++) {
 					const int32_t at[3] = { b.pos[0] - b.vel[0] / 250 * k, b.pos[1] - b.vel[1] / 250 * k, b.pos[2] - b.vel[2] / 250 * k };
-					sprites::spot(to, at, metre / 33, 0x6A86);
+					spot(at, metre / 33, 0x6A86);
 				}
 			} else if (b.burst) {
 				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / burst_ms);
-				sprites::spot(to, b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
+				spot(b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
 			}
+		return n;
 	}
 
-	// While someone speaks: "BOB: " and the line, wrapped into rows, the rows for how far into the
-	// recording they are, at most caption_rows. Returns how many rows; 0 when nobody speaks.
+	// While someone speaks: "BOB: " and the line, wrapped into rows, at most rows_max of them
+	// (up to caption_rows), paged through as the recording plays. Returns how many rows; 0 when
+	// nobody speaks.
 	static constexpr int caption_cols = 29, caption_rows = 3;
-	int caption(char (&out)[caption_rows][caption_cols + 1]) const {
+	int caption(char (&out)[caption_rows][caption_cols + 1], int rows_max = caption_rows) const {
 		static const char * const names[] = { "", "BOB: ", "JEFF: ", "FRED: " };
+		rows_max = rows_max < 1 ? 1 : rows_max > caption_rows ? caption_rows : rows_max;
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			if (!s.here || !s.speak_ms)
@@ -679,13 +703,13 @@ public:
 				for (c += l; *c == ' ';)
 					c++;
 			}
-			const int pages = (rows + caption_rows - 1) / caption_rows;
+			const int pages = (rows + rows_max - 1) / rows_max;
 			const uint32_t whole = line_ms(static_cast<story::Actor>(a), s.line);
 			const uint32_t gone = whole > s.speak_ms ? whole - s.speak_ms : 0;
 			int page = static_cast<int>(uint64_t(gone) * pages / (whole ? whole : 1));
 			page = page < pages ? page : pages - 1;
 			int shown = 0;
-			for (int r = page * caption_rows; r < rows && shown < caption_rows; r++, shown++) {
+			for (int r = page * rows_max; r < rows && shown < rows_max; r++, shown++) {
 				memcpy(out[shown], start[r], static_cast<size_t>(len[r]));
 				out[shown][len[r]] = 0;
 			}

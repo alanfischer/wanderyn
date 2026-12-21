@@ -1,5 +1,10 @@
 # The island: ground by columns, buildings by BSP
 
+> Notes from the spikes, with the numbers as they were measured. The game ROM
+> ([README.md](README.md)) builds on this work; the island's renderer ROM (`make island`, `island-
+> bench`) and its harness have since been removed for it, and are in the git history before the
+> game ROM.
+
 The island is Wanderyn's outdoor map. Its buildings are a GoldSrc BSP, like the cathedral. Its
 ground is not: it is a terrain mesh (`assets/models/maps/terrain.glb`) with a colour texture. The
 GBA draws the two with two renderers into one frame:

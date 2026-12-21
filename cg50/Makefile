@@ -1,7 +1,7 @@
 # Wanderyn on the fx-CG50: the PC side. The add-in itself is built by CMakeLists.txt with the
 # fxSDK (`fxsdk build-cg`, or `make g3a` here).
 #
-#   make sim       the demo on the PC: a scripted walk and flight on the island and into the
+#   make sim       the game on the PC: a scripted walk and flight on the island and into the
 #                  cathedral, its frames as build/sim/*.ppm and build/sim.png, and the walk's hash on
 #                  each map (WALK_HASH, as the GBA walk prints it)
 #   make sim-be    the same on a big-endian CPU (PowerPC, under qemu-ppc) with the --big-endian
@@ -29,25 +29,20 @@ include $(NATIVE)/maps.mk
 
 B := build
 EXT  := ../extern
-SRCS := src/demo.cpp src/walk.cpp $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NS)/sprites.cpp sim/main.cpp
+SRCS := src/cg50.cpp $(NS)/game.cpp $(NS)/walk.cpp $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NS)/sprites.cpp sim/main.cpp
 HDRS := src/*.h $(NS)/*.h $(B)/tables.h
 # PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h); the add-in takes
 # it from CMake, `fxsdk build-cg -c -DPHYSICS=hop`. Rebuild from clean when switching.
 PHYSICS ?= lite
 WALK_PHYS := $(if $(filter hop,$(PHYSICS)),-DWALK_HOP)
-FLAGS := $(WALK_PHYS) -DWALK_BODIES=24 -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
+FLAGS := $(WALK_PHYS) -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
 MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
 # The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
-# is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Now the
-# soldiers', darklings', golem's, props' and fires' sprites, a sheet to an entry: every sheet native/tools/render_sprites.gd
-# has rendered from the game's scenes into these folders.
-SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire ../assets/sprites/Darkling ../assets/sprites/Golem
-SHEETS := $(basename $(notdir $(foreach d,$(SPRITE_DIRS),$(wildcard $(d)/*.png))))
-vpath %.png $(SPRITE_DIRS)
-vpath %.json $(SPRITE_DIRS)
+# is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Its
+# sheets are native/maps.mk's SHEETS, and its pictures the credits (CREDITS there), at most 224 x 224.
 RES_LE := $(B)/resources_le.res
 RES_BE := Wanderyn.res
 
@@ -84,10 +79,6 @@ $(B)/sheet_%_le.bin: %.png %.json $(NT)/sprites.py | $(B)
 $(B)/sheet_%_be.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< --big-endian -o $@
 
-# The credits' six screens, in the order the game shows them (story_manager.gd's: its fifth and
-# sixth pictures the other way round), as credits1 to credits6.
-CREDITS := 1 2 3 4 6 5
-CREDIT_N := 1 2 3 4 5 6
 define credit_rule
 $(B)/credits$(1)_le.bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)
 	$(PYTHON) $(NT)/image.py $$< -o $$@
