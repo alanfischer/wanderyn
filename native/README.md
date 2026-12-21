@@ -39,7 +39,8 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA uses `gba/src/ground_arm.s`), and for the GBA's sprites the ground's top in each column nearer than a depth (`watch`) | both (`GROUND_SMOOTH` on the calculator) |
 | `src/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
 | `src/flight.h` | turning, looking and flying | the game |
-| `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk |
+| `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame; and which simulator (hop::lite, or full hop with `WALK_HOP`) | the walk |
+| `src/walk_world.h` | pmove's world over either simulator, written once against the calls hop::lite and full hop share | the walk |
 | `src/walk_script.h` | the player's numbers, start and test script | the walk |
 | `src/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the cast |
 | `src/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
