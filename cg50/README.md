@@ -61,13 +61,13 @@ what is behind them.
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
 (about 47 KB each, 15 colours to a soldier), the darkling (96 KB), the golem (178 KB), each prop
-(88 KB for all nine, the portal 53 KB of it) and each fire (10 KB for the three), and the six
-credits screens (25 KB each, 224 × 224 in 16 colours, `native/tools/image.py`): 650 KB. Every
+(88 KB for all nine, the portal 53 KB of it) and each fire (10 KB for the three), the portal's swirl (9 KB), and the six
+credits screens (25 KB each, 224 × 224 in 16 colours, `native/tools/image.py`): 672 KB. Every
 sheet is drawn at 80 pixels to 2.2 m (the golem, at 48, is coarser), and the soldiers run in 4
 frames and talk in 2, so that the darklings fit too. It is where more models' sprites go later
 (`native/src/resources.h`, written by `native/tools/resources.py`). Each map reads the sheets it
 uses into RAM as it loads, in place of the last map's: the island 328 KB (no golem), the
-cathedral 363 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
+cathedral 385 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
 of RAM free after the add-in's own and the screen's, so they should fit with some 50 KB to spare
 in the cathedral; under each map's name as it loads, the add-in shows how much its sprites took
 and how much RAM is left. Without the pack the soldiers still play their part, unseen, and the

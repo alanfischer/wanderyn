@@ -98,6 +98,9 @@ const SHEETS := [
 	{ "name": "Torchfire", "folder": "Fire", "fire": 0 },
 	{ "name": "Tallfire", "folder": "Fire", "fire": 1 },
 	{ "name": "Campfire", "folder": "Fire", "fire": 2 },
+	# The portal's swirl (wanderyn_effect type 3, scenes/entities/portal_sprite.tscn): its frames,
+	# seen from the front, its middle the origin. Coarser than the rest, near its pictures' own.
+	{ "name": "Swirl", "folder": "Fire", "swirl": true, "density": 3.0375 / 80.0 },
 ]
 
 var viewport: SubViewport
@@ -158,6 +161,8 @@ func _bounds(node: Node3D) -> AABB:
 func _render(s: Dictionary) -> Array:
 	if s.has("fire"):
 		return await _render_fire(s)
+	if s.has("swirl"):
+		return await _render_swirl(s)
 	var thing: Node3D = (load(s["scene"]) as PackedScene).instantiate()
 	if s.has("ent") and thing.has_method("setup"):
 		thing.setup(s["ent"])
@@ -296,6 +301,39 @@ func _render_fire(s: Dictionary) -> Array:
 	await process_frame
 	var info := { "cell": cell, "span": span, "below": 0, "dirs": 1, "blend": "add",
 		"anims": [["idle", count, roundi(1000.0 / fps)]] }
+	return [sheet, info]
+
+
+## The portal's swirl: each of its frames on its quad, seen from the front. Its middle is the
+## origin, the cell's middle (portal_sprite.gd hangs it 1.8 m over its entity; the builds do too).
+func _render_swirl(s: Dictionary) -> Array:
+	var swirl: Node3D = (load("res://scenes/entities/portal_sprite.tscn") as PackedScene).instantiate()
+	viewport.add_child(swirl)
+	await process_frame
+	swirl.set_process(false)
+	swirl.rotation = Vector3.ZERO
+	(swirl.get_node("OmniLight3D") as Node3D).visible = false
+	var material: ShaderMaterial = (swirl.get_node("PortalMesh") as MeshInstance3D).material_override
+	var textures: Array = swirl.get("_textures")
+	var size: float = ((swirl.get_node("PortalMesh") as MeshInstance3D).mesh as QuadMesh).size.x
+	var span := size * 1.04
+	var cell := mini(MAX_CELL, ceili(span / s.get("density", DENSITY)))
+	viewport.size = Vector2i(cell * SS, cell * SS)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = span
+	camera.position = Vector3(0, 0, 50)
+	camera.look_at(Vector3.ZERO)
+	var sheet := Image.create(cell * textures.size(), cell, false, Image.FORMAT_RGBA8)
+	for f in textures.size():
+		material.set_shader_parameter("portal_texture", textures[f])
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		sheet.blit_rect(_shrink(viewport.get_texture().get_image(), cell, true),
+				Rect2i(0, 0, cell, cell), Vector2i(f * cell, 0))
+	swirl.queue_free()
+	await process_frame
+	var info := { "cell": cell, "span": span, "below": cell / 2, "dirs": 1, "blend": "add",
+		"anims": [["idle", textures.size(), roundi(1000.0 / PortalSprite.FPS)]] }
 	return [sheet, info]
 
 
