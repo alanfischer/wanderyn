@@ -10,7 +10,8 @@
 // player's own world (walk_player.h's simulator), each moved by pmove toward the velocity the
 // story or its brain asks for, as the game's creatures are (creature.gd: a PmoveCharacter3D): so
 // they meet the map, each other and the player, and the player meets them. A line is a caption
-// shown for as long as the game's recording of it plays. The portal shows when the story says.
+// shown for as long as the game's recording of it plays. The portal's frame always stands; its swirl
+// shows when the story says (when the golem dies).
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -112,7 +113,6 @@ struct prop {
 	int32_t pos[3] {}; // Q16 map units: where its origin stands
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
-	bool portal = false; // shown when the story says
 	const char * weapon = nullptr; // "Oar", "Sword" or "Crossbow": the player picks it up
 	int32_t damage = 0; // a weapon's blow or bolt, thousandths (sword.tscn's 2, oar.tscn's 1, crossbow.gd's 4)
 	uint32_t swing_ms = 0; // how long a use lasts
@@ -120,6 +120,7 @@ struct prop {
 	int held_sheet = -1; // a weapon's, as the player holds it: on the screen
 	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
+	bool swirl = false; // the portal's swirl: shown when the story says
 
 	// The pickup brain's body (scripts/item.gd's): the player alone takes it, dropping what they
 	// held, and it never comes back.
@@ -169,6 +170,7 @@ constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
 // A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
 // along the torch's +Z (its sprite's row 0), in Q16 map units.
 constexpr int32_t torch_fire_up = metre * 6 / 5, torch_fire_out = metre * 13 / 20;
+constexpr int32_t swirl_up = metre * 9 / 5; // portal_sprite.gd's setup: its middle over its entity
 
 struct soldier {
 	bool here = false;
@@ -406,13 +408,19 @@ public:
 				g.yaw = yaw << 8;
 			} else if (strcmp(t[i].kind, "Effect") == 0) {
 				// A tall torch's fire or a campfire; a wall torch's comes with the torch. The
-				// portal's swirl (type 3) isn't drawn, but where it is, is the story's portal point.
+				// portal's swirl (type 3) hangs over it (portal_sprite.gd's 1.8 m), hidden till the
+				// story shows it; where the effect is, is the story's portal point.
 				static const char * const fires[] = { nullptr, "Tallfire", "Campfire" };
 				if (t[i].body >= 1 && t[i].body <= 2)
 					add_fire(fires[t[i].body], t[i].pos);
 				if (t[i].body == 3) {
 					memcpy(swirl_, t[i].pos, sizeof swirl_);
 					has_swirl_ = true;
+					const int32_t at[3] = { t[i].pos[0], t[i].pos[1], t[i].pos[2] + swirl_up };
+					if (prop * p = add_fire("Swirl", at)) {
+						p->swirl = true;
+						p->shown = false;
+					}
 				}
 			} else if (num_props_ < max_props) {
 				prop & p = props_[num_props_];
@@ -423,7 +431,6 @@ public:
 				num_props_++;
 				memcpy(p.pos, t[i].pos, sizeof p.pos);
 				p.yaw = yaw;
-				p.portal = strcmp(t[i].kind, "Portal") == 0;
 				for (const weapon_kind & w : weapon_kinds)
 					if (strcmp(t[i].kind, w.kind) == 0) {
 						p.weapon = w.kind;
@@ -435,7 +442,6 @@ public:
 				p.world = this;
 				p.index = num_props_ - 1;
 				p.grab.body = &p;
-				p.shown = !p.portal;
 				if (strcmp(t[i].kind, "Torch") == 0) {
 					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, cos1024(yaw)),
 					                        p.pos[1] + mul(torch_fire_out, sin1024(yaw)), p.pos[2] + torch_fire_up };
@@ -531,11 +537,12 @@ public:
 			break;
 		}
 	}
-	// The story's commands for the scene rather than a soldier.
+	// The story's commands for the scene rather than a soldier: show_portal shows the swirl (the
+	// portal's frame, a prop, stands from the start).
 	void see(const story::command & c) {
 		if (c.what == story::act::show_portal)
 			for (int i = 0; i < num_props_; i++)
-				if (props_[i].portal)
+				if (props_[i].swirl)
 					props_[i].shown = true;
 	}
 
@@ -1195,15 +1202,16 @@ private:
 		drop(p);
 		return p[2];
 	}
-	void add_fire(const char * sheet_name, const int32_t at[3]) {
+	prop * add_fire(const char * sheet_name, const int32_t at[3]) {
 		const int sheet = sprites::sheet_of(sheet_name);
 		if (sheet < 0 || num_props_ == max_props)
-			return;
+			return nullptr;
 		prop & p = props_[num_props_++];
 		p = prop {};
 		p.sheet = sheet;
 		memcpy(p.pos, at, sizeof p.pos);
 		p.burns = true;
+		return &p;
 	}
 	static int32_t mul(int32_t a, int32_t q14) { return static_cast<int32_t>((int64_t(a) * q14) >> 14); }
 	static int32_t cos1024(int a) { return sin1024(a + 256); }
