@@ -276,6 +276,10 @@ bool play_mode = false;
 constexpr int play_max_frames = 30 * 60 * 9;
 int32_t last_pos[3];
 int credits_from = -1;
+// Bob, followed to his end: where he was last seen alive, and how long since he fell.
+int32_t bob_last[3];
+int bob_seen = 0, bob_fell = -1;
+constexpr int bob_watch = 120; // frames to watch him fall before going on to Jeff
 int fight_frames = 0, ignore_foes_until = 0;
 int stuck_frames = 0, unstick = 0, unstick_dir = 0, attack_wait = 0;
 int64_t dist_units(const int32_t a[3], const int32_t b[3]) { // across the ground, map units
@@ -313,6 +317,9 @@ const waypoint to_golem[] = { { 548, -12 }, { 468, -12 }, { 340, -140 }, { 340, 
 	                          { 1396, -556 }, { 1396, -308 }, { 1116, -28 }, { 1276, 132 }, { 1292, 268 },
 	                          { 1300, 340 }, { 1396, 436 }, { 1396, 500 }, { 1444, 548 }, { 1424, 680 } };
 const waypoint to_portal[] = { { 996, 996 }, { 1040, 1040 } };
+// The island's shack, from outside: in at its doorway on the south side, to the sword by its west
+// wall (the island BSP's standing hull, sliced at a walking height).
+const waypoint to_sword[] = { { -2560, 120 }, { -2580, 272 }, { -2672, 272 } };
 const waypoint * route = nullptr;
 int route_len = 0, route_at = 0;
 int32_t route_goal[3];
@@ -360,8 +367,18 @@ uint32_t play_keys() {
 	int64_t stop = 40; // map units: near enough
 	bool face_only = false;
 	const char * name = "";
+	// Bob: followed while he lives, the darklings left to him; then watched a while where he fell.
+	if (!cathedral && v.held) {
+		if (v.present[story::BOB]) {
+			memcpy(bob_last, v.actor[story::BOB], sizeof bob_last);
+			bob_seen = 1;
+		} else if (bob_seen && bob_fell < 0) {
+			bob_fell = frame_no;
+		}
+	}
+	const bool following_bob = !cathedral && (v.present[story::BOB] || (bob_fell >= 0 && frame_no - bob_fell < bob_watch));
 	// A darkling or the golem near: fight it with what is held.
-	if (v.has_foe && v.held) {
+	if (v.has_foe && v.held && !following_bob) {
 		const int64_t d = dist_units(v.eye, v.foe);
 		const bool bow = strcmp(v.held, "Crossbow") == 0;
 		const int64_t up = (int64_t(v.foe[2]) - v.eye[2]) >> 16;
@@ -392,10 +409,10 @@ uint32_t play_keys() {
 	if (!cathedral) {
 		if (!v.held && v.has_oar) {
 			goal = v.oar, stop = 0, name = "oar";
-		} else if (v.step < story::JEFF_WAIT_FOR_PLAYER_1 && v.present[story::BOB]) {
-			goal = v.actor[story::BOB], stop = 110, name = "bob";
+		} else if (following_bob) {
+			goal = v.present[story::BOB] ? v.actor[story::BOB] : bob_last, stop = 110, name = "bob";
 		} else if (v.step >= story::JEFF_FRED_WALK_TO_POINT_1 && (!v.held || strcmp(v.held, "Sword") != 0) && v.has_sword) {
-			goal = v.sword, stop = 0, name = "sword"; // Jeff has told of it: to the shack for it
+			goal = along(to_sword, std::size(to_sword), v.eye), stop = 0, name = "sword"; // Jeff has told of it: to the shack for it
 		} else if (v.step < story::JEFF_FRED_WALK_TO_POINT_3 && v.present[story::JEFF]) {
 			goal = v.actor[story::JEFF], stop = v.step == story::JEFF_WAIT_FOR_PLAYER_1 || v.step == story::JEFF_WAIT_FOR_WEAPON ? 60 : 110, name = "jeff";
 		} else if (v.has_point[story::LOAD_LEVEL_2]) {
@@ -417,6 +434,8 @@ uint32_t play_keys() {
 	const int64_t d = dist_units(v.eye, goal);
 	if (d <= stop) {
 		stuck_frames = 0;
+		if (goal == bob_last) // Bob fallen: look down at him where he lies
+			return steer(v, goal, false) | tilt(v, bob_last, d);
 		return steer(v, goal, false); // there: face it
 	}
 	(void)face_only;
@@ -488,7 +507,7 @@ namespace {
 uint32_t keys() {
 	if (play_mode) {
 		const uint32_t k = play_keys();
-		if (frame_no % 30 == 0) {
+		if (frame_no % (getenv("SIM_LOG_EVERY") ? atoi(getenv("SIM_LOG_EVERY")) : 30) == 0) {
 			game::autopilot v;
 			game::autopilot_view(v);
 			char dk[32];
