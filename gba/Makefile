@@ -11,7 +11,7 @@
 #
 # Needs: arm-none-eabi-gcc with its libstdc++ headers (devkitARM's, or a distribution's:
 # gcc-arm-none-eabi and libstdc++-arm-none-eabi-newlib on Debian and Ubuntu), python3 with numpy
-# and Pillow, a host C++ compiler, the git submodules under ../extern (git submodule update
+# and Pillow, ffmpeg, a host C++ compiler, the git submodules under ../extern (git submodule update
 # --init --recursive), and libmgba's headers and library for `make check` (libmgba-dev).
 # For a real cart, have devkitPro's gbafix on PATH: it writes the logo hardware checks.
 
@@ -51,7 +51,7 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--
 
 B := build
 OBJS := $(B)/crt0.o $(B)/game.o $(B)/walk.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
-        $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
+        $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/sound_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
 
 all: $(B)/wanderyn.gba
 
@@ -89,9 +89,25 @@ $(B)/credits$(1).bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).
 endef
 $(foreach n,$(CREDIT_N),$(eval $(call credit_rule,$(n))))
 
-$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
+# The sound (src/sound_gba.h): each map's music and the story's (story_manager.gd's MUSIC, named as
+# game.cpp's music_of asks), and the soldiers' lines (named as the recordings), 8-bit, by ffmpeg.
+MUSIC := music_island=MarkusSchneiderLordoftheRings music_cathedral=glynRBrownGordianTombAdventures \
+         music_battle=taximCooperationDemo music_fallen=fallen
+MUSIC_N := $(foreach m,$(MUSIC),$(word 1,$(subst =, ,$(m))))
+VOICES := $(basename $(notdir $(wildcard ../assets/voices/*Line*.ogg)))
+define music_rule
+$(B)/snd_$(word 1,$(subst =, ,$(1))).bin: ../assets/music/$(word 2,$(subst =, ,$(1))).ogg tools/sound.py | $(B)
+	$(PYTHON) tools/sound.py $$< -o $$@
+endef
+$(foreach m,$(MUSIC),$(eval $(call music_rule,$(m))))
+$(B)/snd_%.bin: ../assets/voices/%.ogg tools/sound.py | $(B)
+	$(PYTHON) tools/sound.py $< -o $@
+SOUNDS := $(MUSIC_N) $(VOICES)
+
+$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin) \
+                    $(foreach s,$(SOUNDS),$(B)/snd_$(s).bin)
 	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) \
-	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n).bin) -o $@
+	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n).bin) $(foreach s,$(SOUNDS),$(s)=$(B)/snd_$(s).bin) -o $@
 
 DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin $(B)/resources.res
 $(B)/gamedata.o: src/gamedata.S $(DATA)

@@ -1,5 +1,6 @@
 @ GBA start-up: the cartridge header, stacks, copying code and data into IWRAM and EWRAM,
-@ zeroing .bss, running static constructors, then main(). No interrupts are used.
+@ zeroing .bss, running static constructors, then main(). The one interrupt, the vertical
+@ blank's for the sound (sound_gba.cpp), runs on the IRQ stack set here.
     .section .crt0, "ax"
     .arm
     .global _start

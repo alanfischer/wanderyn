@@ -1,6 +1,7 @@
 // The GBA's side of platform.h, and main(). The renderer draws straight into mode 4's hidden page
 // (each of its cells is two mode-4 pixels), which present() shows at the next vertical blank. The
-// sprites are drawn into it too, before the HUD (sprites_gba.h). The maps, their hulls and the
+// sprites are drawn into it too, before the HUD (sprites_gba.h). The music and the soldiers' lines
+// play from the cartridge (sound_gba.h). The maps, their hulls and the
 // resource pack with the sprites are in the cartridge (gamedata.S), read in place.
 //
 // Keys:
@@ -17,6 +18,7 @@
 #include "platform.h"
 #include "render.h"
 #include "resources.h"
+#include "sound_gba.h"
 #include "sprites_gba.h"
 #include "walk.h"
 
@@ -179,6 +181,9 @@ const uint8_t * resource_index() { return resource_pack; }
 const uint8_t * load_resource(const resources::entry & e) { return resource_pack + e.offset; }
 void free_resource(const uint8_t *) {}
 
+void play_music(const char * name) { gba_sound::play_music(name); }
+void play_voice(const char * name) { gba_sound::play_voice(name); }
+
 // One clock, 16.78 MHz.
 void fast_clock(bool) {}
 int clock_mhz() { return 0; }
@@ -219,6 +224,7 @@ int main() {
 	gba::set_cart_timing();
 	gba::start_log();
 	gba::start_cycle_counter();
+	gba_sound::init();
 	renderer::clock = [] { return gba::cycles(); };
 #ifdef GBA_CHECK
 	check::walk_hashes();

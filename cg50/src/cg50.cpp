@@ -202,6 +202,10 @@ void present() {
 	cg50::update();
 }
 
+// The calculator has no sound: the captions say the lines.
+void play_music(const char *) {}
+void play_voice(const char *) {}
+
 void show_picture(const resources::image * im, int level) {
 	using cg50::screen_h;
 	using cg50::screen_w;
