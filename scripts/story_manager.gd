@@ -1,13 +1,15 @@
 extends Node
 ## Story Manager
 ##
-## Carries out the story for soldier NPCs: dialogue, voice playback, music ducking, waypoint
+## Carries out the story for soldier NPCs: dialogue, voice playback and its captions, music ducking, waypoint
 ## navigation, and the title, controls and credits screens. The story's steps themselves, and
 ## what moves it from one to the next, are scripts/story/story.gd, which the calculator build
 ## runs too, as the C++ native/tools/gdsub.py makes of it: each think this reports what it sees
 ## and does what the story says.
 
 const Story := preload("res://scripts/story/story.gd")
+## What the soldiers' lines and the golem's roar say: the captions.
+const Lines := preload("res://scripts/story/lines.gd")
 ## The story's steps.
 const State := Story.Step
 ## The soldiers by the story's actor numbers (Story.Actor.BOB is 1).
@@ -47,6 +49,9 @@ var credits_canvas: CanvasLayer = null  # Credits screen overlay
 var credits_rect: TextureRect = null  # Credits image display
 var credits_fade: ColorRect = null  # Credits fade overlay
 var credits_ready: bool = false  # True once credits UI is ready for input
+var caption_canvas: CanvasLayer = null  # The caption at the foot of the screen, made when first shown
+var caption_label: Label = null
+var caption_until_msec: int = 0  # When a timed caption goes; 0 while it waits to be cleared
 
 
 func _ready() -> void:
@@ -54,6 +59,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if caption_until_msec and Time.get_ticks_msec() >= caption_until_msec:
+		clear_caption()
 	think_timer += delta
 	if think_timer >= 0.1:
 		think_timer = 0.0
@@ -124,6 +131,8 @@ func _start_talking(soldier: Soldier, line_number: int) -> void:
 	# Make soldier face player and speak
 	soldier.target = _find_player()
 	soldier.speak(line_number)
+	if soldier.is_speaking():
+		show_caption("%s: %s" % [soldier.soldier_name, Lines.text(soldier.soldier_name, line_number)])
 
 
 func _on_voice_finished(soldier: Soldier) -> void:
@@ -132,6 +141,7 @@ func _on_voice_finished(soldier: Soldier) -> void:
 
 	waiting_for_voice = false
 	current_speaker = null
+	clear_caption()
 
 	# Unduck music
 	var am = _find_audio_manager()
@@ -265,6 +275,7 @@ func _load_level_2() -> void:
 	audio_manager = null
 	current_speaker = null
 	waiting_for_voice = false
+	clear_caption()
 	golem = null
 	portal_sprite = null
 
@@ -503,10 +514,45 @@ func stop() -> void:
 	current_state = State.NONE
 	waiting_for_voice = false
 	current_speaker = null
+	clear_caption()
 
 
 func reset() -> void:
 	current_state = Story.FIRST_STEP
 	waiting_for_voice = false
 	current_speaker = null
+	clear_caption()
 	think_timer = 0.0
+
+
+## A caption at the foot of the screen, as the native builds show what is said: who and what
+## ("Bob: Look out!"), till clear_caption(), or for seconds if more than 0.
+func show_caption(text: String, seconds: float = 0.0) -> void:
+	if caption_canvas == null:
+		caption_canvas = CanvasLayer.new()
+		caption_canvas.layer = 50  # over the game and the touch controls, under the title and credits
+		add_child(caption_canvas)
+		caption_label = Label.new()
+		caption_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		caption_label.anchor_left = 0.12
+		caption_label.anchor_right = 0.88
+		caption_label.offset_top = -24
+		caption_label.offset_bottom = -24
+		caption_label.grow_vertical = Control.GROW_DIRECTION_BEGIN  # a long line grows up the screen
+		caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		caption_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption_label.add_theme_font_size_override("font_size", 26)
+		caption_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		caption_label.add_theme_constant_override("outline_size", 8)
+		caption_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caption_canvas.add_child(caption_label)
+	caption_label.text = text
+	caption_canvas.visible = true
+	caption_until_msec = Time.get_ticks_msec() + int(seconds * 1000.0) if seconds > 0.0 else 0
+
+
+func clear_caption() -> void:
+	caption_until_msec = 0
+	if caption_canvas:
+		caption_canvas.visible = false

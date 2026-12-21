@@ -4,7 +4,8 @@
 # The story is one copy, scripts/story/story.gd, which Godot runs as it is and the native builds
 # run as the C++ native/tools/gdsub.py makes of it (native/src/story_gen.h). This checks:
 #
-#   - that story_gen.h is what gdsub.py makes of story.gd now;
+#   - that story_gen.h is what gdsub.py makes of story.gd now, and lines_gen.h what lines.py makes of
+#     lines.gd (the captions);
 #   - each scenario in story/ (what the game sees, think by think) through the C++ story, in
 #     Godot's float metres and in the calculator's Q16 map units: each must say what the
 #     scenario's .trace holds, word for word;
@@ -37,6 +38,7 @@ expect_same() { # got want what
 
 python3 "$root/native/tools/gdsub.py" "$root/scripts/story/story.gd" "$root/native/src/story_gen.h" \
     --namespace story --check
+python3 "$root/native/tools/lines.py" "$root/scripts/story/lines.gd" "$root/native/src/lines_gen.h" --check
 "$cxx" "${flags[@]}" -I"$root/native/src" "$here/story_trace.cpp" -o "$out/story_trace"
 
 scenarios=("$here"/story/*.scenario)

@@ -21,6 +21,7 @@
 #include "golem_gen.h"
 #include "ground_trace.h"
 #include "health_gen.h"
+#include "lines_gen.h"
 #include "map.h"
 #include "pickup_gen.h"
 #include "render.h"
@@ -59,37 +60,8 @@ inline uint32_t line_ms(story::Actor who, int line) {
 	return line >= 1 && line <= n ? t[line - 1] : 2000;
 }
 
-// What each recorded line says, from line 1. The game has only the recordings, so these were
-// written down from them by speech-to-text (faster-whisper) and checked by ear.
-inline const char * line_text(story::Actor who, int line) {
-	static const char * const bob[] = {
-		"Now that was an incredible storm. It's pretty hard to believe that you're the only survivor. "
-		"Well, we still take any help we can get. The others are all back at the outpost, so we had "
-		"better hurry. You can follow me.",
-		"Oh, by the way, my crossbow was broken on the way here, so I'm not much good on the way back. "
-		"You'd better be ready to use that oar. Let's make a run for it.",
-		"Look out! Here they come!",
-	};
-	static const char * const jeff[] = {
-		"Just you, huh? Well, at least someone made it back.",
-		"We go for it, that's what. That portal has to be closed before anything else gets through it.",
-		"We don't have to. There's a cellar on the north side. Hopefully it's still open. That is our "
-		"only chance.",
-		"Well okay then, we've got a sword back in the shack over there. Grab it and follow us.",
-		"Will you come with us or not? Man, you better hurry up.",
-		"Hey, Fred! Oh man, we lost another one. Unbelievable.",
-		"Oh man, not again!",
-	};
-	static const char * const fred[] = {
-		"Huh, so now what?",
-		"That castle's locked up tight. We can't just walk in.",
-		"You're the boss.",
-		"Incoming!",
-	};
-	const char * const * t = who == story::BOB ? bob : who == story::JEFF ? jeff : fred;
-	const int n = who == story::BOB ? 3 : who == story::JEFF ? 7 : 4;
-	return line >= 1 && line <= n ? t[line - 1] : "";
-}
+// What each recorded line says, from line 1: scripts/story/lines.gd's, through lines_gen.h.
+inline const char * line_text(story::Actor who, int line) { return lines::text(who, line); }
 
 // The game's models face their local +X; level_loader.gd turns each a quarter turn on from its
 // entity's yaw, so their sprites' +Z (row 0) faces the yaw less a quarter turn.
