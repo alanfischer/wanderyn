@@ -78,10 +78,10 @@ $(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
 $(B)/island_hulls.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
-# The sprites, for the GBA's OBJ hardware (src/sprites_gba.h): native/maps.mk's SHEETS, in a
-# resource pack (native/src/resources.h) read in place.
+# The sprites (src/sprites_gba.h): native/maps.mk's SHEETS, little-endian, in a resource pack
+# (native/src/resources.h) read in place.
 $(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py | $(B)
-	$(PYTHON) $(NT)/sprites.py $< --gba -o $@
+	$(PYTHON) $(NT)/sprites.py $< -o $@
 
 $(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin)
 	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) -o $@

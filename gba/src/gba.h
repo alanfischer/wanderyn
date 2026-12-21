@@ -4,20 +4,10 @@
 #include <stdint.h>
 
 #define REG16(a) (*reinterpret_cast<volatile uint16_t *>(a))
-#define REG32(a) (*reinterpret_cast<volatile uint32_t *>(a))
 #define REG_DISPCNT REG16(0x04000000)
 #define REG_VCOUNT REG16(0x04000006)
 #define REG_BG2PA REG16(0x04000020)
 #define REG_BG2PD REG16(0x04000026)
-#define REG_WIN0H REG16(0x04000040)
-#define REG_WIN0V REG16(0x04000044)
-#define REG_WININ REG16(0x04000048)
-#define REG_WINOUT REG16(0x0400004A)
-#define REG_BLDCNT REG16(0x04000050)
-#define REG_BLDALPHA REG16(0x04000052)
-#define REG_DMA3SAD REG32(0x040000D4)
-#define REG_DMA3DAD REG32(0x040000D8)
-#define REG_DMA3CNT REG32(0x040000DC)
 #define REG_TM2D REG16(0x04000108)
 #define REG_TM2CNT REG16(0x0400010A)
 #define REG_TM3D REG16(0x0400010C)
@@ -28,9 +18,6 @@
 #define REG_DEBUG_FLAGS REG16(0x04FFF700)
 #define DEBUG_STRING (reinterpret_cast<volatile char *>(0x04FFF600))
 #define PALETTE (reinterpret_cast<volatile uint16_t *>(0x05000000))
-#define OBJ_PALETTE (reinterpret_cast<volatile uint16_t *>(0x05000200))
-#define OBJ_TILES (reinterpret_cast<volatile uint32_t *>(0x06014000)) // in the bitmap modes: tiles 512 on
-#define OAM (reinterpret_cast<volatile uint16_t *>(0x07000000))
 #define EWRAM_BSS __attribute__((section(".ewram_bss")))
 
 namespace gba {
@@ -53,13 +40,6 @@ inline uint32_t cycles() {
 	if (hi != hi2)
 		lo = REG_TM2D;
 	return (hi2 << 16) | lo;
-}
-
-// Copies words 32-bit words from src to dst by DMA 3, the CPU waiting.
-inline void copy_words(volatile void * dst, const void * src, uint32_t words) {
-	REG_DMA3SAD = reinterpret_cast<uint32_t>(src);
-	REG_DMA3DAD = reinterpret_cast<uint32_t>(dst);
-	REG_DMA3CNT = 0x84000000u | words; // on, 32-bit
 }
 
 // mGBA's debug log: on real hardware (or another emulator) the enable doesn't answer, and log

@@ -1,7 +1,7 @@
 // The GBA's side of platform.h, and main(). The renderer draws straight into mode 4's hidden page
-// (each of its cells is two mode-4 pixels), which present() shows at the next vertical blank, the
-// sprites with it, as OBJs (sprites_gba.h). The maps, their hulls and the resource pack with the
-// sprites are in the cartridge (gamedata.S), read in place.
+// (each of its cells is two mode-4 pixels), which present() shows at the next vertical blank. The
+// sprites are drawn into it too, before the HUD (sprites_gba.h). The maps, their hulls and the
+// resource pack with the sprites are in the cartridge (gamedata.S), read in place.
 //
 // Keys:
 //   D-pad up/down     forward / back          L / R          strafe
@@ -41,31 +41,22 @@ enum key_bits {
 
 [[maybe_unused]] uint16_t keys() { return static_cast<uint16_t>(~REG_KEYINPUT & 0x3FF); }
 
-// Mode 4, page-flipped: the renderer draws into the hidden page, and show() shows it at the next
-// vertical blank, with its sprites. BG2 (the frame), the OBJs (1D tiles) and window 0, which keeps
-// them off the status bar.
+// Mode 4, page-flipped: the renderer draws into the hidden page, and flip() shows it at the next
+// vertical blank.
 int page_shown = 0;
 uint16_t * page(int p) { return reinterpret_cast<uint16_t *>(0x06000000 + p * 0xA000); }
 uint16_t * hidden() { return page(page_shown ^ 1); }
-uint16_t display() { return 4 | 0x400 | 0x1000 | 0x40 | 0x2000 | (page_shown ? 0x10 : 0); }
+uint16_t display() { return 4 | 0x400 | (page_shown ? 0x10 : 0); } // mode 4, BG2
 void wait_vblank() {
 	while (REG_VCOUNT >= 160) {
 	}
 	while (REG_VCOUNT < 160) {
 	}
 }
-uint32_t prepare_cycles, prepare_most, prepares; // obj::prepare's time, which the check logs
-void show(const sprites::item * items, int n) {
-	const uint32_t t = gba::cycles();
-	obj::prepare(items, n);
-	const uint32_t spent = gba::cycles() - t;
-	prepare_cycles += spent;
-	prepare_most = spent > prepare_most ? spent : prepare_most;
-	prepares++;
+void flip() {
 	wait_vblank();
 	page_shown ^= 1;
 	REG_DISPCNT = display();
-	obj::commit();
 }
 
 // The views, the default first: half the rows, shown twice each, is the one that keeps the island
@@ -94,6 +85,7 @@ uint16_t * frame() { return hidden(); }
 void set_palette(const uint16_t * colours) {
 	for (int i = 0; i < 256; i++)
 		PALETTE[i] = colours[i];
+	gba_sprites::set_palette(colours);
 	REG_DISPCNT = display();
 }
 
@@ -103,9 +95,8 @@ const view & view_of(int v) { return views[v]; }
 void show_view(int v) {
 	REG_BG2PA = 0x100;
 	REG_BG2PD = views[v].rows == 80 ? 0x80 : 0x100; // show each row twice
-	// Whatever the view leaves below it is the status bar: black on both pages, and no OBJs.
+	// Whatever the view leaves below it is the status bar: black on both pages.
 	const int from = views[v].rows == 80 ? renderer::max_rows : views[v].rows;
-	obj::show_view(from);
 	for (int p = 0; p < 2; p++) {
 		uint16_t * fb = page(p);
 		for (int i = from * renderer::width; i < renderer::max_rows * renderer::width; i++)
@@ -113,8 +104,10 @@ void show_view(int v) {
 	}
 }
 
+void sprites_ahead(const sprites::item * items, int n) { gba_sprites::ahead(items, n); }
+void frame_drawn() { gba_sprites::draw(hidden()); }
 #ifndef GBA_CHECK
-void present(const sprites::item * items, int n) { show(items, n); }
+void present() { flip(); }
 #endif
 
 uint32_t actions() {
@@ -203,8 +196,7 @@ int main() {
 	while (game::frame()) {
 	}
 #ifdef GBA_CHECK
-	check::log_number("OBJ prepare, us a frame on average: ", platform::ticks_to_us(prepare_cycles / prepares));
-	check::log_number("OBJ prepare, us at most: ", platform::ticks_to_us(prepare_most));
+	check::log_sprite_time();
 #endif
 	gba::log("CHECK DONE"); // the check's script quits; the game itself never does
 	for (;;) {

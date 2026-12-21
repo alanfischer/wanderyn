@@ -123,9 +123,12 @@ bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
 		return false;
 	// The feet and the cell's size, in Q16 screen pixels: the renderer's projection, then the
 	// frame's scaling onto the screen. One division, 1/z (2^48 / z, under 2^28), the rest by it:
-	// a 64-bit division is slow on these CPUs (1400 cycles on the GBA's).
+	// a 64-bit division is slow on these CPUs (1400 cycles on the GBA's). It is div16's 2^46 / z
+	// and then the last two bits by hand, which div16's fast case (sprites.h) can do.
 	const int fy = renderer::focal_rows();
-	const int64_t r = (int64_t(1) << 48) / z;
+	int64_t r = div16(int64_t(1) << 30, z) * 4;
+	for (int64_t rest = ((int64_t(1) << 46) - r / 4 * z) * 4; rest >= z; rest -= z)
+		r++;
 	auto over_z = [r](int64_t x) { return x * r >> 32; }; // Q16 x / z, for |x| under 2^35
 	const int64_t fx = (int64_t(60) << 16) + 60 * over_z(v[0]); // renderer columns
 	const int64_t fr = (int64_t(renderer::centre_row()) << 16) + fy * over_z(v[1]);
@@ -142,72 +145,63 @@ bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const header * h = set_of(s);
 	placed at;
-	if (!h || (h->flags & flag_obj) || !place(to, s, feet, at))
+	if (!h || !place(to, s, feet, at))
 		return;
-	const int32_t z = at.z;
-	const sheet & sh = sheets_of(h)[s % per_set];
 	const uint8_t * f = frame_of(s, c, d);
-	const bool added = h->flags & flag_add;
-	if (!f || !f[1])
+	if (!f)
 		return;
-	const int x0 = f[0], w = f[1];
-	const uint16_t * col_off = reinterpret_cast<const uint16_t *>(f + 2);
-	const int rows = renderer::view_rows();
-	const int64_t left = at.left, top = at.top, cw = at.cw, ch = at.ch;
-	const int cell = h->cell;
-	const int64_t du = (int64_t(cell) << 32) / cw, dv = (int64_t(cell) << 32) / ch; // Q16 a pixel
+	const sheet & sh = sheets_of(h)[s % per_set];
+	const bool added = h->flags & flag_add;
 	// The frame's own pixels: the sprite stays inside them.
+	const int rows = renderer::view_rows();
 	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale;
 	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
-	int xa = static_cast<int>((left + (int64_t(x0) << 32) / du + 0xFFFF) >> 16);
-	int xb = static_cast<int>((left + (int64_t(x0 + w) << 32) / du + 0xFFFF) >> 16);
-	xa = xa < vx0 ? vx0 : xa;
-	xb = xb > vx1 ? vx1 : xb;
 
 	// Its colours, through the fog.
 	uint16_t colours[16];
-	const int fog = renderer::fog_of(z);
+	const int fog = renderer::fog_of(at.z);
 	const uint16_t fc = renderer::fog_colour();
 	const uint16_t fog565 = static_cast<uint16_t>((fc & 31) << 11 | ((fc >> 5) & 31) << 6 | ((fc >> 9) & 1) << 5 | (fc >> 10));
 	for (int i = 0; i < 16; i++) // a fire's light fades in the fog, toward nothing
 		colours[i] = !fog ? sh.colours[i] : added ? mix(sh.colours[i], 0, fog) : mix(sh.colours[i], fog565, fog);
+
+	struct plot_565 {
+		const screen & to;
+		const uint16_t * colours;
+		bool added;
+		int vx0, vy0;
+		uint16_t * out;
 #ifdef RENDER_DEPTH
-	const int64_t dz = (int64_t(renderer::depth_k) << 16) / z;
-	const uint16_t depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
-	// The renderer row under each screen row of the frame, as blit() maps them.
-	static uint8_t row_of[256];
-	for (int y = vy0; y < vy1 && y - vy0 < 256; y++)
-		row_of[y - vy0] = static_cast<uint8_t>((y - vy0) * 2 / to.yscale2);
+		uint16_t depth;
+		const uint16_t * zcol;
+		uint8_t row_of[256]; // the renderer row under each screen row of the frame, as blit() maps them
 #endif
-	for (int x = xa; x < xb; x++) {
-		const int u = static_cast<int>(((int64_t(x) << 16) + 0x8000 - left) * du >> 32) - x0;
-		if (u < 0 || u >= w)
-			continue;
+		void column(int x) {
+			out = to.px + x;
 #ifdef RENDER_DEPTH
-		const uint16_t * zcol = renderer::zbuf + (x - vx0) / to.xscale;
+			zcol = renderer::zbuf + (x - vx0) / to.xscale;
 #endif
-		uint16_t * out = to.px + x;
-		for (const uint8_t * run = f + col_off[u]; run[0] != 0xFF; run += 2 + (run[1] + 1) / 2) {
-			const int r0 = run[0], n = run[1];
-			// The screen rows whose centres fall in source rows [r0, r0 + n).
-			int ya = static_cast<int>((top + (int64_t(r0) << 32) / dv - 0x8000 + 0xFFFF) >> 16);
-			int yb = static_cast<int>((top + (int64_t(r0 + n) << 32) / dv - 0x8000 + 0xFFFF) >> 16);
-			ya = ya < vy0 ? vy0 : ya;
-			yb = yb > vy1 ? vy1 : yb;
-			const uint8_t * px = run + 2;
-			for (int y = ya; y < yb; y++) {
-#ifdef RENDER_DEPTH
-				if (zcol[row_of[y - vy0] * renderer::width] >= depth)
-					continue;
-#endif
-				int r = static_cast<int>(((int64_t(y) << 16) + 0x8000 - top) * dv >> 32) - r0;
-				r = r < 0 ? 0 : r >= n ? n - 1 : r;
-				const int i = (r & 1) ? px[r >> 1] & 15 : px[r >> 1] >> 4;
-				uint16_t & o = out[y * to.stride];
-				o = added ? add(o, colours[i]) : colours[i];
-			}
 		}
-	}
+		void pixel(int y, int i) {
+#ifdef RENDER_DEPTH
+			if (zcol[row_of[y - vy0] * renderer::width] >= depth)
+				return;
+#endif
+			uint16_t & o = out[y * to.stride];
+			o = added ? add(o, colours[i]) : colours[i];
+		}
+	} plot { to, colours, added, vx0, vy0, nullptr
+#ifdef RENDER_DEPTH
+		, 0, nullptr, {}
+#endif
+	};
+#ifdef RENDER_DEPTH
+	const int64_t dz = (int64_t(renderer::depth_k) << 16) / at.z;
+	plot.depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
+	for (int y = vy0; y < vy1 && y - vy0 < 256; y++)
+		plot.row_of[y - vy0] = static_cast<uint8_t>((y - vy0) * 2 / to.yscale2);
+#endif
+	raster(f, h->cell, at, vx0, vx1, vy0, vy1, plot);
 }
 
 } // namespace sprites

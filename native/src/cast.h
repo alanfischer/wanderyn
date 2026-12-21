@@ -262,7 +262,7 @@ public:
 	static constexpr int max_visible = story::actors + max_props;
 
 	// The soldiers' and props' sprites as seen from eye, the farthest first, into out (room for
-	// max_visible): what the platform draws over the frame (platform.h's present). Returns how
+	// max_visible): what the platform draws with the frame (platform.h's sprites_ahead). Returns how
 	// many.
 	int visible(const int32_t eye[3], sprites::item * out) const {
 		struct item {

@@ -148,14 +148,28 @@ int num_views() { return cg50::num_views; }
 const view & view_of(int v) { return cg50::views[v].v; }
 void show_view(int v) { cg50::view_now = v; }
 
-void present(const sprites::item * items, int n) {
+// The sprites are drawn over the frame at the screen's resolution, in present(), behind the HUD's
+// text by the depth buffer.
+namespace {
+const sprites::item * items;
+int num_items;
+} // namespace
+
+void sprites_ahead(const sprites::item * list, int n) {
+	items = list;
+	num_items = n;
+}
+
+void frame_drawn() {}
+
+void present() {
 	uint16_t * const screen = cg50::vram();
 	cg50::blit(screen);
 	// The sprites at the screen's own resolution, over the frame where blit() put it.
 	const cg50::screen_view & v = cg50::views[cg50::view_now];
 	const cg50::placement p = cg50::place(v);
 	const sprites::screen to { screen, cg50::screen_w, p.x0, p.y0, v.xscale, v.yscale2 };
-	for (int i = 0; i < n; i++)
+	for (int i = 0; i < num_items; i++)
 		sprites::draw(to, items[i].sheet, items[i].column, items[i].dir, items[i].feet);
 	cg50::update();
 }

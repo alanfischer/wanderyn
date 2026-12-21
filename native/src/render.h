@@ -62,10 +62,14 @@ int view_rows();
 void render(const camera & cam, uint16_t * fb);
 // Which leaf a point is in (0 is the solid outside).
 int point_leaf(const int32_t pos[3]);
-// Whether the last render could have seen into leaf l (point_leaf's): it was in view from the
-// camera's (the map's PVS). The solid outside, leaf 0, counts as seen. For what is drawn over the
-// frame without a depth buffer (the GBA's sprites), to leave out what is in another room.
-bool leaf_in_view(int l);
+// For sprites drawn into the frame without a depth buffer (the GBA's): mark the leaves (point_leaf's)
+// they stand in before render(). The walk goes front to back, and as it reaches each marked leaf
+// it calls leaf_reached(l), if set; open_runs then gives what nothing nearer has drawn: row y's
+// undrawn runs [s[i], e[i]), how many (0 once the row is drawn). A leaf the walk doesn't reach
+// (out of view, or hidden whole) is never called for.
+void watch_leaf(int l, bool on);
+extern void (*leaf_reached)(int l);
+int open_runs(int y, const uint8_t *& s, const uint8_t *& e);
 
 #ifdef RENDER_DEPTH
 // Depth testing between the BSP and the ground (the fx-CG50's build; the GBA has no room for it).

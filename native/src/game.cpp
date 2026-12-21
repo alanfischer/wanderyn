@@ -27,7 +27,7 @@ int level_now = island;
 story::machine<int32_t> tale(story::map_space, story::FIRST_STEP);
 story::facts<int32_t> seen;
 cast::troupe troupe;
-sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for present()
+sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for sprites_ahead()
 const char * banner = nullptr; // the map's name, shown a while on entering it
 const char * sprites_missing = nullptr; // why there are no sprites, if there aren't
 uint32_t sprite_bytes = 0; // the resource pack's sprites
@@ -328,11 +328,13 @@ bool frame() {
 		enter(cathedral); // into the cathedral, as the game does
 
 	uint16_t * const fb = platform::frame();
+	sprites_ahead(shown, troupe.visible(cam.pos, shown));
 	uint32_t t0 = ticks();
 	renderer::render(cam, fb);
 	info.render_us = ticks_to_us(ticks() - t0);
+	frame_drawn();
 	draw_hud(fb);
-	present(shown, troupe.visible(cam.pos, shown));
+	present();
 	return true;
 }
 

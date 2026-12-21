@@ -172,6 +172,22 @@ void save(const char * name, int n) {
 		wait_vblank();
 }
 
+// The sprites' time each frame (sprites_gba.h): its average and its most.
+uint32_t sprite_cycles, sprite_most, sprite_frames, mask_total;
+void sprite_time() {
+	mask_total += gba_sprites::mask_cycles;
+	const uint32_t c = gba_sprites::mask_cycles + gba_sprites::draw_cycles;
+	gba_sprites::mask_cycles = gba_sprites::draw_cycles = 0;
+	sprite_cycles += c;
+	sprite_most = c > sprite_most ? c : sprite_most;
+	sprite_frames++;
+}
+void log_sprite_time() {
+	log_number("sprites, us a frame on average: ", platform::ticks_to_us(sprite_cycles / sprite_frames));
+	log_number("sprites, us at most: ", platform::ticks_to_us(sprite_most));
+	log_number("  of which masks, us a frame: ", platform::ticks_to_us(mask_total / sprite_frames));
+}
+
 void next(phase p) {
 	now = p;
 	frame_no = 0;
@@ -198,9 +214,10 @@ uint16_t keys() {
 
 uint32_t ticks() { return check::clock; }
 
-void present(const sprites::item * items, int n) {
+void present() {
 	using namespace check;
-	show(items, n);
+	flip();
+	sprite_time();
 	switch (now) {
 	case walking:
 		if (!in_cathedral && game::current_level() == game::cathedral) {

@@ -7,8 +7,8 @@ Jeff and Fred play their part of the story there, and at the island's north end,
 the foot of the stone tower, the story takes the player into the cathedral. Walk (pmove's
 movement, hop::lite's collision against the maps' hulls and the island's ground) or fly.
 
-The soldiers and the props are the GBA's hardware sprites (OBJ), scaled by the hardware, with
-their lines as captions ("BOB: LINE 2"). See "Sprites" below.
+The soldiers and the props are drawn in software into the frame, matched to the map's palette,
+with walls in front hiding them, and their lines are shown as captions. See "Sprites" below.
 
 ![The story in mGBA: Bob at his table, then running off, Jeff and Fred by the campfire taking turns, and Jeff close by](docs/story.png)
 
@@ -16,9 +16,9 @@ their lines as captions ("BOB: LINE 2"). See "Sprites" below.
 
 | | |
 |---|---|
-| The ROM (`make`) | `build/wanderyn.gba`, 4.0 MB: the code, the island (1.9 MB, with the margin of sea its ARM ground loop reads into), the cathedral, their hulls, and the sprites (1.6 MB, 1.3 MB of it the three soldiers) |
+| The ROM (`make`) | `build/wanderyn.gba`, 2.8 MB: the code, the island (1.9 MB, with the margin of sea its ARM ground loop reads into), the cathedral, their hulls, and the sprites (386 KB, 281 KB of it the three soldiers) |
 | In mGBA (`make check`) | Runs the calculator simulator's three scripts. The walk: from the lifeboat into the cathedral and along its corridor; the story takes the player into the cathedral at frame 142, the same frame as on the simulator, and the walk's hash on each map is the PC's and the calculator's: island `130b63f37eafcd12`, cathedral `eb31e322b54f5728`. The story: watched from where the soldiers are, it takes the simulator's steps at the simulator's frames. The props: each kind on each map, from four sides |
-| Frame rate | In mGBA, at the island's start in the HALF view, about 12 fps (66 ms to render); see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a player tick's ms). Working out the sprites' OBJs takes 3 ms a frame on average over the check, 9 ms at most |
+| Frame rate | In mGBA, at the island's start in the HALF view, about 12 fps (66 ms to render); see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a player tick's ms). Drawing the sprites takes 6 ms a frame on average over the check (2 ms of it finding what the walls leave open). The most is 97 ms, on the frame after a map loads, when the sheets' colours are first matched to the new palette |
 | On a GBA | Not yet run on hardware |
 
 ## Build and run
@@ -69,41 +69,38 @@ and FULL (120 × 160).
 
 ## Sprites
 
-The game hands its sprites to the platform each frame (`present`), the farthest first, as on the
-calculator. The calculator draws them in software over its 16-bit screen. The GBA can't do it the
-same way: mode 4's pixels are indices into the map's 256-colour palette, and the map uses all of
-it. So each sprite is the GBA's hardware sprites, OBJs (`src/sprites_gba.h`), which have their own
-256 colours as 16 palettes of 16: `sprites.py`'s 15 colours a sheet.
+The game hands its sprites to the platform before it renders the frame (`sprites_ahead`), as on
+the calculator, and the GBA draws them into the frame once the renderer is done (`frame_drawn`),
+before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
-- **Sizes.** `sprites.py --gba` packs each frame at a few sizes, 120, 64, 32, 16 and 8 pixels a
-  cell (none much bigger than the cell), as 4bpp tiles; a size over 64 pixels is cut into OBJs of
-  up to 64 that overlap by two pixels, so no seam shows. The size nearest the sprite's on the
-  screen is drawn, as affine OBJs that the hardware scales the rest of the way (up to twice).
-- **Placing.** Where a sprite goes is `sprites::place`, the same projection the calculator draws
-  with.
-- **Sharing the hardware.** Mode 4 leaves 16 KB of OBJ tiles (512), so each frame's tiles are
-  copied in from the cartridge by DMA in the vertical blank, with the OAM and the palettes. 128
-  OBJs, 16 palettes, 32 scalings: the nearest sprites get them first, and the far ones make do
-  (a smaller size, a palette at a nearby fog level, a nearby scaling) or are left out.
-- **Fog and fires.** A sheet's palette is faded toward the map's fog colour (the fires' toward
-  black), at 1/8 steps. Fires are semi-transparent OBJs, blended 16/16 so that their light adds to
-  what is behind them.
-- **The view.** Window 0 keeps the OBJs off the BAR view's status bar.
+- **Hidden by walls.** The renderer walks the map front to back and keeps, for each row, the runs
+  nothing has covered yet. The GBA asks it to call back when the walk reaches the leaf a sprite
+  stands in (`renderer::watch_leaf`, `leaf_reached`). Then it places the sprite
+  (`sprites::place`, the calculator's projection) and copies the runs still open across the
+  sprite's rows into a bit mask (`renderer::open_runs`). Those are the pixels nothing nearer
+  hides. Once the frame is drawn the sprite is drawn through its mask. The calculator tests
+  each pixel against its depth buffer instead, which the GBA hasn't room for.
+- **Drawing.** `sprites::raster` (shared with the calculator) scales the frame from the sheet,
+  stepping through it with no division a pixel. Its few divisions a sprite, and `place`'s, go
+  to hop's ARM divide in IWRAM (`div16` in `sprites.h`).
+- **Colours.** Mode 4's pixels are indices into the map's 256-colour palette, which the map uses
+  all of, so each sheet colour becomes the palette colour nearest it, after fading it toward the
+  fog at 1/8 steps. These are kept for 16 sheets. A fire's light is added to the pixel behind it
+  and the sum matched the same way, through a table of 16 levels a channel. The palette has few
+  saturated colours, so fires come out paler than on the calculator and some colours shift a
+  little.
 
-What the calculator does and the GBA doesn't: **nothing hides a sprite behind a wall**. An OBJ is
-composed over the whole frame by the hardware after the frame is drawn, so the walls in front of a
-sprite can't be drawn over it. A sprite in a part of the map the camera can't see (the map's PVS:
-`renderer::leaf_in_view`) is left out, which leaves out most of what is in another room, but one
-behind a wall in a room the camera sees into shows through it. The HUD's text is under the OBJs
-too. Ways on, in "Next steps" below.
+What the calculator does and the GBA doesn't yet: **the island's hills don't hide a sprite**. The
+ground is drawn after the walk, into what the walls left, so the masks don't know about it.
 
 ![The props in mGBA, each kind on each map from four sides: the island's sword, tall torch, lifeboat, oar, candle (Bob's), book and torch, then the cathedral's torch, tall torch and crossbow](docs/props.png)
 
 ## Memory
 
-IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with 44 bytes of its code and
+IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 225 KB of its 256 KB (31 KB free), 80 KB of it for the textures, which are copied there
+(`src/gba.ld`): about 244 KB of its 256 KB (12 KB free), 80 KB of it for the textures and 12 KB for
+the sprites' masks, which are copied there
 when a map loads if they fit (the cathedral's and the island's do). The maps are read in place from
 the cartridge.
 
@@ -116,7 +113,7 @@ here is the GBA's own:
 | Path | What |
 |---|---|
 | `src/platform_gba.cpp` | the GBA's side of `platform.h` (mode 4's pages and palette, the views, the buttons, the clock, the texture RAM, the resource pack), and `main()` |
-| `src/sprites_gba.*` | the sprites as OBJs |
+| `src/sprites_gba.*` | the sprites: their masks from the renderer's walk, their colours matched to the map's, drawn into the frame |
 | `src/check_gba.h` | the check's scripts, clock and walk hashes (`make check`) |
 | `src/gamedata.S` | the maps, their hulls and the resource pack with the sprites, in the cartridge |
 | `src/crt0.s`, `gba.ld`, `gba.h` | start-up, memory map, registers, timers, mGBA's log and the stack check |
@@ -143,11 +140,8 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 ## Next steps
 
 1. **Run it on a GBA or a Micro**, for the real frame rate.
-2. **Hiding sprites behind walls.** The renderer walks the map front to back and keeps, for each
-   row, the runs nothing has covered yet. When the walk reaches a sprite's leaf, those runs are
-   the parts of the sprite nothing nearer hides. They could cut holes in the sprite's tiles in
-   VRAM, or the sprite could be drawn in software then, matched to the map's palette. Either needs
-   a hook in the renderer's walk, whose code is in IWRAM with 44 bytes to spare.
+2. **Hiding sprites behind the hills.** The ground is drawn after the walk, into what the walls
+   left. Where it is nearer than a sprite it could close that sprite's mask.
 3. **Sound**: the GBA has it, unlike the calculator. The story's `say` and `play` commands already
    name the line and the music; the GBA could play the recordings rather than show captions.
 4. **The rest of the game** goes into `native/src/game.cpp`, for both builds at once.

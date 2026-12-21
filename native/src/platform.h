@@ -36,9 +36,15 @@ const view & view_of(int v);
 // The display set up for view v (the game sets the renderer's side).
 void show_view(int v);
 
-// Shows the frame, with the sprites over it, the farthest first (cast.h's troupe::visible): at
-// the next vertical blank, or at once.
-void present(const sprites::item * items, int n);
+// A frame, in three steps. First its sprites, the farthest first (cast.h's troupe::visible), before
+// the renderer draws it: a platform that draws them into the frame marks where they stand
+// (render.h's watch_leaf). Then frame_drawn(), once the renderer has drawn it and before the HUD
+// goes on: such a platform draws them there, under the text. Then present() shows the frame, at
+// the next vertical blank or at once; a platform that draws its sprites over the frame, at the
+// screen's own resolution, draws them there.
+void sprites_ahead(const sprites::item * items, int n);
+void frame_drawn();
+void present();
 
 // The player's actions, as the machine's keys give them: held now.
 enum action : uint32_t {

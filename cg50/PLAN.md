@@ -42,7 +42,7 @@ includes the other. A GBA-only file that the full port needs moves to
 ## The platform layer
 
 `native/src/platform.h` is that layer, kept small and shared with the GBA: the frame the renderer
-draws into and `present()` (with the sprites), the map's palette, the views, the player's actions
+draws into and `present()`, the sprites (`sprites_ahead()`, `frame_drawn()`), the map's palette, the views, the player's actions
 and the key help, a clock, texture RAM and the resource pack. The game uses nothing else. On the
 calculator `src/cg50.cpp` answers it (the screen, the views, the key help), on gint's VRAM, keys
 and clock (`src/platform_gint.cpp`). The full port adds:
