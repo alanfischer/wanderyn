@@ -8,7 +8,8 @@ the foot of the stone tower, the story takes the player into the cathedral. Walk
 movement, hop::lite's collision against the maps' hulls and the island's ground) or fly.
 
 The soldiers and the props are drawn in software into the frame, matched to the map's palette,
-with walls in front hiding them, and their lines are shown as captions. See "Sprites" below.
+with the walls and hills in front hiding them, and their lines are shown as captions. See
+"Sprites" below.
 
 ![The story in mGBA: Bob at his table, then running off, Jeff and Fred by the campfire taking turns, and Jeff close by](docs/story.png)
 
@@ -90,8 +91,12 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
   saturated colours, so fires come out paler than on the calculator and some colours shift a
   little.
 
-What the calculator does and the GBA doesn't yet: **the island's hills don't hide a sprite**. The
-ground is drawn after the walk, into what the walls left, so the masks don't know about it.
+- **Hidden by hills.** The island's ground is drawn after the walk, into what the walls left,
+  front to back in lines of equal depth, keeping each column's top row so far. For each sprite
+  it keeps a copy of those tops from just before the first line at the sprite's depth, less a
+  cell (`renderer::ground::watch`, `tops`). Below that row in a column, nearer ground hides
+  the sprite. The cell's slack is there because the GBA's ground cells are flat, and the cell a
+  thing stands in can be higher than the smooth ground it was placed on.
 
 ![The props in mGBA, each kind on each map from four sides: the island's sword, tall torch, lifeboat, oar, candle (Bob's), book and torch, then the cathedral's torch, tall torch and crossbow](docs/props.png)
 
@@ -99,9 +104,9 @@ ground is drawn after the walk, into what the walls left, so the masks don't kno
 
 IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 244 KB of its 256 KB (12 KB free), 80 KB of it for the textures and 12 KB for
-the sprites' masks, which are copied there
-when a map loads if they fit (the cathedral's and the island's do). The maps are read in place from
+(`src/gba.ld`): about 247 KB of its 256 KB (9 KB free). 80 KB of it is for the textures, which
+are copied there when a map loads if they fit (the cathedral's and the island's do), and 15 KB
+for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
 
 ## Files
@@ -140,8 +145,6 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 ## Next steps
 
 1. **Run it on a GBA or a Micro**, for the real frame rate.
-2. **Hiding sprites behind the hills.** The ground is drawn after the walk, into what the walls
-   left. Where it is nearer than a sprite it could close that sprite's mask.
-3. **Sound**: the GBA has it, unlike the calculator. The story's `say` and `play` commands already
+2. **Sound**: the GBA has it, unlike the calculator. The story's `say` and `play` commands already
    name the line and the music; the GBA could play the recordings rather than show captions.
-4. **The rest of the game** goes into `native/src/game.cpp`, for both builds at once.
+3. **The rest of the game** goes into `native/src/game.cpp`, for both builds at once.

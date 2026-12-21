@@ -11,8 +11,10 @@
 // for each sheet and step). A fire's light is added to the colour under it, and the sum matched
 // (through a 16 x 16 x 16 table, filled as colours come up).
 //
-// Not yet: the island's ground is drawn after the walk, into what it left undrawn, so a hill
-// doesn't hide a soldier behind it.
+// The island's ground is drawn after the walk, front to back in lines of equal depth, into what the
+// walk left undrawn. It keeps, for each sprite's depth, each column's top row of the ground nearer
+// than the sprite (ground.h's watch and tops), and below that row the sprite doesn't show: hills
+// hide what is behind them.
 #pragma once
 #include "sprites.h"
 
