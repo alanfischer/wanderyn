@@ -294,13 +294,13 @@ threshold (`test_lite`'s slanted wall).
 
 ### The player in the world
 
-pmove-godot's `src/pmove_lite.h` (in `extern/pmove-godot`) puts the player into the lite world,
+pmove-godot's `src/pmove_world.h` (in `extern/pmove-godot`) puts the player into the lite world,
 and is the only world pmove has. pmove (`src/pmove.h` there) moves the player; every trace it makes goes through the lite world, so the player
 meets creatures and crates as well as the level. And the player is a body in the world, so they
 meet it. The walk ROM runs this way too, with the player's body the world's only one.
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
   player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
-  BSP's hull nor the ground, and nor does `pmove_lite`: only the level does. Both moved to
+  BSP's hull nor the ground, and nor does `pmove_world`: only the level does. Both moved to
   pmove-godot so Wizard Wars can have them; `../native/src/walk_script.h` sets Wanderyn's speeds.
 - **A static body that moves.** The player's body is static, so lite never moves it and nothing
   pushes it, as monsters can't push a player in GoldSrc. After each tick, `place` puts it where

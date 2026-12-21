@@ -5,8 +5,8 @@
 //
 // The simulator is hop::lite, or with WALK_HOP defined full hop: PHYSICS=hop, for the add-in and
 // the calculator's PC sim (the GBA has no IWRAM left for it). The two take the same calls, so one
-// pmove world (walk_world.h) is written against both, and the simulator's type below is all that
-// knows which it is. Full hop needs the heap and libstdc++; lite needs neither, and is what the
+// pmove world (pmove-godot's pmove_world.h) is written against both, and the simulator's type
+// below is all that knows which it is. Full hop needs the heap and libstdc++; lite needs neither, and is what the
 // cart and the add-in ship with.
 //
 // Nothing here is a global: each build keeps the level and the simulator where it wants them (the
@@ -28,8 +28,7 @@
 #include <hop/hop.h>
 #endif
 #include <pmove.h>
-
-#include "walk_world.h"
+#include <pmove_world.h>
 
 namespace walk_player {
 
@@ -39,7 +38,7 @@ using sim_t = hop::simulator<F>;
 #else
 using sim_t = hop::lite::world<F, 1, 1, true>;
 #endif
-using player_world = walk_world::world<sim_t, lite_world::level, lite_world::units_per_metre>;
+using player_world = pmove_world::world<sim_t, lite_world::level, lite_world::units_per_metre>;
 
 // Room for the simulator, kept where the build wants it. fresh() builds a new one there, taking
 // the last one down first when it has something to free: full hop's holds the heap, lite's doesn't.
