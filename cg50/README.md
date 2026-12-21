@@ -113,9 +113,12 @@ hop-godot and pmove-godot, under `extern/`):
 
 ```sh
 git submodule update --init --recursive
-cd cg50
-fxsdk build-cg     # -> cg50/Wanderyn.g3a  (or: make g3a)
+./build_casio.sh   # from the repository's top: -> cg50/Wanderyn.g3a and cg50/Wanderyn.res
 ```
+
+`build_casio.sh` checks for what the build needs, saying what to install if something is
+missing, then runs `fxsdk build-cg` in `cg50/` (also `make g3a` there) and lists the two files
+with their sizes. `--clean` rebuilds from scratch.
 
 The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
 so the maps' sources and the island's sky and fog are the GBA build's, from `native/maps.mk`),
@@ -144,8 +147,12 @@ make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 
 1. Connect the fx-CG50 to the computer with its USB cable.
 2. On the calculator, pick **USB Flash** (or press F1) on the "Select Connection Mode" screen.
-3. It appears as a USB drive. Copy `Wanderyn.g3a` to the drive's top folder.
-4. Eject the drive on the computer, then unplug the cable.
+3. It appears as a USB drive, NO NAME. From the repository's top, run `./release_casio.sh`:
+   it builds, copies `Wanderyn.g3a` and `Wanderyn.res` to the drive's top folder (on macOS,
+   `/Volumes/NO NAME`; set `CASIO_VOLUME` for another place) and ejects it. `--no-build`
+   copies what was built last; `--no-eject` leaves it mounted. By hand: copy the two files to
+   the drive's top folder and eject it.
+4. Unplug the cable.
 5. Press **MENU**: Wanderyn is a new icon at the end of the main menu.
 
 ## Controls
