@@ -5,7 +5,9 @@ extends EditorScenePostImport
 ## Finer: the source heightmap is 128x128 (1.6 m between points, 8-bit heights), so the ground
 ## came out in facets and terraces. The grid is made REFINE times finer here, by Catmull-Rom
 ## through every source point, with RELIEF of bumps on top. Here and not in the converter, so the
-## repository keeps the small mesh.
+## repository keeps the small mesh. The curve is kept between the two points it joins: beside a
+## sheer drop (the cellar's pit by the cathedral, the cliffs) Catmull-Rom would raise a lip above
+## the ground and sink a trough below it.
 ##
 ## Matte: glTF has no specular, and Godot's default gives the ground a sheen of sun and pale sky
 ## that washes it out at the shallow angles it is seen at. The original drew it lit, no shine.
@@ -209,8 +211,10 @@ func _turned(grid: Dictionary) -> Dictionary:
 	return turned
 
 
+## Catmull-Rom from p1 to p2, held between them, so it neither overshoots nor undershoots.
 static func _catmull_rom(p0: float, p1: float, p2: float, p3: float, t: float) -> float:
-	return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+	var v := p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+	return clampf(v, minf(p1, p2), maxf(p1, p2))
 
 
 ## The grid's cells from (x0, z0) to (x1, z1), with its levels of detail. Normals and UVs come from
