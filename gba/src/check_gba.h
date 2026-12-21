@@ -8,6 +8,8 @@
 //   story  the island's story from its start, watched from where the soldiers are (story1NNNN,
 //          with the story's step logged as the simulator prints it)
 //   props  each kind of prop on each map, from four sides (prop1NN)
+//   fight  the simulator's darklings: the oar picked up by the lifeboat, held on the screen, then
+//          swung at a darkling that comes for the player (fight1NNN)
 //
 // Included by platform_gba.cpp alone, after its own helpers and before its platform functions.
 #pragma once
@@ -92,10 +94,26 @@ const look prop_looks[] = {
 	{ 1, { 738, 48, -8 }, 512 }, { 1, { 608, 178, -8 }, 768 }, // crossbow
 	{ 1, { 478, 48, -8 }, 0 }, { 1, { 608, -82, -8 }, 256 },
 };
+// The fight (the simulator's darklings), walking: onto the oar by the lifeboat, then east of the
+// darkling at (-1920, -1024) that goes for the player, facing it; then swings as it comes.
+constexpr uint16_t key_swing = key_select | key_b;
+const step fight_script[] = {
+	{ 200, 201, key_swing }, { 220, 221, key_swing }, { 240, 241, key_swing }, { 260, 261, key_swing },
+	{ 280, 281, key_swing }, { 300, 301, key_swing }, { 320, 321, key_swing }, { 340, 341, key_swing },
+	{ 360, 361, key_swing }, { 380, 381, key_swing }, { 400, 401, key_swing }, { 420, 421, key_swing },
+};
+const put fight_puts[] = {
+	{ 20, { 512, -3264, 120 }, 0 }, // on the oar
+	{ 60, { -1760, -1024, 200 }, 512 }, // four metres east of the darkling, facing it
+	{ 75, { -1767, -960, 140 }, 768 }, // back a step, facing south: where it landed
+};
+const int fight_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
+constexpr int fight_frames = 440;
+
 constexpr int look_frames = 8;
 constexpr int num_looks = sizeof prop_looks / sizeof prop_looks[0];
 
-enum phase { walking, telling, looking, done };
+enum phase { walking, telling, looking, fighting, done };
 phase now = walking;
 bool props_flying = false; // Start pressed since the last map
 int frame_no = 0;
@@ -207,6 +225,8 @@ uint16_t keys() {
 		return check::follow(check::story_script, check::story_puts);
 	case check::looking:
 		return check::look_keys();
+	case check::fighting:
+		return check::follow(check::fight_script, check::fight_puts);
 	default:
 		return check::quit;
 	}
@@ -242,6 +262,11 @@ void present() {
 		if (frame_no % look_frames == look_frames - 1)
 			save("SHOT prop", 100 + frame_no / look_frames);
 		break;
+	case fighting:
+		for (int s : fight_saves)
+			if (s == frame_no)
+				save("SHOT fight", 1000 + s);
+		break;
 	default:
 		break;
 	}
@@ -252,6 +277,8 @@ void present() {
 	else if (now == telling && frame_no == story_frames)
 		next(looking);
 	else if (now == looking && frame_no == num_looks * look_frames)
+		next(fighting);
+	else if (now == fighting && frame_no == fight_frames)
 		next(done);
 }
 

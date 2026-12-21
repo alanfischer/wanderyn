@@ -256,6 +256,21 @@ void credits_frame(uint32_t pressed, uint32_t frame_us) {
 	show_picture(im, static_cast<int>((credits_screen == 7 ? fade_us - t : t) * 256 / fade_us));
 }
 
+// The music the story asks for (story_manager.gd's MUSIC), as its pack entry is named; null for
+// MUSIC_STOP. And each map's own (island.tscn's and cathedral.tscn's music_path).
+const char * music_of(int m) {
+	switch (m) {
+	case story::MUSIC_CATHEDRAL:
+		return "music_cathedral";
+	case story::MUSIC_BATTLE:
+		return "music_battle";
+	case story::MUSIC_FALLEN:
+		return "music_fallen";
+	default:
+		return nullptr;
+	}
+}
+
 // dt_us of the cast, then one think of the story with the player where it is now and the cast
 // doing what it says: true when it goes into the cathedral.
 bool tell_story(uint32_t dt_us) {
@@ -274,6 +289,15 @@ bool tell_story(uint32_t dt_us) {
 			cathedral = true;
 		if (said[i].what == story::act::credits)
 			show_credits(1);
+		if (said[i].what == story::act::play)
+			play_music(music_of(said[i].arg));
+		if (said[i].what == story::act::say && said[i].who >= story::BOB && said[i].who < story::actors) {
+			// The recording, assets/voices/<who>Line<n>.ogg: its pack entry's name ("jeffLine3").
+			static const char * const who[] = { "bob", "jeff", "fred" };
+			char name[16], num[12];
+			hud::cat(hud::cat(hud::cat(name, who[said[i].who - story::BOB]), "Line"), hud::utoa(said[i].arg, num));
+			play_voice(name);
+		}
 		troupe.obey(said[i]);
 		troupe.see(said[i]);
 	}
@@ -371,6 +395,7 @@ bool enter(int l) {
 	else if (tale.get_step() < story::LEVEL_2) // walked into straight away, as level_loader.gd lets the game
 		tale.set_step(story::LEVEL_2);
 	set_palette(renderer::palette());
+	play_music(l == island ? "music_island" : "music_cathedral");
 	set_view(view_index); // renderer::init sets its own
 	tour_pos = -1; // the next camera then tours the map's cameras
 	flying = false;

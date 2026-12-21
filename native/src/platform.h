@@ -99,6 +99,13 @@ uint32_t free_ram();
 void fast_clock(bool on);
 int clock_mhz();
 
+// Sound, where the machine has it (the GBA; the calculator has none and does nothing): a
+// recording in the resource pack (resources.h's sound), by its entry's name. play_music starts
+// that music from its start, unless it is already playing (null stops it); it plays once, as the
+// game's does. play_voice plays a line over the music, which is quieter till the line is over.
+void play_music(const char * name);
+void play_voice(const char * name);
+
 // A still in place of the game (the credits): picture im (resources.h's, null for none) in the
 // middle of the black, its colours times level (of 256), shown at once. The picture fits the
 // screen: the build packs it to.
