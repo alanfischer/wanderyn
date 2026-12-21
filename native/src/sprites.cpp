@@ -33,7 +33,7 @@ struct sheet {
 };
 
 // The blobs added, each a set of sheets. A sheet's number is its set's, times 16, and its own.
-constexpr int max_sets = 16, per_set = 16;
+constexpr int max_sets = 32, per_set = 16; // max_sets: game.cpp's max_loaded
 const header * sets_[max_sets];
 int num_sets = 0;
 
@@ -97,6 +97,15 @@ int column_of(int s, anim a, uint32_t ms, bool once) {
 	return i.first + static_cast<int>(!once ? c % i.count : c < i.count ? c : i.count - 1u);
 }
 
+int column_through(int s, anim a, uint32_t done, uint32_t whole) {
+	const header * h = set_of(s);
+	if (!h)
+		return 0;
+	const anim_info & i = anims_of(h)[a];
+	const uint32_t c = whole ? static_cast<uint32_t>(uint64_t(done) * i.count / whole) : 0;
+	return i.first + static_cast<int>(c < i.count ? c : i.count - 1u);
+}
+
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {
 	const int to_eye = angle_of(static_cast<int64_t>(eye[0]) - pos[0], static_cast<int64_t>(eye[1]) - pos[1]);
 	return ((to_eye - yaw + 64) & 1023) >> 7; // the nearest of 8, row k from k eighths round
@@ -121,7 +130,7 @@ const uint8_t * frame_of(int s, int c, int d) {
 
 bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
 	const header * h = set_of(s);
-	if (!h)
+	if (!h || (h->flags & flag_screen))
 		return false;
 	int32_t v[3];
 	renderer::to_view(feet, v);
@@ -169,22 +178,29 @@ bool place_spot(const screen & to, const int32_t pos[3], int32_t radius, placed 
 
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 	const header * h = set_of(s);
-	placed at;
-	if (!h || !place(to, s, feet, at))
+	if (!h)
 		return;
+	// The frame's own pixels: the sprite stays inside them.
+	const int rows = renderer::view_rows();
+	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
+	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
+	const bool on_screen = h->flags & flag_screen;
+	placed at;
+	if (on_screen) { // the square at the view's right end, as tall as the view: nearer than all
+		const int64_t side = int64_t(vy1 - vy0) << 16;
+		at = placed { (int64_t(vx1) << 16) - side, int64_t(vy0) << 16, side, side, renderer::near_plane };
+	} else if (!place(to, s, feet, at)) {
+		return;
+	}
 	const uint8_t * f = frame_of(s, c, d);
 	if (!f)
 		return;
 	const sheet & sh = sheets_of(h)[s % per_set];
 	const bool added = h->flags & flag_add;
-	// The frame's own pixels: the sprite stays inside them.
-	const int rows = renderer::view_rows();
-	const int vx0 = to.x0, vx1 = to.x0 + renderer::width * to.xscale2 / 2;
-	const int vy0 = to.y0, vy1 = to.y0 + rows * to.yscale2 / 2;
 
 	// Its colours, through the fog.
 	uint16_t colours[16];
-	const int fog = renderer::fog_of(at.z);
+	const int fog = on_screen ? 0 : renderer::fog_of(at.z);
 	const uint16_t fog565 = fog_565();
 	for (int i = 0; i < 16; i++) // a fire's light fades in the fog, toward nothing
 		colours[i] = !fog ? sh.colours[i] : added ? mix(sh.colours[i], 0, fog) : mix(sh.colours[i], fog565, fog);
@@ -220,7 +236,7 @@ void draw(const screen & to, int s, int c, int d, const int32_t feet[3]) {
 #endif
 	};
 #ifdef RENDER_DEPTH
-	const int64_t dz = (int64_t(renderer::depth_k) << 16) / at.z;
+	const int64_t dz = on_screen ? 65535 : (int64_t(renderer::depth_k) << 16) / at.z; // under the HUD's text alone
 	plot.depth = static_cast<uint16_t>(dz > 65535 ? 65535 : dz);
 	for (int y = vy0; y < vy1 && y - vy0 < 256; y++)
 		plot.row_of[y - vy0] = static_cast<uint8_t>((y - vy0) * 2 / to.yscale2);

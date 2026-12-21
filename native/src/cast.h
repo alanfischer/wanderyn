@@ -117,6 +117,7 @@ struct prop {
 	int32_t damage = 0; // a weapon's blow or bolt, thousandths (sword.tscn's 2, oar.tscn's 1, crossbow.gd's 4)
 	uint32_t swing_ms = 0; // how long a use lasts
 	bool shoots = false; // the crossbow: its blow is a bolt (troupe::fire)
+	int held_sheet = -1; // a weapon's, as the player holds it: on the screen
 	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 
@@ -135,16 +136,18 @@ constexpr int max_props = 48;
 
 // What the player can pick up and use (scenes/entities/oar.tscn, sword.tscn, crossbow.tscn): the
 // blow's harm, and how long a use lasts (the melee swing as before; the crossbow's fire animation).
+// And its sheet as the player holds it (render_sprites.gd's held weapons, drawn on the screen).
 struct weapon_kind {
 	const char * kind;
 	int32_t damage; // thousandths
 	uint32_t swing_ms;
 	bool shoots;
+	const char * held;
 };
 constexpr weapon_kind weapon_kinds[] = {
-	{ "Oar", 1000, 500, false },
-	{ "Sword", 2000, 500, false },
-	{ "Crossbow", 4000, 483, true },
+	{ "Oar", 1000, 500, false, "Heldoar" },
+	{ "Sword", 2000, 500, false, "Heldsword" },
+	{ "Crossbow", 4000, 483, true, "Heldbow" },
 };
 
 // A crossbow bolt (crossbow.gd's arrow), or a rock the golem throws (golem.gd's): straight, with
@@ -427,6 +430,7 @@ public:
 						p.damage = w.damage;
 						p.swing_ms = w.swing_ms;
 						p.shoots = w.shoots;
+						p.held_sheet = sprites::sheet_of(w.held);
 					}
 				p.world = this;
 				p.index = num_props_ - 1;
@@ -591,13 +595,14 @@ public:
 		}
 	}
 
-	// The most sprites visible() gives: every soldier, darkling and prop, the golem, and the bolts'
-	// spots (four to a flying bolt).
-	static constexpr int max_visible = story::actors + max_props + max_darklings + 1 + 4 * max_bolts;
+	// The most sprites visible() gives: every soldier, darkling and prop, the golem, the bolts'
+	// spots (four to a flying bolt), and what the player holds.
+	static constexpr int max_visible = story::actors + max_props + max_darklings + 1 + 4 * max_bolts + 1;
 
 	// The soldiers', darklings', golem's and props' sprites as seen from eye, the farthest first,
-	// and then the bolts' and rocks' spots, into out (room for max_visible): what the platform draws
-	// with the frame (platform.h's sprites_ahead). Returns how many.
+	// then the bolts' and rocks' spots, and last what the player holds, on the screen (held,
+	// swinging through its attack while a use lasts), into out (room for max_visible): what the
+	// platform draws with the frame (platform.h's sprites_ahead). Returns how many.
 	int visible(const int32_t eye[3], sprites::item * out) const {
 		struct item {
 			int sheet, column, yaw;
@@ -665,6 +670,14 @@ public:
 				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / burst_ms);
 				spot(b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
 			}
+		if (held_ >= 0 && props_[held_].held_sheet >= 0) {
+			const prop & p = props_[held_];
+			sprites::item & o = out[n++];
+			o = sprites::item {};
+			o.sheet = static_cast<int16_t>(p.held_sheet);
+			o.column = static_cast<int16_t>(swing_ms_ ? sprites::column_through(p.held_sheet, sprites::attack, p.swing_ms - swing_ms_, p.swing_ms)
+			                                          : sprites::column_of(p.held_sheet, sprites::idle, 0));
+		}
 		return n;
 	}
 
@@ -1171,9 +1184,16 @@ private:
 		return strcmp(name, "Bob") == 0 ? story::BOB : strcmp(name, "Jeff") == 0 ? story::JEFF
 		     : strcmp(name, "Fred") == 0 ? story::FRED : story::nobody;
 	}
-	// Where the feet are at pos: on the ground, or (without one) the origin's floor.
+	// Where the feet are at pos: on the ground, or (without one) on the map's floor under it, where
+	// the game's creature falls to from its origin. (Not the origin less a hull's 36 units: the
+	// cathedral's darklings and golem stand 16 over their floor, so that sank them 20 units into
+	// it, stuck until pmove let them out.)
 	int32_t feet_at(const int32_t pos[3]) const {
-		return has_ground_ ? ground_trace::height(floor_, pos[0], pos[1]) : pos[2] - (36 << 16);
+		if (has_ground_)
+			return ground_trace::height(floor_, pos[0], pos[1]);
+		int32_t p[3] = { pos[0], pos[1], pos[2] };
+		drop(p);
+		return p[2];
 	}
 	void add_fire(const char * sheet_name, const int32_t at[3]) {
 		const int sheet = sprites::sheet_of(sheet_name);

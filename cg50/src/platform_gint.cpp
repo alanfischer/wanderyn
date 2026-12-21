@@ -177,6 +177,11 @@ uint32_t ticks_to_us(uint32_t t) {
 } // namespace platform
 
 int main() {
+	// Left with EXIT, the add-in goes to the main menu by gint_osmenu() rather than ending: the OS
+	// would otherwise *resume* an add-in that has ended when it is chosen again, which shows its
+	// last screen and ends again at once, until another add-in has run. Chosen again, it starts
+	// over from its entry point.
+	gint_setrestart(1);
 	platform::clock_start();
 	if (!game::init({ island_blob, island_hulls }, { cathedral_blob, cathedral_hulls })) {
 		dclear(C_BLACK);

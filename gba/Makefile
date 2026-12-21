@@ -89,8 +89,10 @@ $(B)/credits$(1).bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).
 endef
 $(foreach n,$(CREDIT_N),$(eval $(call credit_rule,$(n))))
 
-$(B)/resources.res: $(NT)/resources.py $(foreach s,$(SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
-	$(PYTHON) $(NT)/resources.py $(foreach s,$(SHEETS),$(s)=$(B)/sheet_$(s).bin) \
+# Not the held weapons' (held*): the calculator draws them on its screen, which the GBA doesn't.
+GBA_SHEETS := $(filter-out held%,$(SHEETS))
+$(B)/resources.res: $(NT)/resources.py $(foreach s,$(GBA_SHEETS),$(B)/sheet_$(s).bin) $(foreach n,$(CREDIT_N),$(B)/credits$(n).bin)
+	$(PYTHON) $(NT)/resources.py $(foreach s,$(GBA_SHEETS),$(s)=$(B)/sheet_$(s).bin) \
 	    $(foreach n,$(CREDIT_N),credits$(n)=$(B)/credits$(n).bin) -o $@
 
 DATA := $(B)/island.bin $(B)/island_hulls.bin $(B)/cathedral.bin $(B)/cathedral_hulls.bin $(B)/resources.res

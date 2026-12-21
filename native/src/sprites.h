@@ -50,11 +50,15 @@ int sheet_of(const char * name);
 // The column of sheet s's anim a that shows ms into it: looping, or played once (its last column
 // from its end on).
 int column_of(int s, anim a, uint32_t ms, bool once = false);
+// The column of sheet s's anim a that shows done of whole into it, played once over whole, however
+// long the sheet says it is (a held weapon's swing, as long as the game's swing).
+int column_through(int s, anim a, uint32_t done, uint32_t whole);
 // Which direction a sprite facing yaw is seen from, by a camera at eye (1024 to a turn).
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]);
 // Draws column c of sheet s, seen from direction d, its origin at feet (Q16 map units), over the
 // renderer's last frame where it lies on s. Draw the farthest first. Not a sheet packed for OBJ
-// hardware (flag_obj): those are the platform's to draw.
+// hardware (flag_obj): those are the platform's to draw. A sheet on the screen (flag_screen) goes
+// where it says, whatever feet and d are: draw it last.
 void draw(const screen & to, int s, int c, int d, const int32_t feet[3]);
 // A round spot of radius (Q16 map units, a pixel at least) at pos, in colour (RGB565), into the
 // fog and hidden behind what is nearer as a sprite is; glow adds its light to what is behind,
@@ -63,6 +67,9 @@ void spot(const screen & to, const int32_t pos[3], int32_t radius, uint16_t colo
 
 // For a platform that draws the sprites its own way (the GBA, into its paletted frame).
 constexpr uint16_t flag_add = 1; // a fire: its light is added to what is behind it
+// On the screen rather than in the world: a held weapon, its cell the square at the right end of
+// the view, as tall as it. draw() puts it there (behind the HUD's text alone); place() refuses it.
+constexpr uint16_t flag_screen = 2;
 struct sheet_info {
 	int cell, below; // the cell's pixels across and up, and those under the origin
 	uint16_t flags;

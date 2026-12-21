@@ -1,0 +1,19 @@
+{
+	"anims": [
+		[
+			"idle",
+			1,
+			1000
+		],
+		[
+			"attack",
+			5,
+			145
+		]
+	],
+	"below": 0,
+	"cell": 112,
+	"dirs": 1,
+	"screen": true,
+	"span": 0.0
+}
