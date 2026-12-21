@@ -90,40 +90,9 @@ void walk_frame(uint32_t k, uint32_t dt_us) {
 	walk::eye_between(walk_player::fraction_of(tick_acc_us, walk::tick_us), cam.pos);
 }
 
-// "0.8"
-char * ms_text(uint32_t us, char * out) { return hud::tenths((us + 50) / 100, out); }
-
 void draw_hud(renderer::pixel * fb) {
-	char line[64], num[16];
-	char * p = hud::cat(line, hud::tenths(shown_fps10, num));
-	p = hud::cat(p, " FPS R");
-	p = hud::cat(p, hud::utoa((info.render_us + 500) / 1000, num));
-	if (!flying) {
-		p = hud::cat(p, " T");
-		p = hud::cat(p, ms_text(info.tick_us, num));
-	}
-	p = hud::cat(p, "MS");
-	// The view and walking or flying, and where it is known the CPU's clock and the lightmaps: on
-	// this line, or the next if there is more to say ("SHARP WALK 232MHZ LIT").
-	const int mhz = clock_mhz();
-#ifdef RENDER_LIGHT
-	const bool lighting = lit && renderer::has_lightmaps();
-#else
-	const bool lighting = false;
-#endif
-	char second[40];
-	char * q = mhz || lighting ? second : p;
-	if (q == p)
-		q = hud::cat(q, " ");
-	q = hud::cat(q, view_of(view_index).label);
-	q = hud::cat(q, flying ? " FLY" : " WALK");
-	if (mhz) {
-		q = hud::cat(q, " ");
-		q = hud::cat(q, hud::utoa(static_cast<uint32_t>(mhz), num));
-		q = hud::cat(q, "MHZ");
-	}
-	if (lighting)
-		hud::cat(q, " LIT");
+	char line[16], num[16];
+	hud::cat(hud::cat(line, hud::tenths(shown_fps10, num)), " FPS"); // the only line at the top
 #ifdef RENDER_DEPTH
 	// The text is marked nearest in the depth buffer, so the sprites drawn later stay behind it.
 	uint16_t * const over = renderer::zbuf;
@@ -133,17 +102,6 @@ void draw_hud(renderer::pixel * fb) {
 	int top = 2; // the next line's row
 	hud::text(fb, 2, top, line, hud::white, over);
 	top += 12;
-	if (mhz || lighting) {
-		hud::text(fb, 2, top, second, hud::white, over);
-		top += 12;
-	}
-	if (const char * held = troupe.held_name()) { // "OAR" (the font's letters are capitals), and "HIT" while a swing that hit lasts
-		p = hud::cat(line, held);
-		if (troupe.swinging() && troupe.hits())
-			hud::cat(p, " HIT");
-		hud::text(fb, 2, top, line, hud::white, over);
-		top += 12;
-	}
 	// What the soldiers say, at the bottom, above the key help while it shows, below the lines above.
 	int help_lines = 0;
 	while (help_lines < 4 && help(help_lines, flying))
