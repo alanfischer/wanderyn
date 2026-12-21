@@ -431,17 +431,7 @@ public:
 				num_props_++;
 				memcpy(p.pos, t[i].pos, sizeof p.pos);
 				p.yaw = yaw;
-				for (const weapon_kind & w : weapon_kinds)
-					if (strcmp(t[i].kind, w.kind) == 0) {
-						p.weapon = w.kind;
-						p.damage = w.damage;
-						p.swing_ms = w.swing_ms;
-						p.shoots = w.shoots;
-						p.held_sheet = sprites::sheet_of(w.held);
-					}
-				p.world = this;
-				p.index = num_props_ - 1;
-				p.grab.body = &p;
+				arm(p, t[i].kind);
 				if (strcmp(t[i].kind, "Torch") == 0) {
 					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, cos1024(yaw)),
 					                        p.pos[1] + mul(torch_fire_out, sin1024(yaw)), p.pos[2] + torch_fire_up };
@@ -453,6 +443,23 @@ public:
 					drop(p.pos);
 			}
 		}
+	}
+
+	// The player holds a weapon of this kind ("Oar", "Sword" or "Crossbow"; none for null), as
+	// though picked up: the one they held on the last map (StoryManager.player_weapon's, which
+	// player.gd's _restore_weapon equips on the next).
+	void carry(const char * kind) {
+		if (!kind || num_props_ == max_props)
+			return;
+		prop & p = props_[num_props_];
+		p = prop {};
+		p.sheet = sprites::sheet_of(kind);
+		arm(p, kind);
+		if (!p.weapon)
+			return;
+		num_props_++;
+		p.grab.taken();
+		held_ = p.index;
 	}
 
 	// The player uses what they hold (scripts/weapon.gd's use()), from eye looking yaw and pitch
@@ -1202,6 +1209,22 @@ private:
 		drop(p);
 		return p[2];
 	}
+	// Prop p, one of props_, as the kind of thing it is: a weapon's blow and held sheet, and
+	// its pickup brain.
+	void arm(prop & p, const char * kind) {
+		for (const weapon_kind & w : weapon_kinds)
+			if (strcmp(kind, w.kind) == 0) {
+				p.weapon = w.kind;
+				p.damage = w.damage;
+				p.swing_ms = w.swing_ms;
+				p.shoots = w.shoots;
+				p.held_sheet = sprites::sheet_of(w.held);
+			}
+		p.world = this;
+		p.index = static_cast<int>(&p - props_);
+		p.grab.body = &p;
+	}
+
 	prop * add_fire(const char * sheet_name, const int32_t at[3]) {
 		const int sheet = sprites::sheet_of(sheet_name);
 		if (sheet < 0 || num_props_ == max_props)

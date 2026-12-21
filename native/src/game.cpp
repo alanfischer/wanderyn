@@ -488,8 +488,11 @@ bool frame() {
 		fly(k, dt_us);
 	else
 		walk_frame(k, dt_us);
-	if (tell_story(dt_us))
-		enter(cathedral); // into the cathedral, as the game does
+	if (tell_story(dt_us)) { // into the cathedral, as the game does, holding what the player held
+		const char * held = troupe.held_name();
+		if (enter(cathedral))
+			troupe.carry(held);
+	}
 
 	renderer::pixel * const fb = platform::frame();
 	sprites_ahead(shown, troupe.visible(cam.pos, shown));
