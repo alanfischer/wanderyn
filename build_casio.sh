@@ -110,7 +110,11 @@ install_tools() {
     fi
 
     echo "Installing the fxSDK and the cross-compiler: this takes 30 to 60 minutes the first time"
-    giteapc install -y "$fxsdk_repo" Lephenixnoir/sh-elf-binutils Lephenixnoir/sh-elf-gcc
+    # fxSDK 2.11.0's gdb-bridge.c calls strncpy, memcpy and strcmp without <string.h>, which
+    # clang (Xcode 16 on) refuses; its dev branch adds the include (6d75c3a). Until a release
+    # has it, let those calls through as warnings. GiteaPC's makefile appends to this variable.
+    FXSDK_CONFIGURE="${FXSDK_CONFIGURE:+$FXSDK_CONFIGURE }-DCMAKE_C_FLAGS=-Wno-error=implicit-function-declaration" \
+        giteapc install -y "$fxsdk_repo" Lephenixnoir/sh-elf-binutils Lephenixnoir/sh-elf-gcc
     # The C library, then the compiler again for its C++ library, which needs it; then gint.
     giteapc install -y Lephenixnoir/OpenLibm Vhex-Kernel-Core/fxlibc
     giteapc install -y Lephenixnoir/sh-elf-gcc
@@ -147,7 +151,9 @@ if [ "$clean" = 1 ]; then
     rm -rf build-cg
 fi
 # Configured each time: CMake keeps PHYSICS from the last run (cg50/README.md, "Full hop or hop::lite").
-fxsdk build-cg -c -DPHYSICS="$physics"
+# The python3 checked above for numpy and Pillow: CMake's own search may find another (Homebrew's
+# newest, say, before pyenv's on the PATH).
+fxsdk build-cg -c -DPHYSICS="$physics" -DPython3_EXECUTABLE="$(command -v python3)"
 fxsdk build-cg
 
 # fxsdk build-cg leaves the add-in beside CMakeLists.txt; look in its build folder too.
