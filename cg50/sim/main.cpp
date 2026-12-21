@@ -320,6 +320,9 @@ const waypoint to_portal[] = { { 996, 996 }, { 1040, 1040 } };
 // The island's shack, from outside: in at its doorway on the south side, to the sword by its west
 // wall (the island BSP's standing hull, sliced at a walking height).
 const waypoint to_sword[] = { { -2560, 120 }, { -2580, 272 }, { -2672, 272 } };
+// The island's outpost, from the south: through the gap in its south wall (y -528, open for the
+// standing hull from x -2336 to -2212), not into the wall on the way to Jeff and Fred inside.
+const waypoint to_outpost[] = { { -2274, -620 }, { -2274, -470 } };
 const waypoint * route = nullptr;
 int route_len = 0, route_at = 0;
 int32_t route_goal[3];
@@ -393,11 +396,14 @@ uint32_t play_keys() {
 			}
 			name = "foe";
 			goal = v.foe;
-			stop = bow ? 360 : 16;
-			uint32_t k = steer(v, v.foe, !bow && d > stop); // the crossbow: stand and shoot
-			k |= bow ? tilt(v, v.foe, d) : tilt(v, nullptr, 0); // up at it to shoot; level to swing
+			// Up to it, but near it only once facing it: running while still turning, close in, went
+			// round and round it. Bodies touch at about 32 apart.
+			stop = bow ? 360 : 40;
 			const int want = angle_of(int64_t(v.foe[0]) - v.eye[0], int64_t(v.foe[1]) - v.eye[1]);
 			const int dd = ((want - v.yaw + 512) & 1023) - 512;
+			const bool close_in = !bow && d > stop && (d > 120 || (dd < 0 ? -dd : dd) < 24); // the crossbow: stand and shoot
+			uint32_t k = steer(v, v.foe, close_in);
+			k |= bow ? tilt(v, v.foe, d) : tilt(v, nullptr, 0); // up at it to shoot; level to swing
 			if (--attack_wait <= 0 && (dd < 0 ? -dd : dd) < 24 && !(k & (key_left | key_right)) && (bow ? d < 620 : reach2 < 54 * 54)) {
 				k |= key_attack;
 				attack_wait = 20;
@@ -428,6 +434,10 @@ uint32_t play_keys() {
 		}
 	}
 	fight_frames = 0;
+	if (!cathedral && goal && v.eye[1] < -540 * 65536 && goal[1] > -520 * 65536 && goal[0] > -2700 * 65536 &&
+	    goal[0] < -1900 * 65536) {
+		goal = along(to_outpost, std::size(to_outpost), v.eye), stop = 0; // into the outpost by its gate
+	}
 	goal_name = name;
 	if (!goal)
 		return 0;

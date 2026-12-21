@@ -69,15 +69,16 @@ frames and talk in 2, so that the darklings fit too. It is where more models' sp
 uses into RAM as it loads, in place of the last map's: the island 328 KB (no golem), the
 cathedral 385 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
 of RAM free after the add-in's own and the screen's, so they should fit with some 50 KB to spare
-in the cathedral; under each map's name as it loads, the add-in shows how much its sprites took
-and how much RAM is left. Without the pack the soldiers still play their part, unseen, and the
+in the cathedral. Without the pack the soldiers still play their part, unseen, and the
 banner says so; if the sprites don't all fit, it says that. `make sim` runs the same
 island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simulator's own story
 script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
 flies round the props, `... OUTDIR darklings` picks up the oar and fights the darkling that
 waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
 and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal
-and pages through the credits.
+and pages through the credits. `make demo` (`sim/demo.sh [OUT.mp4]`) plays the whole game by
+its keys, an autopilot steering for whatever the story wants next, and records it as a video
+(`build/demo.mp4`; it needs ffmpeg).
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
 

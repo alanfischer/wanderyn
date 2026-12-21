@@ -106,6 +106,10 @@ sim: $(B)/cg50_sim $(MAPS_LE) $(RES_LE)
 	$(B)/cg50_sim $(MAPS_LE) $(RES_LE) $(B)/sim | tee $(B)/sim.txt
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/sim.png 2 $(B)/sim/frame*.ppm
 
+# The whole game played by the simulator's autopilot, as a video: sim/demo.sh.
+demo:
+	sim/demo.sh
+
 maps-be: $(MAPS_BE) $(RES_BE)
 
 sim-be: sim $(B)/cg50_sim_be $(MAPS_BE) $(RES_BE)
@@ -123,4 +127,4 @@ g3a:
 clean:
 	rm -rf $(B) build-cg $(RES_BE)
 
-.PHONY: all sim sim-be maps-be g3a clean
+.PHONY: all sim sim-be demo maps-be g3a clean
