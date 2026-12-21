@@ -1,6 +1,6 @@
 // Walking: the game's player (game.cpp), on the shared player's world (walk_player.h).
-// pmove-godot's player move (pmove.h) in fixed16, its traces through a hop::lite world whose
-// traceable is the level: the map's BSP hulls (hull_blob.h, the --big-endian blob on the
+// pmove-godot's player move (pmove.h) in fixed16, its traces through hop::lite (or full hop, with
+// PHYSICS=hop) against the level: the map's BSP hulls (hull_blob.h, the --big-endian blob on the
 // calculator) and, on the island, its ground (lite_world.h). Gravity, stairs, slopes, water and
 // jumping are pmove's; the numbers are Wanderyn's player (walk_script.h). Platform free.
 #pragma once

@@ -251,7 +251,7 @@ BSP's hulls a lite traceable, `src/hop_heightfield_lite_traceable.h` the ground,
 - **Units.** The world is in metres, z up, as the game has it. In map units lite's rounded-edge
   solve overflows fixed16: it squares a body's offset times its move, about 10⁶ for a body
   moving 20 units a tick. Metres to map units is a multiply by 40, exact.
-- **The BSP.** A collider is its box, and the hull is GoldSrc's pick by size, as hop-godot's
+- **The BSP.** A mover is its box, and the hull is GoldSrc's pick by size, as hop-godot's
   `trace_solid` picks it: under 32 units wide, hull 0 expanded by the box; else hull 1, 2 or 3.
   A creature (24 units wide) is hull 0; a player's box is hull 1. The box is rounded to 1/256
   unit first. Read from metres, a box is a hair off its units: 0.4 m is 15.9998. Until this was
