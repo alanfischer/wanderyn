@@ -21,29 +21,35 @@ const MAX_CELL := 240 # rows a column of sprite data can address
 const HELD_CELL := 112 # a held weapon's cell: the view's height, in about half the calculator's pixels
 const HELD_FOV := 75.0 # scenes/player.tscn's camera, top to bottom
 const HELD_ASPECT := 360.0 / 222.0 # the calculator's view, across to down
+const FALL_BACK := 0.8 # metres a soldier's fall (die) is drawn back along his +Z, to fit his cell
 
 ## name, folder, scene, the entity keys its setup() takes (and properties set after), and its
 ## animations: a name, the
 ## animation each plays (by the sheet's name, "" for the rest), frames taken evenly over it, and
 ## ms a frame shows, and true if it plays once (its frames then run to its end). A prop with no
 ## animations is one still frame. Soldiers keep a fixed span, so
-## that the three are the same size.
+## that the three are the same size. A soldier falls (die) as creature.gd's die() plays it, forward
+## along his +Z, further than the cell reaches: its frames are rendered FALL_BACK metres back along it,
+## which the native builds give back when they draw them (native/src/cast.h's soldier_fall_forward).
 const SHEETS := [
 	{ "name": "Bob", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Bob", "body": "0" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
 			["run", { "": "run" }, 4, 180],
-			["talk", { "": "talk" }, 2, 375]] },
+			["talk", { "": "talk" }, 2, 375],
+			["die", { "": "dieForward" }, 2, 362, true]] },
 	{ "name": "Jeff", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Jeff", "body": "2" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
 			["run", { "": "run" }, 4, 180],
-			["talk", { "": "talk" }, 2, 375]] },
+			["talk", { "": "talk" }, 2, 375],
+			["die", { "": "dieForward" }, 2, 362, true]] },
 	{ "name": "Fred", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Fred", "body": "1" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
 			["run", { "": "run" }, 4, 180],
-			["talk", { "": "talk" }, 2, 375]] },
+			["talk", { "": "talk" }, 2, 375],
+			["die", { "": "dieForward" }, 2, 362, true]] },
 	# A darkling as the island's are (body 1). Its strike, leap, getting up and fall play once, so
 	# their frames run to their ends.
 	{ "name": "Darkling", "folder": "Darkling", "scene": "res://scenes/entities/darkling.tscn",
@@ -239,6 +245,8 @@ func _render(s: Dictionary) -> Array:
 		var anim: String = a[1].get(s["name"], a[1].get("", ""))
 		var length := player.get_animation(anim).length if player and not anim.is_empty() else 0.0
 		ms_of.append(a[3] if a[3] > 0 else maxi(1, roundi(length * 1000.0 / a[2])))
+		if not held:
+			thing.position = Vector3(0, 0, -FALL_BACK) if a[0] == "die" and s["folder"] == "Soldier" else Vector3.ZERO
 		for f in a[2]:
 			if length > 0.0:
 				player.play(anim)

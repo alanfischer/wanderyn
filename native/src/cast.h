@@ -144,6 +144,10 @@ constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
 constexpr int32_t torch_fire_up = metre * 6 / 5, torch_fire_out = metre * 13 / 20;
 constexpr int32_t swirl_up = metre * 9 / 5; // portal_sprite.gd's setup: its middle over its entity
 
+constexpr uint32_t soldier_gone_ms = 5000; // creature.gd's die(): queue_free five seconds on
+// A soldier's fall reaches further forward than his cell, so render_sprites.gd draws it FALL_BACK
+// back along his +Z: drawn this far forward again, it lands where he fell.
+constexpr int32_t soldier_fall_forward = metre * 4 / 5;
 struct soldier {
 	bool here = false;
 	int sheet = -1;
@@ -158,9 +162,14 @@ struct soldier {
 	body physical;
 
 	// The health brain's body (scripts/creature.gd's and soldier.gd's): a darkling's blow, and
-	// it's gone (life.dead; the sheets have no fall).
+	// it falls (life.dead), and lies there till it's gone, soldier_gone_ms on, as in Godot.
+	uint32_t dead_ms = 0; // since it fell
 	void hit() {}
-	void die() { speak_ms = 0; }
+	void die() {
+		speak_ms = 0;
+		anim = sprites::die;
+		anim_ms = dead_ms = 0;
+	}
 	health::brain<soldier> life;
 };
 
@@ -593,8 +602,11 @@ public:
 		for (int a = story::BOB; a < story::actors; a++) {
 			soldier & s = cast_[a];
 			s.life.think(static_cast<int32_t>(dt_ms));
-			if (s.here && s.life.dead)
+			if (s.here && s.life.dead) { // falling, then lying there
 				park(s.physical);
+				s.anim_ms += dt_ms;
+				s.dead_ms = s.dead_ms < soldier_gone_ms ? s.dead_ms + dt_ms : soldier_gone_ms;
+			}
 			if (!s.here || s.life.dead)
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
@@ -653,8 +665,17 @@ public:
 		};
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
-			if (s.here && !s.life.dead && s.sheet >= 0)
+			if (!s.here || s.sheet < 0 || (s.life.dead && s.dead_ms >= soldier_gone_ms))
+				continue;
+			if (!s.life.dead) {
 				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
+				continue;
+			}
+			// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
+			const int z_yaw = ((s.yaw >> 8) - model_facing) & 1023;
+			const int32_t at[3] = { s.pos[0] + mul(soldier_fall_forward, cos1024(z_yaw)),
+				                    s.pos[1] + mul(soldier_fall_forward, sin1024(z_yaw)), s.pos[2] };
+			add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms, true), s.yaw >> 8, at);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			const darkling_body & d = darklings_[i];
