@@ -256,3 +256,7 @@ overcast_cover_map_was_place={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+overcast_viewer={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
