@@ -87,18 +87,23 @@ const uint8_t * step_cmap[max_steps] EWRAM_BSS;
 
 alignas(4) uint8_t ybuf[renderer::width] IWRAM_DATA; // per column, the top row of ground drawn so far
 
-// The depths watched (map units), the order to keep them in, and each one's ybuf when the
-// ground reached it. drawn: this frame's draw has kept them.
-int32_t watched_z[max_watched] EWRAM_BSS;
+// The depths watched (map units), where each wants its columns of ybuf, and the order to keep
+// them in.
+struct watched {
+	int32_t z;
+	uint8_t * out;
+	uint8_t x0, x1;
+};
+watched watches[max_watched] EWRAM_BSS;
 uint8_t watch_order[max_watched] EWRAM_BSS;
-alignas(4) uint8_t watched_tops[max_watched][renderer::width] EWRAM_BSS;
 int num_watched EWRAM_BSS;
-bool drawn EWRAM_BSS;
 
 // Keeps ybuf for each watched depth from next on that is under z: the ground nearer than it.
 COLD int keep_tops(int next, int32_t z) {
-	for (; next < num_watched && watched_z[watch_order[next]] <= z; next++)
-		memcpy(watched_tops[watch_order[next]], ybuf, sizeof ybuf);
+	for (; next < num_watched && watches[watch_order[next]].z <= z; next++) {
+		const watched & w = watches[watch_order[next]];
+		memcpy(w.out, ybuf + w.x0, w.x1 - w.x0);
+	}
 	return next;
 }
 
@@ -404,21 +409,18 @@ COLD void set_view(int rows, int focal) {
 
 uint8_t sky_index() { return g ? g->sky : 0; }
 
-// A cell short of the depth: the cells are flat, and the one a thing stands in, or the next, can
-// be higher than the smooth ground it was placed on.
-COLD int watch(int32_t z) {
+// A cell short of the depth: the cells are drawn flat, but things stand on the smooth floor
+// the walk traces, which the cell they stand in, or the next, can be higher than.
+COLD bool watch(int32_t z, uint8_t * out, int x0, int x1) {
+	memset(out, renderer::max_rows, x1 - x0); // until draw, if it runs: nothing hides
 	if (num_watched == max_watched)
-		return -1;
-	watched_z[num_watched] = (z >> 16) - (g ? g->cell >> 16 : 0);
-	return num_watched++;
+		return false;
+	watches[num_watched++] = watched { (z >> 16) - (g ? g->cell >> 16 : 0), out, static_cast<uint8_t>(x0),
+		                               static_cast<uint8_t>(x1) };
+	return true;
 }
 
-COLD const uint8_t * tops(int k) { return drawn && k >= 0 && k < num_watched ? watched_tops[k] : nullptr; }
-
-COLD void unwatch() {
-	num_watched = 0;
-	drawn = false;
-}
+COLD void unwatch() { num_watched = 0; }
 
 COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	stats = draw_stats {};
@@ -429,11 +431,11 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 	// or past it.
 	for (int k = 0; k < num_watched; k++) {
 		int j = k;
-		for (; j > 0 && watched_z[watch_order[j - 1]] > watched_z[k]; j--)
+		for (; j > 0 && watches[watch_order[j - 1]].z > watches[k].z; j--)
 			watch_order[j] = watch_order[j - 1];
 		watch_order[j] = static_cast<uint8_t>(k);
 	}
-	int next = keep_tops(0, first_z - 1);
+	int next = 0;
 	int32_t fx = sin_q14[(yaw & 1023) + 256], fyw = sin_q14[yaw & 1023]; // forward, Q14
 	int32_t rx = fyw, ry = -fx; // right, as render.cpp's camera
 	// The camera in cells, Q16, kept over the island (inside the margin of water), where every
@@ -479,7 +481,6 @@ COLD int draw(uint16_t * fb, const int32_t cam[3], int yaw, int cy) {
 #endif
 	}
 	keep_tops(next, INT32_MAX); // past the last line: all the ground is nearer
-	drawn = true;
 	stats.steps = num_steps;
 	int top = vh;
 	for (int x = 0; x < renderer::width; x++)

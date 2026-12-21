@@ -36,7 +36,7 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `src/platform.h` | what the game needs of a machine (above) | both, each filling it in |
 | `src/walk.cpp`, `walk.h` | the player between frames, and the walk's check (`walk::script_hash`, WALK_HASH) | both, and the PC's checks |
 | `src/render.cpp`, `render.h`, `map.h` | the renderer and the map blob's layout | both (`RENDER_DEPTH` on the calculator) |
-| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA uses `gba/src/ground_arm.s`), and for the GBA's sprites the ground's top in each column nearer than a depth (`watch`, `tops`) | both (`GROUND_SMOOTH` on the calculator) |
+| `src/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA uses `gba/src/ground_arm.s`), and for the GBA's sprites the ground's top in each column nearer than a depth (`watch`) | both (`GROUND_SMOOTH` on the calculator) |
 | `src/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
 | `src/flight.h` | turning, looking and flying | the game |
 | `src/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame | the walk |

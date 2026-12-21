@@ -13,7 +13,7 @@
 //
 // The island's ground is drawn after the walk, front to back in lines of equal depth, into what the
 // walk left undrawn. It keeps, for each sprite's depth, each column's top row of the ground nearer
-// than the sprite (ground.h's watch and tops), and below that row the sprite doesn't show: hills
+// than the sprite (ground.h's watch), and below that row the sprite doesn't show: hills
 // hide what is behind them.
 #pragma once
 #include "sprites.h"

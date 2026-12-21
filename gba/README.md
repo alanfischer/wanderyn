@@ -93,10 +93,11 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
 - **Hidden by hills.** The island's ground is drawn after the walk, into what the walls left,
   front to back in lines of equal depth, keeping each column's top row so far. For each sprite
-  it keeps a copy of those tops from just before the first line at the sprite's depth, less a
-  cell (`renderer::ground::watch`, `tops`). Below that row in a column, nearer ground hides
-  the sprite. The cell's slack is there because the GBA's ground cells are flat, and the cell a
-  thing stands in can be higher than the smooth ground it was placed on.
+  it keeps a copy of those tops, across the sprite's columns and after its mask, from just
+  before the first line at the sprite's depth, less a cell (`renderer::ground::watch`). Below
+  that row in a column, nearer ground hides the sprite. The cell's slack is there because the
+  GBA's ground cells are drawn flat, while things stand on the smooth floor the walk traces,
+  which the cell they stand in can be higher than.
 
 ![The props in mGBA, each kind on each map from four sides: the island's sword, tall torch, lifeboat, oar, candle (Bob's), book and torch, then the cathedral's torch, tall torch and crossbow](docs/props.png)
 
@@ -104,8 +105,8 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
 IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 247 KB of its 256 KB (9 KB free). 80 KB of it is for the textures, which
-are copied there when a map loads if they fit (the cathedral's and the island's do), and 15 KB
+(`src/gba.ld`): about 244 KB of its 256 KB (12 KB free). 80 KB of it is for the textures, which
+are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
 for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
 

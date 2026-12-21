@@ -1397,6 +1397,7 @@ COLD void render(const camera & c, uint16_t * target) {
 		frame = 1;
 	}
 	prof_last = clock();
+	ground::unwatch(); // the sprites' depths are this frame's (ground.h's watch)
 	for (int i = 0; i < 3; i++)
 		cam[i] = c.pos[i];
 	int32_t sy = sinq(c.yaw), cyaw = cosq(c.yaw), sp = sinq(c.pitch), cp = cosq(c.pitch);

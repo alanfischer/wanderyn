@@ -26,7 +26,9 @@ struct shown {
 	sprites::placed at; // set when its leaf is reached
 	int x0, x1, y0, y1; // its cell on the frame, in columns and rows, clipped
 	int mask; // its rows' first word in pool, or -1: not reached, not drawn
-	int ground; // its depth's number with the ground (ground.h's watch), or -1
+	// After its mask in pool: for each of its columns, the top row of the ground nearer than it
+	// (ground.h's watch). From there down the ground hides it.
+	const uint8_t * tops;
 };
 shown list[max_shown];
 int count;
@@ -160,12 +162,14 @@ void reached(int l) {
 		s.x1 = s.x1 > renderer::width ? renderer::width : s.x1;
 		s.y0 = s.y0 < 0 ? 0 : s.y0;
 		s.y1 = s.y1 > rows ? rows : s.y1;
-		const int words = (s.y1 - s.y0) * row_words;
-		if (s.x0 >= s.x1 || s.y0 >= s.y1 || pool_used + words > pool_words)
+		const int words = (s.y1 - s.y0) * row_words, top_words = (s.x1 - s.x0 + 3) / 4;
+		if (s.x0 >= s.x1 || s.y0 >= s.y1 || pool_used + words + top_words > pool_words)
 			continue;
 		s.mask = pool_used;
-		pool_used += words;
-		s.ground = renderer::ground::watch(s.at.z);
+		uint8_t * tops = reinterpret_cast<uint8_t *>(pool + s.mask + words);
+		renderer::ground::watch(s.at.z, tops, s.x0, s.x1);
+		s.tops = tops;
+		pool_used += words + top_words;
 		for (int y = s.y0; y < s.y1; y++) {
 			uint32_t * row = pool + s.mask + (y - s.y0) * row_words;
 			for (int w = 0; w < row_words; w++)
@@ -194,16 +198,17 @@ struct plot_base {
 	uint16_t * fb;
 	const uint32_t * mask;
 	int y0;
-	const uint8_t * tops; // the ground nearer than the sprite: a column's top row, or nullptr
+	const uint8_t * tops; // shown's, from column x0
+	int x0;
 	uint16_t * col;
 	int word;
 	uint32_t bit;
-	int top; // this column's: from here down the ground hides the sprite
+	int top; // this column's
 	void column(int x) {
 		col = fb + x;
 		word = x >> 5;
 		bit = 1u << (x & 31);
-		top = tops ? tops[x] : renderer::max_rows;
+		top = tops[x - x0];
 	}
 	bool open_at(int y) const { return y < top && (mask[(y - y0) * row_words + word] & bit); }
 };
@@ -228,14 +233,13 @@ struct plot_light : plot_base {
 
 void ahead(const sprites::item * items, int n) {
 	unwatch();
-	renderer::ground::unwatch();
 	pool_used = 0;
 	renderer::leaf_reached = reached;
 	for (int i = 0; i < n && count < max_shown; i++) {
 		const int leaf = leaf_of(items[i].feet);
 		if (leaf <= 0)
 			continue;
-		list[count++] = shown { items[i], leaf, {}, 0, 0, 0, 0, -1, -1 };
+		list[count++] = shown { items[i], leaf, {}, 0, 0, 0, 0, -1, nullptr };
 		renderer::watch_leaf(leaf, true);
 	}
 }
@@ -249,7 +253,7 @@ void draw(uint16_t * fb) {
 		if (s.mask < 0 || !f || !sprites::info_of(s.it.sheet, info))
 			continue;
 		const int step = (renderer::fog_of(s.at.z) * fog_steps + 128) >> 8;
-		const plot_base base { fb, pool + s.mask, s.y0, renderer::ground::tops(s.ground), nullptr, 0, 0, 0 };
+		const plot_base base { fb, pool + s.mask, s.y0, s.tops, s.x0, nullptr, 0, 0, 0 };
 		if (info.flags & sprites::flag_add) {
 			plot_light p { base, {}, {}, {} };
 			const int keep = 256 - step * 256 / fog_steps; // a fire's light fades in the fog
