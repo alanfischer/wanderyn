@@ -105,7 +105,7 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
 IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 244 KB of its 256 KB (12 KB free). 80 KB of it is for the textures, which
+(`src/gba.ld`): about 255 KB of its 256 KB (1 KB free). 80 KB of it is for the textures, which
 are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
 for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
@@ -149,3 +149,11 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 2. **Sound**: the GBA has it, unlike the calculator. The story's `say` and `play` commands already
    name the line and the music; the GBA could play the recordings rather than show captions.
 3. **The rest of the game** goes into `native/src/game.cpp`, for both builds at once.
+4. **The darklings' line of sight is slow.** Since the darklings and the golem came in, a frame
+   takes about 60% more CPU than before (`make check` emulates 39,220 frames, against 24,135
+   without them). The cast's step is about 59 ms a frame, and most of it is
+   `darkling_brain.gd`'s `sees_target()`: `troupe::clear_line()` samples
+   `renderer::point_leaf` every 8 units, about 150 µs each, for every idle or chasing darkling,
+   every frame. The bodies add about 11%. The fix (one trace through the hulls, or a check every
+   few frames) changes when a darkling notices the player, so it must change in
+   `darkling_brain.gd` for Godot too, and the brain tests, the simulator and `make check` follow.
