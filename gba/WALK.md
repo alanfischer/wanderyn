@@ -10,7 +10,7 @@ ROM:
 - the renderer (0a, [README.md](README.md));
 - the hull trace in fixed16 (0b, [TRACE.md](TRACE.md));
 - a player moved through that trace by GoldSrc's player move, ported to fixed16 (pmove-godot's
-  `src/pmove.h`), its traces going through a hop::lite world (its `src/pmove_lite.h`) whose
+  `src/pmove.h`), its traces going through a hop::lite world (its `src/pmove_world.h`) whose
   traceable is the level
   (`../native/src/lite_world.h`).
 
@@ -96,8 +96,8 @@ pmove-godot's `src/pmove.h` (in `extern/pmove-godot`, shared with Wizard Wars) i
 library's GDScript walk, which the game runs, in integers.
 
 **It knows nothing of the level.** pmove asks a world to trace the player's box, to probe with a
-point, and whether a point is in water. The world is hop's: `walk_world::world`
-(`../native/src/walk_world.h`), over a `hop::lite` world (or full hop's simulator, the same calls)
+point, and whether a point is in water. The world is hop's: pmove-godot's `pmove_world::world`
+(`extern/pmove-godot/src/pmove_world.h`), over a `hop::lite` world (or full hop's simulator, the same calls)
 whose traceable is the level (`../native/src/lite_world.h`: hop-godot's lite traceables
 for the hulls, and on the island the ground), with the player a body in it. So creatures and crates in that world block
 the player as the walls do ([PHYSICS.md](PHYSICS.md)). In the walk ROM the player's is the only
@@ -453,8 +453,7 @@ tick.
 | Path | What |
 |---|---|
 | `extern/pmove-godot/src/pmove.h` | the player move, in fixed16, over any world |
-| `../native/src/walk_world.h` | pmove's world: its traces through a `hop::lite` world or full hop's, and the player's body in it, written once against the calls the two share |
-| `extern/pmove-godot/src/pmove_lite.h` | the units and the trace results `walk_world.h` uses |
+| `extern/pmove-godot/src/pmove_world.h` | pmove's world: its traces through a `hop::lite` world or full hop's, and the player's body in it, written once against the calls the two share |
 | `../native/src/walk_script.h` | the scripted player, and Wanderyn's player's speeds |
 | `../native/src/lite_world.h` | the level: hop-godot's `hop::lite` traceables (hulls and ground, and what is water), given this map |
 | `../native/src/walk_player.h` | the player's world and tick, the eye between ticks, the ticks due a frame: shared with the fx-CG50 port |

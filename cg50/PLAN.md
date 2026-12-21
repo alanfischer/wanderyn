@@ -24,7 +24,7 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 |---|---|
 | `native/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
 | `native/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop is unchanged |
-| pmove (`src/pmove.h`, `src/pmove_lite.h`) | **As is**, in the game's walk (`native/src/walk.cpp`) |
+| pmove (`src/pmove.h`, `src/pmove_world.h`) | **As is**, in the game's walk (`native/src/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
 | `native/tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
 | `native/tools/convert_hulls.py` | **Done:** `--big-endian` |
