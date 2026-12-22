@@ -9,7 +9,7 @@ frame 1600: story step 12
 frame 1900: story step 14
 frame 2200: story step 16
 frame 2300: story step 17
-frame 2400: story step 18
+frame 2400: story step 20
 frame 2470: story step 20
 frame 2600: story step 21
 frame 3000: story step 23

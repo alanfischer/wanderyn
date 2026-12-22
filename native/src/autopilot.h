@@ -3,11 +3,11 @@
 // game::autopilot_view shows: the oar by the lifeboat; Bob, kept near while he talks and walks;
 // Jeff and Fred, the same; any darkling that comes near, struck with what it holds; the cellar,
 // which takes it into the cathedral; there the crossbow, the golem, shot from a distance, the
-// portal it leaves, and the credits, a press a screen. It counts time in 30ths of a second, the
-// PC simulator's frames (its `play` mode, cg50/sim, whose clock moves 1/30 s a frame); where a
-// frame takes longer, as on the GBA in its demo ROM (gba/src/demo_gba.h, at the GBA's own speed),
-// its waits are the same in time, and it lines up with what it aims at as near as a frame's turn
-// lets it. Both make demo videos.
+// portal it leaves, and the credits, a press a screen. It counts time in 30ths of a second. It
+// plays the game's ticks (each_tick, for game::drive), so that it plays the same game on every
+// machine at any frame rate: the PC simulator's `play` mode (cg50/sim) and the GBA's demo ROM
+// (gba/src/demo_gba.h, at the GBA's own speed), which both make demo videos and log the same
+// lines (line()) each second of the game.
 //
 // Included by one file of a program alone.
 #pragma once
@@ -17,6 +17,7 @@
 
 #include "angle.h"
 #include "game.h"
+#include "hud.h"
 #include "platform.h"
 #include "story.h"
 
@@ -295,6 +296,45 @@ uint32_t actions(int frame_no) {
 	}
 	memcpy(last_pos, v.eye, sizeof last_pos);
 	return a;
+}
+
+const char * second_goal = ""; // goal_name for the tick of the last whole second
+
+// The actions for the game's next tick (game::drive), at its time in 30ths of a second.
+inline uint32_t each_tick() {
+	const uint32_t a = actions(static_cast<int>(game::ticks_run() * 3 / 2));
+	if ((game::ticks_run() + 1) % 20 == 0)
+		second_goal = goal_name;
+	return a;
+}
+
+// What a run logs after a whole second of the game, into out (room for 160): the tick, the
+// world's hash after it, and where the game and the autopilot were then. False if no second has passed
+// since the last line (*last, the tick it logged).
+inline bool line(char * out, uint32_t * last) {
+	const game::second & v = game::last_second();
+	const uint32_t tick = v.tick;
+	const uint64_t h = v.hash;
+	if (tick == *last)
+		return false;
+	*last = tick;
+	char num[12], hex[17];
+	for (int i = 0; i < 16; i++)
+		hex[i] = "0123456789abcdef"[(h >> (60 - 4 * i)) & 15];
+	hex[16] = 0;
+	char * p = hud::cat(hud::cat(out, "tick "), hud::utoa(tick, num));
+	p = hud::cat(hud::cat(p, ": "), hex);
+	p = hud::cat(hud::cat(p, " level "), hud::utoa(v.level, num));
+	p = hud::cat(hud::cat(p, " step "), story::Step_names[v.step]);
+	p = hud::cat(hud::cat(p, " goal "), second_goal);
+	p = hud::cat(hud::cat(p, " held "), v.held ? v.held : "-");
+	p = hud::cat(p, " at");
+	for (int i = 0; i < 3; i++) {
+		const int32_t c = v.eye[i] >> 16;
+		p = hud::cat(hud::cat(p, c < 0 ? " -" : " "), hud::utoa(static_cast<uint32_t>(c < 0 ? -c : c), num));
+	}
+	hud::cat(hud::cat(p, " yaw "), hud::utoa(v.yaw, num));
+	return true;
 }
 
 } // namespace autopilot

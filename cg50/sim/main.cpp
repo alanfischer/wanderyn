@@ -12,9 +12,12 @@
 // `props`, it flies to look at each kind of prop on each map. With `darklings`, it walks: picks up
 // the oar, stands near a darkling that waits for the player, and fights it when it comes. With
 // `crossbow`, it picks up the cathedral's crossbow and fires two bolts; with `golem`, it picks it
-// up and fights the golem with it.
+// up and fights the golem with it. With `ticks`, it stands still where a darkling comes for it
+// (`ticks golem`: before the golem, which throws rocks), for 1200 ticks of the world, and prints
+// the world's hash after each frame's last tick: the same at any frame rate. SIM_FRAME_US sets the
+// frame's length (1/30 s); with SIM_JITTER each frame is from half that to half as long again.
 //
-//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow|golem]
+//   cg50_sim ISLAND.bin ISLAND_HULLS.bin CATHEDRAL.bin CATHEDRAL_HULLS.bin RESOURCES.res OUTDIR [story|props|darklings|crossbow|golem|ticks [golem]]
 #include <stdio.h>
 #include <stdlib.h>
 #include <iterator>
@@ -268,6 +271,13 @@ bool props_flying = false; // F4 pressed since the last map
 std::vector<uint8_t> pack; // the resource pack, read whole
 
 
+// The `ticks` mode: put at frame 0, before the first tick, then no keys.
+const put ticks_darkling_puts[] = { { 0, { -1760, -1024, 200 }, 512 } };
+const put ticks_golem_puts[] = { { 0, { 1424, 680, 530 }, 256 } };
+bool ticks_mode = false, ticks_golem = false;
+uint32_t frame_len_us = 33333, jitter_seed = 0;
+uint32_t last_tick_logged = 0;
+
 // The `play` mode: the whole game played by the autopilot (native/src/autopilot.h, the GBA demo's
 // too), its goal logged; sim/demo.sh makes a video of it.
 bool play_mode = false;
@@ -306,8 +316,22 @@ void update() {
 			snprintf(path, sizeof path, "%s/frame%03d.ppm", out_dir, frame_no);
 			write_ppm(path);
 		}
+	if (play_mode) {
+		char line[160];
+		if (autopilot::line(line, &last_tick_logged))
+			printf("%s\n", line);
+	}
+	if (ticks_mode && game::ticks_run() != last_tick_logged) {
+		last_tick_logged = game::ticks_run();
+		printf("tick %u: %016llx\n", last_tick_logged, static_cast<unsigned long long>(game::world_hash()));
+	}
 	frame_no++;
-	clock_us += 33333;
+	uint32_t len = frame_len_us;
+	if (jitter_seed) {
+		jitter_seed = jitter_seed * 1103515245u + 12345u;
+		len = frame_len_us / 2 + (jitter_seed >> 8) % (frame_len_us + 1);
+	}
+	clock_us += len;
 }
 } // namespace cg50
 
@@ -334,8 +358,10 @@ uint32_t keys() {
 		}
 		return 0;
 	}
-	if ((crossbow_mode || golem_mode) && frame_no == 0)
+	if ((crossbow_mode || golem_mode || ticks_golem) && frame_no == 0)
 		game::enter(game::cathedral);
+	if (ticks_mode && game::ticks_run() >= 1200)
+		return key_exit;
 	for (const put & p : run.puts)
 		if (p.frame == frame_no) {
 			int32_t eye[3];
@@ -355,17 +381,8 @@ namespace platform {
 uint32_t actions() {
 	if (!play_mode)
 		return actions_of(keys());
-	const uint32_t a = autopilot::actions(frame_no);
-	if (frame_no % (getenv("SIM_LOG_EVERY") ? atoi(getenv("SIM_LOG_EVERY")) : 30) == 0) {
-		game::autopilot v;
-		game::autopilot_view(v);
-		char dk[32];
-		game::darklings(dk, sizeof dk);
-		printf("frame %d: level %d step %s goal %s at %d %d %d yaw %d pitch %d held %s darklings %s\n", frame_no,
-		       game::current_level(), story::Step_names[v.step], autopilot::goal_name, v.eye[0] >> 16, v.eye[1] >> 16,
-		       v.eye[2] >> 16, v.yaw, v.pitch, v.held ? v.held : "-", dk);
-	}
-	return a;
+	game::drive(autopilot::each_tick); // the frame's own keys: none
+	return 0;
 }
 uint32_t ticks() { return clock_us; }
 uint32_t ticks_to_us(uint32_t t) { return t; }
@@ -392,6 +409,14 @@ int main(int argc, char ** argv) {
 	crossbow_mode = argc > 7 && std::string(argv[7]) == "crossbow";
 	golem_mode = argc > 7 && std::string(argv[7]) == "golem";
 	play_mode = argc > 7 && std::string(argv[7]) == "play";
+	ticks_mode = argc > 7 && std::string(argv[7]) == "ticks";
+	ticks_golem = ticks_mode && argc > 8 && std::string(argv[8]) == "golem";
+	if (getenv("SIM_FRAME_US"))
+		frame_len_us = static_cast<uint32_t>(atoi(getenv("SIM_FRAME_US")));
+	if (getenv("SIM_JITTER"))
+		jitter_seed = 1;
+	if (ticks_mode)
+		run = { {}, ticks_golem ? all(ticks_golem_puts) : all(ticks_darkling_puts), {} };
 	if (play_mode)
 		run = { {}, {}, {} };
 	if (story_mode)
@@ -412,7 +437,7 @@ int main(int argc, char ** argv) {
 	while (game::frame()) {
 	}
 	printf("%d frames, the cathedral entered at frame %d\n", frame_no, entered);
-	if (story_mode || play_mode || props_mode || darkling_mode || crossbow_mode || golem_mode)
+	if (story_mode || play_mode || props_mode || darkling_mode || crossbow_mode || golem_mode || ticks_mode)
 		return 0;
 	// The GBA walk's check, on each map: its scripted player, 1200 ticks from the start.
 	if (!walk::init(island.data(), island_hulls.data()))

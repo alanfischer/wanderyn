@@ -128,6 +128,7 @@ constexpr weapon_kind weapon_kinds[] = {
 // or puff of smoke (a rock's) shows a while.
 struct bolt {
 	int32_t pos[3] {}; // Q16 map units: its tip
+	int32_t was[3] {}; // pos at the tick before, to draw it between
 	int32_t vel[3] {}; // Q16 map units a second
 	int32_t damage = 0; // thousandths, the crossbow's
 	uint32_t age_ms = 0; // flying, or since it burst
@@ -152,6 +153,7 @@ struct soldier {
 	bool here = false;
 	int sheet = -1;
 	int32_t pos[3] {}; // the feet, Q16 map units
+	int32_t was[3] {}; // pos at the tick before, to draw him between
 	int yaw = 0; // 1024 to a turn, Q8 (yaw >> 8 is the renderer's)
 	story::Point going = story::no_point;
 	story::Actor facing = story::nobody; // turns to them while standing
@@ -188,6 +190,7 @@ struct darkling_body {
 	bool hidden = false; // waiting unseen
 	int sheet = -1;
 	int32_t pos[3] {}, spawn[3] {}; // the feet, Q16 map units
+	int32_t was[3] {}; // pos at the tick before, to draw it between
 	int32_t vel[3] {}; // Q16 map units a second
 	int yaw = 0; // 1024 to a turn, Q8
 	bool gravity = true, floor = false, wall = false; // floor and wall: the last move's
@@ -266,6 +269,7 @@ struct golem_body {
 	bool here = false; // on this map
 	int sheet = -1;
 	int32_t pos[3] {}; // the feet, Q16 map units
+	int32_t was[3] {}; // pos at the tick before, to draw it between
 	int32_t vel[3] {}; // Q16 map units a second
 	int yaw = 0; // 1024 to a turn, Q8
 	body physical;
@@ -473,6 +477,27 @@ public:
 		out[n] = 0;
 		return n;
 	}
+	// A hash of everyone's state, h on (FNV-1a): where each body is and faces, its brain's state
+	// and its health, the bolts, the dice and the clock. For the simulator's check that the world
+	// ticks the same at any frame rate.
+	uint64_t hash(uint64_t h) const {
+		auto mix = [&](int64_t v) {
+			for (int i = 0; i < 8; i++, v >>= 8)
+				h = (h ^ static_cast<uint8_t>(v)) * 1099511628211ull;
+		};
+		auto mix3 = [&](const int32_t * v) { mix(v[0]), mix(v[1]), mix(v[2]); };
+		for (const soldier & s : cast_)
+			mix3(s.pos), mix(s.yaw), mix(s.life.health), mix(s.anim_ms);
+		for (int i = 0; i < num_darklings_; i++) {
+			const darkling_body & d = darklings_[i];
+			mix3(d.pos), mix(d.yaw), mix(d.here), mix(d.mind.state), mix(d.life.health), mix(d.anim_ms);
+		}
+		mix3(golem_.pos), mix(golem_.yaw), mix(golem_.mind.state), mix(golem_.life.health);
+		for (const bolt & b : bolts_)
+			mix3(b.pos), mix(b.flying), mix(b.age_ms);
+		mix(held_), mix(swing_ms_), mix(seed_), mix(clock_ms_);
+		return h;
+	}
 	// The nearest live darkling (shown) or golem within reach map units across the ground that an
 	// eye at eye can see: nothing of the level, the ground or another body between it and the
 	// foe's chest, which goes into out. False if none. For the autopilot: the farther aren't
@@ -583,8 +608,16 @@ public:
 					props_[i].shown = true;
 	}
 
-	// dt_ms on: walking, turning, speaking, animating. f: where everyone and every point is.
+	// One tick of dt_ms on: walking, turning, speaking, animating. f: where everyone and every
+	// point is. Where each was before it is kept, for visible() to draw them between.
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
+		for (soldier & s : cast_)
+			memcpy(s.was, s.pos, sizeof s.was);
+		for (int i = 0; i < num_darklings_; i++)
+			memcpy(darklings_[i].was, darklings_[i].pos, sizeof darklings_[i].was);
+		memcpy(golem_.was, golem_.pos, sizeof golem_.was);
+		for (bolt & b : bolts_)
+			memcpy(b.was, b.pos, sizeof b.was);
 		clock_ms_ += dt_ms;
 		facts_ = &f;
 		if (world_ && world_gen_ != world_made_) // the world is new: everyone's body in it again
@@ -646,20 +679,39 @@ public:
 	// spots (four to a flying bolt), and what the player holds.
 	static constexpr int max_visible = story::actors + max_props + max_darklings + 1 + 4 * max_bolts + 1;
 
+	// Where to draw what was at was a tick ago and is at now: a (Q16) of the way between; or at now
+	// if it went further than anything goes in a tick (it was put there: it came, or a bolt flew
+	// from a new place).
+	static void between(const int32_t was[3], const int32_t now[3], int32_t a, int32_t out[3]) {
+		int64_t d[3];
+		for (int i = 0; i < 3; i++) {
+			d[i] = int64_t(now[i]) - was[i];
+			if (d[i] > 2 * metre || d[i] < -2 * metre) {
+				memcpy(out, now, 3 * sizeof out[0]);
+				return;
+			}
+		}
+		for (int i = 0; i < 3; i++)
+			out[i] = was[i] + static_cast<int32_t>((d[i] * a) >> 16);
+	}
+
 	// The soldiers', darklings', golem's and props' sprites as seen from eye, the farthest first,
 	// then the bolts' and rocks' spots, and last what the player holds, on the screen (held,
 	// swinging through its attack while a use lasts), into out (room for max_visible): what the
 	// platform draws with the frame (platform.h's sprites_ahead). Returns how many.
-	int visible(const int32_t eye[3], sprites::item * out) const {
+	//
+	// a (Q16): how far the frame is from the tick before to the last, each body drawn that far
+	// between where it was and where it is.
+	int visible(const int32_t eye[3], int32_t a, sprites::item * out) const {
 		struct item {
 			int sheet, column, yaw;
-			const int32_t * pos;
+			int32_t pos[3];
 			int64_t dist;
 		} items[story::actors + max_props + max_darklings + 1];
 		int n = 0;
 		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
 			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
-			const item it { sheet, column, yaw, pos, (dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) };
+			item it { sheet, column, yaw, { pos[0], pos[1], pos[2] }, (dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) };
 			int i = n++;
 			for (; i > 0 && items[i - 1].dist < it.dist; i--)
 				items[i] = items[i - 1];
@@ -669,23 +721,31 @@ public:
 			const soldier & s = cast_[a];
 			if (!s.here || s.sheet < 0 || (s.life.dead && s.dead_ms >= soldier_gone_ms))
 				continue;
+			int32_t pos[3];
+			between(s.was, s.pos, a, pos);
 			if (!s.life.dead) {
-				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, s.pos);
+				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, pos);
 				continue;
 			}
 			// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
 			const int z_yaw = ((s.yaw >> 8) - model_facing) & 1023;
-			const int32_t at[3] = { s.pos[0] + mul(soldier_fall_forward, cos1024(z_yaw)),
-				                    s.pos[1] + mul(soldier_fall_forward, sin1024(z_yaw)), s.pos[2] };
+			const int32_t at[3] = { pos[0] + mul(soldier_fall_forward, cos1024(z_yaw)),
+				                    pos[1] + mul(soldier_fall_forward, sin1024(z_yaw)), pos[2] };
 			add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms, true), s.yaw >> 8, at);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			const darkling_body & d = darklings_[i];
-			if (d.here && !d.hidden && d.sheet >= 0)
-				add(d.sheet, d.column(), d.yaw >> 8, d.pos);
+			if (d.here && !d.hidden && d.sheet >= 0) {
+				int32_t pos[3];
+				between(d.was, d.pos, a, pos);
+				add(d.sheet, d.column(), d.yaw >> 8, pos);
+			}
 		}
-		if (golem_.here && golem_.sheet >= 0)
-			add(golem_.sheet, golem_.column(), golem_.yaw >> 8, golem_.pos);
+		if (golem_.here && golem_.sheet >= 0) {
+			int32_t pos[3];
+			between(golem_.was, golem_.pos, a, pos);
+			add(golem_.sheet, golem_.column(), golem_.yaw >> 8, pos);
+		}
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
 				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
@@ -710,7 +770,9 @@ public:
 			o.glow = glow;
 			o.level = static_cast<int16_t>(level);
 		};
-		for (const bolt & b : bolts_)
+		for (const bolt & bt : bolts_) {
+			bolt b = bt;
+			between(bt.was, bt.pos, a, b.pos);
 			if (b.rock && b.flying) { // a grey rock, a fifth of a metre across
 				spot(b.pos, metre / 10, 0x7BCF);
 			} else if (b.rock && b.burst) { // its puff of smoke (the game's SmokeBallHL), growing and fading
@@ -726,6 +788,7 @@ public:
 				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / burst_ms);
 				spot(b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
 			}
+		}
 		if (held_ >= 0 && props_[held_].held_sheet >= 0) {
 			const prop & p = props_[held_];
 			sprites::item & o = out[n++];

@@ -233,12 +233,16 @@ maps' `WALK_HASH` match. The GBA stays on lite: the cart has no IWRAM left for f
 | EXIT | quit | |
 
 The walk is the GBA walk's player (`native/src/walk_player.h`), Wanderyn's numbers: run 10 m/s,
-walk 5, jump 6, gravity 1.5 g, 40 map units to the metre. It ticks 20 times a second, as on the
-GBA, and the camera is drawn between the last two ticks, so the frame rate isn't tied to the
-tick rate.
+walk 5, jump 6, gravity 1.5 g, 40 map units to the metre. The world ticks 20 times a second, as
+on the GBA: the player, the soldiers, the darklings, the golem, the bolts and the story, each tick
+with the keys of the frame it falls in. The frame is drawn between the last two ticks, everyone
+where they were between them, so the frame rate isn't tied to the tick rate, and the same keys
+tick by tick play the same game at any frame rate. `... OUTDIR ticks [golem]` checks it: standing
+before a darkling (or the golem) for 1200 ticks, it prints the world's hash after each frame's last
+tick, the same with any `SIM_FRAME_US` (the frame's length, 33333) and with `SIM_JITTER`.
 
 The top line shows frames a second, then R: the renderer's milliseconds a frame, and, walking,
-T: the milliseconds a player tick takes. Under it: the view, the mode, the CPU's clock and LIT
+T: the milliseconds a tick of the world takes. Under it: the view, the mode, the CPU's clock and LIT
 while the lightmaps are on. Those are the real numbers for this CPU: F6 and OPTN switch the clock
 and the lighting, so each one's cost shows.
 

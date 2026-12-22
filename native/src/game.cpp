@@ -1,6 +1,8 @@
 // See game.h. The flight is native/src/flight.h's, timed in microseconds. The walk is the shared
-// player (walk_player.h), through walk.h: the player ticks at 20 Hz and the camera is drawn between
-// the last two ticks. Everything of the machine is platform.h's: the frame and its views, the
+// player (walk_player.h), through walk.h. The world ticks at 20 Hz, whatever the frame rate: the
+// player's look, walk or flight, the cast (cast.h) and the story, each tick with the keys held in
+// the frame it falls in, so that the same keys tick by tick play out the same on every machine.
+// The frame is drawn between the last two ticks: the camera, and the cast where they were. Everything of the machine is platform.h's: the frame and its views, the
 // actions, the clock, the resource pack, the credits' pictures. On the GBA this file's variables
 // are in EWRAM (gba.ld).
 #include "game.h"
@@ -41,6 +43,15 @@ bool fast_cpu = true; // the CPU's clock fast, where the machine has a choice (a
 [[maybe_unused]] bool lit = true; // the maps' lightmaps, where they have them (act_light toggles)
 renderer::camera cam;
 flight::aim aim; // finer than cam's yaw and pitch
+// cam and aim are the last tick's. The tick before's, to draw between them: the aim, and flying,
+// the camera's place (walking, walk.h keeps the player's).
+flight::aim aim_before;
+int32_t flown_before[3];
+uint32_t pressed_unticked; // presses since the last tick, for the next
+uint32_t ticks_so_far;
+uint32_t (*each_tick)() = nullptr; // each tick's keys, if not the frame's (drive)
+uint32_t tick_held_before; // each_tick's keys at the tick before, for presses
+second second_now; // the last whole second's
 // In the cathedral, the next camera steps through these of its cameras (its busiest views), then
 // the rest.
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
@@ -52,7 +63,7 @@ uint32_t held_before; // actions held last frame, for presses
 // The last frame's times, for the HUD.
 struct frame_info {
 	uint32_t frame_us, render_us;
-	uint32_t tick_us; // the player's tick, walking (the last frame's mean)
+	uint32_t tick_us; // a tick of the world (the last frame's mean)
 } info;
 uint32_t fps_frames, fps_us, shown_fps10 = 0; // fps averaged over half a second
 bool flying = false; // walking by default
@@ -60,8 +71,7 @@ uint32_t tick_acc_us; // time not yet ticked
 
 using namespace platform;
 
-// Looking up and down, and turning. dt_us here and below is the frame's time, at most a quarter
-// second.
+// Looking up and down, and turning, for dt_us.
 void look(uint32_t k, uint32_t dt_us) {
 	const int32_t turn = flight::turn_for<1000000>(dt_us);
 	if (k & (act_look_up | act_look_down))
@@ -77,17 +87,10 @@ void fly(uint32_t k, uint32_t dt_us) {
 	flight::fly(cam, flight::step_for<1000000>(dt_us), forward_of(k), side_of(k), flight::axis(k & act_rise, k & act_sink));
 }
 
-// Walking: the player's ticks due since the last frame (three at most), then the camera between
-// the last two.
-void walk_frame(uint32_t k, uint32_t dt_us) {
-	tick_acc_us += dt_us;
-	const int forward = forward_of(k), side = side_of(k);
-	const uint32_t t0 = ticks();
-	const int ran = walk_player::run_due(tick_acc_us, walk::tick_us, 3,
-	    [&] { walk::tick(cam.yaw, forward, side, (k & act_rise) != 0, !(k & act_walk)); });
-	if (ran)
-		info.tick_us = ticks_to_us(ticks() - t0) / ran;
-	walk::eye_between(walk_player::fraction_of(tick_acc_us, walk::tick_us), cam.pos);
+// The last tick's place and aim are the tick before's too: nothing to draw between, after a jump.
+void settle() {
+	aim_before = aim;
+	memcpy(flown_before, cam.pos, sizeof flown_before);
 }
 
 void draw_hud(renderer::pixel * fb) {
@@ -135,7 +138,8 @@ void land() {
 		aim = flight::aim { yaw << 8, 0 };
 		aim.onto(cam);
 	}
-	tick_acc_us = 0;
+	walk::eye_between(1 << 16, cam.pos);
+	settle();
 }
 
 void set_flying(bool f) {
@@ -144,6 +148,7 @@ void set_flying(bool f) {
 		land();
 	else
 		walk::park(); // nobody bumps into a player who isn't there
+	settle();
 }
 
 // The map's story points, for the story to see.
@@ -185,10 +190,11 @@ void show_credits(int screen) {
 			credits_data = load_resource(e[i]);
 }
 
-// A frame of the credits: a press, once a screen has faded in, goes on.
-void credits_frame(uint32_t pressed, uint32_t frame_us) {
-	credits_us += frame_us;
-	const uint32_t fade_us = 1000000;
+constexpr uint32_t fade_us = 1000000;
+
+// A tick of the credits: a press, once a screen has faded in, goes on.
+void credits_tick(uint32_t pressed) {
+	credits_us += walk::tick_us;
 	const bool ready = credits_us >= fade_us;
 	if (credits_screen <= 6 && ready && (pressed & (act_attack | act_next_camera | act_rise))) {
 		if (credits_screen < 6) {
@@ -200,12 +206,16 @@ void credits_frame(uint32_t pressed, uint32_t frame_us) {
 	} else if (credits_screen == 7 && ready) {
 		show_credits(8); // over: black
 	}
+}
+
+// The credits' frame: since_us after their last tick.
+void credits_frame(uint32_t since_us) {
 	const resources::image * im = reinterpret_cast<const resources::image *>(credits_data);
 	if (!im || im->magic != resources::kind_image || credits_screen > 7) {
 		show_picture(nullptr, 0);
 		return;
 	}
-	const uint32_t t = credits_us < fade_us ? credits_us : fade_us;
+	const uint32_t t = credits_us + since_us < fade_us ? credits_us + since_us : fade_us;
 	show_picture(im, static_cast<int>((credits_screen == 7 ? fade_us - t : t) * 256 / fade_us));
 }
 
@@ -355,6 +365,26 @@ int darklings(char * out, int size) { return troupe.darklings_report(out, size);
 
 const char * golem(int32_t & health) { return troupe.golem_report(health); }
 
+uint32_t ticks_run() { return ticks_so_far; }
+
+void drive(uint32_t (*keys)()) { each_tick = keys; }
+
+const second & last_second() { return second_now; }
+
+uint64_t world_hash() {
+	uint64_t h = 14695981039346656037ull;
+	auto mix = [&](int64_t v) {
+		for (int i = 0; i < 8; i++, v >>= 8)
+			h = (h ^ static_cast<uint8_t>(v)) * 1099511628211ull;
+	};
+	int32_t o[3];
+	walk::origin(o);
+	for (int i = 0; i < 3; i++)
+		mix(flying ? cam.pos[i] : o[i]);
+	mix(aim.yaw8), mix(aim.pitch8), mix(tale.get_step()), mix(level_now);
+	return troupe.hash(h);
+}
+
 bool in_credits() { return credits_screen != 0; }
 
 bool autopilot_view(autopilot & out) {
@@ -393,6 +423,7 @@ void place(const int32_t eye[3], int yaw) {
 	aim.onto(cam);
 	if (!flying)
 		land();
+	settle();
 }
 
 void jump_to(int i) {
@@ -400,6 +431,30 @@ void jump_to(int i) {
 	aim = flight::aim::of(cam);
 	if (!flying)
 		land();
+	settle();
+}
+
+// One tick of the world, with keys k held and pressed: flying or walking, the player's swing,
+// look and move, then the cast and the story.
+static void tick(uint32_t k, uint32_t pressed) {
+	aim_before = aim;
+	memcpy(flown_before, cam.pos, sizeof flown_before);
+	if (pressed & act_fly)
+		set_flying(!flying);
+	if ((pressed & act_attack) && !flying)
+		troupe.swing(cam.pos, cam.yaw, cam.pitch);
+	look(k, walk::tick_us);
+	if (flying) {
+		fly(k, walk::tick_us);
+	} else {
+		walk::tick(cam.yaw, forward_of(k), side_of(k), (k & act_rise) != 0, !(k & act_walk));
+		walk::eye_between(1 << 16, cam.pos);
+	}
+	if (tell_story(walk::tick_us)) { // into the cathedral, as the game does, holding what the player held
+		const char * held = troupe.held_name();
+		if (enter(cathedral))
+			troupe.carry(held);
+	}
 }
 
 bool frame() {
@@ -420,47 +475,81 @@ bool frame() {
 	held_before = k;
 	if (k & act_quit)
 		return false;
-	if (credits_screen) { // the game stands still behind them, as in story_manager.gd
-		credits_frame(pressed, info.frame_us);
+	if (!credits_screen) { // the frame's own keys: the view, the camera, the clock, the light
+		const int views = num_views();
+		for (int v = 0; v < views && v < 4; v++)
+			if (pressed & (act_view_0 << v))
+				set_view(v);
+		if (pressed & act_view_next)
+			set_view((view_index + 1) % views);
+		if (pressed & act_view_prev)
+			set_view((view_index + views - 1) % views);
+		if (pressed & act_next_camera)
+			next_camera();
+		if (pressed & act_clock)
+			fast_clock(fast_cpu = !fast_cpu);
+#ifdef RENDER_LIGHT
+		if (pressed & act_light)
+			renderer::set_lighting(lit = !lit);
+#endif
+	}
+	pressed_unticked |= pressed;
+	// The ticks due since the last frame, three at most (past that the game slows rather than the
+	// frame), each with the frame's keys or each_tick's. The credits tick too, the game standing
+	// still behind them, as in story_manager.gd.
+	tick_acc_us += info.frame_us < 250000 ? info.frame_us : 250000;
+	const uint32_t t0 = ticks();
+	int ran = 0;
+	while (tick_acc_us >= walk::tick_us) {
+		if (ran == 3) {
+			tick_acc_us %= walk::tick_us;
+			break;
+		}
+		tick_acc_us -= walk::tick_us;
+		ran++;
+		uint32_t tk = k, tp = pressed_unticked;
+		pressed_unticked = 0;
+		if (each_tick) {
+			tk = each_tick();
+			tp = tk & ~tick_held_before;
+			tick_held_before = tk;
+			if (tk & act_quit)
+				return false;
+		}
+		ticks_so_far++;
+		if (credits_screen)
+			credits_tick(tp);
+		else
+			tick(tk, tp);
+		if (ticks_so_far % 20 == 0) {
+			second_now = second { ticks_so_far, world_hash(), level_now, tale.get_step(), { cam.pos[0], cam.pos[1], cam.pos[2] },
+				                  cam.yaw, troupe.held_name() };
+		}
+	}
+	if (ran)
+		info.tick_us = ticks_to_us(ticks() - t0) / ran;
+	if (credits_screen) {
+		credits_frame(tick_acc_us);
 		return true;
 	}
-	const int views = num_views();
-	for (int v = 0; v < views && v < 4; v++)
-		if (pressed & (act_view_0 << v))
-			set_view(v);
-	if (pressed & act_view_next)
-		set_view((view_index + 1) % views);
-	if (pressed & act_view_prev)
-		set_view((view_index + views - 1) % views);
-	if (pressed & act_fly)
-		set_flying(!flying);
-	if (pressed & act_next_camera)
-		next_camera();
-	if (pressed & act_clock)
-		fast_clock(fast_cpu = !fast_cpu);
-#ifdef RENDER_LIGHT
-	if (pressed & act_light)
-		renderer::set_lighting(lit = !lit);
-#endif
-	if ((pressed & act_attack) && !flying)
-		troupe.swing(cam.pos, cam.yaw, cam.pitch);
-	const uint32_t dt_us = info.frame_us < 250000 ? info.frame_us : 250000; // a stall moves a quarter second
-	look(k, dt_us);
+
+	// The camera between the last two ticks.
+	const int32_t a = walk_player::fraction_of(tick_acc_us, walk::tick_us);
+	renderer::camera view = cam;
+	const flight::aim between { aim_before.yaw8 + static_cast<int32_t>((int64_t(aim.yaw8) - aim_before.yaw8) * a >> 16),
+		                        aim_before.pitch8 + static_cast<int32_t>((int64_t(aim.pitch8) - aim_before.pitch8) * a >> 16) };
+	between.onto(view);
 	if (flying)
-		fly(k, dt_us);
+		for (int i = 0; i < 3; i++)
+			view.pos[i] = flown_before[i] + static_cast<int32_t>((int64_t(cam.pos[i]) - flown_before[i]) * a >> 16);
 	else
-		walk_frame(k, dt_us);
-	if (tell_story(dt_us)) { // into the cathedral, as the game does, holding what the player held
-		const char * held = troupe.held_name();
-		if (enter(cathedral))
-			troupe.carry(held);
-	}
+		walk::eye_between(a, view.pos);
 
 	renderer::pixel * const fb = platform::frame();
-	sprites_ahead(shown, troupe.visible(cam.pos, shown));
-	uint32_t t0 = ticks();
-	renderer::render(cam, fb);
-	info.render_us = ticks_to_us(ticks() - t0);
+	sprites_ahead(shown, troupe.visible(view.pos, a, shown));
+	uint32_t t0r = ticks();
+	renderer::render(view, fb);
+	info.render_us = ticks_to_us(ticks() - t0r);
 	frame_drawn();
 	draw_hud(fb);
 	present();

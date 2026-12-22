@@ -20,7 +20,7 @@ attack with each use. See "Sprites" below.
 |---|---|
 | The ROM (`make`) | `build/wanderyn.gba`, 13.5 MB: the code, the island (1.9 MB, with the margin of sea its ARM ground loop reads into), the cathedral, their hulls, the sprites (386 KB, 281 KB of it the three soldiers), and the sound (10.5 MB: the four pieces of music, 10.1 MB, and the soldiers' lines) |
 | In mGBA (`make check`) | Runs four of the calculator simulator's scripts. The walk: from the lifeboat into the cathedral and along its corridor; the story takes the player into the cathedral at frame 142, the same frame as on the simulator, and the walk's hash on each map is the PC's and the calculator's: island `66e831e64361427f`, cathedral `eb31e322b54f5728`. The story: watched from where the soldiers are, it takes the simulator's steps at the simulator's frames. The props: each kind on each map, from four sides. The fight (the simulator's darklings): the oar picked up by the lifeboat and held on the screen, then swung at a darkling till it falls |
-| Frame rate | In mGBA, at the island's start in the HALF view, about 12 fps (66 ms to render); see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a player tick's ms). Drawing the sprites takes 6 ms a frame on average over the check (2 ms of it finding what the walls leave open). The most is 97 ms, on the frame after a map loads, when the sheets' colours are first matched to the new palette |
+| Frame rate | In mGBA, at the island's start in the HALF view, about 12 fps (66 ms to render); see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a tick of the world's ms). Drawing the sprites takes 6 ms a frame on average over the check (2 ms of it finding what the walls leave open). The most is 97 ms, on the frame after a map loads, when the sheets' colours are first matched to the new palette |
 | On a GBA | Not yet run on hardware |
 
 ## Build and run
@@ -43,9 +43,11 @@ the calculator simulator's `make demo` plays by (`../native/src/autopilot.h`), o
 clock (`src/demo_gba.h`), and `tools/mgba_run.c` records it as a capture card would: every screen
 mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
 GBA plays it, at the frame rate it shows (about 11 fps on average), music and voices and all: some
-four minutes, made in under a minute. The autopilot decides the next frame's keys after each frame
-is drawn, which takes about 1% of the run (`build/demo.txt` logs it, and the autopilot's goal each
-second).
+three and a quarter minutes, made in under a minute. The autopilot gives the keys of each of the
+world's ticks, 20 a second, so the GBA plays the simulator's game tick for tick, whatever its frame
+rate: `build/demo.txt` logs a line each second of the game (the tick, the world's hash, the story's
+step, the autopilot's goal, where the player is), the same lines as the simulator's `make demo`
+logs, and how much of the run the autopilot took (about 2%).
 
 `make check` builds `build/check.gba`, the same ROM with its keys from a script and a clock that
 moves 1/30 s a frame (`src/check_gba.h`): the calculator simulator's scripts and clock

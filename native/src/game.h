@@ -32,6 +32,14 @@ int story_step();
 int darklings(char * out, int size);
 // What the golem is doing ("STAND", "ROAR"...) and its health, thousandths; null if there is none.
 const char * golem(int32_t & health);
+// The world's ticks so far (20 a second), and a hash of the world after the last: the player,
+// the cast and the story. The same keys tick by tick give the same hashes at any frame rate.
+uint32_t ticks_run();
+uint64_t world_hash();
+// Each tick's keys from keys() instead of the frame's (platform::actions, which still chooses the
+// view, the camera and the like): the autopilot's, which then plays the same game on every
+// machine. Called before each tick, the credits' too, 20 times a second of the game.
+void drive(uint32_t (*keys)());
 // Whether the credits are showing (from the story's end at the portal).
 bool in_credits();
 // What the PC simulator's autopilot sees (cg50/sim): the camera, the story, where its actors
@@ -52,6 +60,17 @@ struct autopilot {
 	static constexpr int32_t foe_reach = 640; // map units across the ground: no foe farther is seen
 };
 bool autopilot_view(autopilot & out);
+// The world after its last tick of a whole second (ticks_run a multiple of 20): what two machines
+// playing the same game log alike, whatever their frame rates.
+struct second {
+	uint32_t tick;
+	uint64_t hash; // world_hash()
+	int level, step; // current_level(), story_step()
+	int32_t eye[3]; // the camera, Q16 map units
+	int yaw;
+	const char * held; // what the player holds, or null
+};
+const second & last_second();
 // One frame: read the actions, move, render, present(). False once the player quits.
 bool frame();
 

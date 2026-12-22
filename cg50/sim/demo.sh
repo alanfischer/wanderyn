@@ -16,7 +16,7 @@ make -s $B/cg50_sim $B/island_le.bin $B/island_hulls_le.bin $B/cathedral_le.bin 
 
 frames=$B/demo
 rm -rf "$frames" && mkdir -p "$frames"
-SIM_EVERY_FRAME=1 SIM_LOG_EVERY=10 $B/cg50_sim $B/island_le.bin $B/island_hulls_le.bin \
+SIM_EVERY_FRAME=1 $B/cg50_sim $B/island_le.bin $B/island_hulls_le.bin \
 	$B/cathedral_le.bin $B/cathedral_hulls_le.bin $B/resources_le.res "$frames" play > $B/demo.txt
 tail -1 $B/demo.txt # how many frames, and when the cathedral was entered
 
