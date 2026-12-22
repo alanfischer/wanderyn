@@ -25,7 +25,6 @@ constexpr int32_t per_frame = 176; // samples a frame: 280896 cycles a frame / 1
 #define REG_TM0CNT REG16(0x04000102)
 #define REG_IE REG16(0x04000200)
 #define REG_IF REG16(0x04000202)
-#define REG_IME REG16(0x04000208)
 #define BIOS_IRQ_FLAGS REG16(0x03007FF8)
 #define BIOS_IRQ_HANDLER REG32(0x03007FFC)
 
@@ -68,10 +67,18 @@ void start(stream & s, const resources::sound * snd) {
 	REG_IME = 1;
 }
 
-// The vertical blank: a frame's samples played of each stream; one played out stops. ARM (the BIOS
-// calls it so), in the cartridge, on the BIOS's small IRQ stack: it calls nothing.
+// The vertical blank: the screen queued shown (gba::screens), and a frame's samples played of each
+// stream; one played out stops. ARM (the BIOS calls it so), in the cartridge, on the BIOS's small
+// IRQ stack: it calls nothing.
 __attribute__((target("arm"), noinline)) void on_irq() {
 	const uint16_t flags = REG_IF;
+	const int queued = gba::screens.queued;
+	if (queued >= 0) {
+		REG_DISPCNT = gba::screens.dispcnt;
+		REG_BG2Y = gba::screens.bg2y;
+		gba::screens.shown = static_cast<int8_t>(queued);
+		gba::screens.queued = -1;
+	}
 	bool changed = false;
 	stream * const all[2] = { &music, &voice };
 	for (stream * s : all)

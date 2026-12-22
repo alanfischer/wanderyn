@@ -8,11 +8,13 @@
 #define REG_VCOUNT REG16(0x04000006)
 #define REG_BG2PA REG16(0x04000020)
 #define REG_BG2PD REG16(0x04000026)
+#define REG_BG2Y (*reinterpret_cast<volatile int32_t *>(0x0400002C))
 #define REG_TM2D REG16(0x04000108)
 #define REG_TM2CNT REG16(0x0400010A)
 #define REG_TM3D REG16(0x0400010C)
 #define REG_TM3CNT REG16(0x0400010E)
 #define REG_KEYINPUT REG16(0x04000130)
+#define REG_IME REG16(0x04000208)
 #define REG_WAITCNT REG16(0x04000204)
 #define REG_DEBUG_ENABLE REG16(0x04FFF780)
 #define REG_DEBUG_FLAGS REG16(0x04FFF700)
@@ -23,6 +25,16 @@
 namespace gba {
 
 constexpr uint32_t cpu_hz = 16777216;
+
+// The screen the vertical blank's interrupt (sound_gba.cpp's on_irq) shows next, if queued isn't
+// -1: platform_gba.cpp's buffer `queued`, by its DISPCNT and BG2's reference row (Q8). shown is the
+// buffer on the screen. Changed with the interrupt off.
+struct screen_switch {
+	uint16_t dispcnt;
+	int32_t bg2y;
+	int8_t queued, shown;
+};
+inline volatile screen_switch screens { 4 | 0x400, 0, -1, 0 };
 
 // Cart timings: ROM 3/1 wait states with the prefetch buffer on, as carts run.
 inline void set_cart_timing() { REG_WAITCNT = 0x4317; }

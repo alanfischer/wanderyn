@@ -44,22 +44,64 @@ enum key_bits {
 
 [[maybe_unused]] uint16_t keys() { return static_cast<uint16_t>(~REG_KEYINPUT & 0x3FF); }
 
-// Mode 4, page-flipped: the renderer draws into the hidden page, and flip() shows it at the next
-// vertical blank.
-int page_shown = 0;
+// Mode 4. The renderer draws into a buffer not on the screen; queue() has the vertical blank's
+// interrupt show it (gba::screens) and goes on to the next at once, with no wait for the blank,
+// where there is a buffer free. In the half-rows view there are four: each page's top and bottom
+// 80 rows, the bottom shown by BG2's reference row. The other views, and the pictures, fill a page,
+// so there are two, and queue() waits for the one it queued to be shown before drawing over the
+// other.
+int buffers = 2; // 2 or 4
+int drawing = 1; // the buffer drawn into
 uint16_t * page(int p) { return reinterpret_cast<uint16_t *>(0x06000000 + p * 0xA000); }
-uint16_t * hidden() { return page(page_shown ^ 1); }
-uint16_t display() { return 4 | 0x400 | (page_shown ? 0x10 : 0); } // mode 4, BG2
+uint16_t * buffer(int b) { return buffers == 4 ? page(b >> 1) + (b & 1) * 80 * renderer::width : page(b); }
+uint16_t * hidden() { return buffer(drawing); }
+uint16_t dispcnt_of(int b) { return static_cast<uint16_t>(4 | 0x400 | ((buffers == 4 ? b >> 1 : b) ? 0x10 : 0)); } // mode 4, BG2
+int32_t bg2y_of(int b) { return buffers == 4 && (b & 1) ? 80 << 8 : 0; }
+uint16_t display() { return dispcnt_of(gba::screens.shown); }
 void wait_vblank() {
 	while (REG_VCOUNT >= 160) {
 	}
 	while (REG_VCOUNT < 160) {
 	}
 }
-void flip() {
-	wait_vblank();
-	page_shown ^= 1;
-	REG_DISPCNT = display();
+// The buffer drawn shown at the next vertical blank (in place of one queued and not yet shown), and
+// the next to draw: one neither on the screen nor queued.
+void queue() {
+	REG_IME = 0;
+	gba::screens.dispcnt = dispcnt_of(drawing);
+	gba::screens.bg2y = bg2y_of(drawing);
+	gba::screens.queued = static_cast<int8_t>(drawing);
+	REG_IME = 1;
+	for (;;) {
+		REG_IME = 0;
+		const int shown = gba::screens.shown, queued = gba::screens.queued;
+		REG_IME = 1;
+		for (int b = 0; b < buffers; b++)
+			if (b != shown && b != queued) {
+				drawing = b;
+				return;
+			}
+	}
+}
+// The buffer drawn, on the screen when this returns.
+[[maybe_unused]] void flip() {
+	const int drawn = drawing;
+	queue();
+	while (gba::screens.shown != drawn) {
+	}
+}
+// n buffers, the first on the screen now (the interrupt's queue emptied), the second to draw.
+void use_buffers(int n) {
+	while (gba::screens.queued >= 0) {
+	}
+	wait_vblank(); // the switch below between frames
+	buffers = n;
+	REG_IME = 0;
+	gba::screens.shown = 0;
+	REG_DISPCNT = dispcnt_of(0);
+	REG_BG2Y = bg2y_of(0);
+	REG_IME = 1;
+	drawing = 1;
 }
 
 // The views, the default first: half the rows, shown twice each, is the one that keeps the island
@@ -99,6 +141,7 @@ int num_views() { return ::num_views; }
 const view & view_of(int v) { return views[v]; }
 
 void show_view(int v) {
+	use_buffers(views[v].rows == 80 ? 4 : 2);
 	REG_BG2PA = 0x100;
 	REG_BG2PD = views[v].rows == 80 ? 0x80 : 0x100; // show each row twice
 	gba_sprites::set_row_px(views[v].rows == 80 ? 2 : 1);
@@ -114,7 +157,7 @@ void show_view(int v) {
 void sprites_ahead(const sprites::item * items, int n) { gba_sprites::ahead(items, n); }
 void frame_drawn() { gba_sprites::draw(hidden()); }
 #if !defined(GBA_CHECK) && !defined(GBA_DEMO)
-void present() { flip(); }
+void present() { queue(); }
 #endif
 
 uint32_t actions() {
@@ -198,6 +241,8 @@ int clock_mhz() { return 0; }
 // palette's first, black (17th) around it. The game draws nothing more once it shows one.
 void show_picture(const resources::image * im, int level) {
 	constexpr uint8_t black = 16;
+	if (buffers != 2)
+		use_buffers(2); // a whole page
 	PALETTE[black] = 0;
 	uint16_t * const fb = hidden();
 	for (int i = 0; i < 240 * 160 / 2; i++)

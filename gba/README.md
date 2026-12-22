@@ -42,11 +42,10 @@ make demo     # the whole game played by the autopilot in mGBA, recorded with it
 the calculator simulator's `make demo` plays by (`../native/src/autopilot.h`), on the GBA's own
 clock (`src/demo_gba.h`), and `tools/mgba_run.c` records it as a capture card would: every screen
 mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
-GBA plays it, at the frame rate it shows (about 8 fps on average), music and voices and all: some
-five minutes, made in under a minute. The autopilot decides the next frame's keys in the time the
-page flip waits for the vertical blank; where too little of that is left, the frame is a screen
-later than played by hand, which makes the run about 1% longer (`build/demo.txt` logs it, and the
-autopilot's goal each second).
+GBA plays it, at the frame rate it shows (about 11 fps on average), music and voices and all: some
+four minutes, made in under a minute. The autopilot decides the next frame's keys after each frame
+is drawn, which takes about 1% of the run (`build/demo.txt` logs it, and the autopilot's goal each
+second).
 
 `make check` builds `build/check.gba`, the same ROM with its keys from a script and a clock that
 moves 1/30 s a frame (`src/check_gba.h`): the calculator simulator's scripts and clock
@@ -74,7 +73,7 @@ quiet passages. They go into the resource pack as `music_island`, `music_cathedr
 none and does nothing). As in the game, a piece plays once.
 
 The music is Direct Sound A and the lines Direct Sound B, each fed by a DMA channel straight from
-the recording, at timer 0's rate: nothing is mixed. The vertical blank's interrupt, the only one,
+the recording, at timer 0's rate: nothing is mixed. The vertical blank's interrupt, the only one (it shows the frame drawn too),
 counts the samples played (176 a frame) and stops a recording at its end; while a line plays, the
 music is at half volume, the GBA's one step down. `make check` emulates 0.02% more frames with it.
 
@@ -95,6 +94,12 @@ music is at half volume, the GBA's one step down. `make check` emulates 0.02% mo
 The views are the renderer's three: HALF (120 × 80, each row shown twice: the default, the one
 that keeps the island at 15 fps or more almost everywhere), BAR (120 × 128, a 32-row bar below)
 and FULL (120 × 160).
+
+The frame is drawn into a buffer off the screen, and the vertical blank's interrupt shows it. In
+the HALF view each page holds two frames, its top and bottom 80 rows (the bottom shown by BG2's
+reference row), so the game draws the next frame at once, with no wait for the blank. In BAR and
+FULL a frame fills a page, so it waits for its page to be shown before drawing over the other.
+`make check` waits in every view, so that each frame it saves is the one on the screen.
 
 ## Sprites
 
