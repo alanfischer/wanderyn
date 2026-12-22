@@ -76,6 +76,9 @@ struct body {
 	walk_player::player_world world {};
 	pmove::player mover {};
 	bool in = false; // in the simulator: added since it was last made
+	// Its last tick left it where it was, still on dry ground, wanting to go nowhere: pmove's next
+	// would too, while nothing comes near (troupe::move_body).
+	bool settled = false;
 };
 // The box's centre is this far over the feet (pmove's feet_below_origin, hull 1's).
 constexpr int32_t body_feet = pmove::feet_below_origin << 16;
@@ -1188,6 +1191,7 @@ private:
 		place_mover(b, feet);
 		b.world.add(b.mover);
 		b.in = true;
+		b.settled = false;
 	}
 	static void place_mover(body & b, const int32_t feet[3]) {
 		for (int i = 0; i < 3; i++)
@@ -1202,6 +1206,7 @@ private:
 		for (pmove::F & v : away.velocity)
 			v = pmove::F {};
 		b.world.place(away);
+		b.settled = false;
 	}
 
 	// A frame of a body: pmove's ticks, 50 ms at most each, from feet with vel, wishing across
@@ -1213,6 +1218,16 @@ private:
 		using pmove::F;
 		if (!b.in)
 			return;
+		const bool still = !vel[0] && !vel[1] && !vel[2];
+		if (still && b.settled && b.mover.origin[0].raw == feet[0] && b.mover.origin[1].raw == feet[1] &&
+		    b.mover.origin[2].raw == feet[2] + body_feet && !crowded(feet)) {
+			if (floor) // where its last tick left it, as that tick did
+				*floor = true;
+			if (wall)
+				*wall = false;
+			return;
+		}
+		const int32_t was[3] = { feet[0], feet[1], feet[2] };
 		place_mover(b, feet);
 		for (int i = 0; i < 3; i++)
 			b.mover.velocity[i] = F::from_raw(vel[i]);
@@ -1246,10 +1261,32 @@ private:
 			vel[i] = b.mover.velocity[i].raw;
 			feet[i] = b.mover.origin[i].raw - (i == 2 ? body_feet : 0);
 		}
+		b.settled = still && b.mover.on_ground && !b.mover.in_water && !b.mover.waterjump_ticks && !vel[0] && !vel[1] &&
+		            !vel[2] && feet[0] == was[0] && feet[1] == was[1] && feet[2] == was[2];
 		if (floor)
 			*floor = b.mover.on_ground;
 		if (wall)
 			*wall = across > metre / 10 && 2 * length(vel[0], vel[1]) < across;
+	}
+
+	// Whether a body other than the one at feet, or the player, is within 2 m of it across and 3 m
+	// up or down: what it stands on or against might move, so a settled body ticks again.
+	bool crowded(const int32_t * feet) const {
+		auto near = [&](const int32_t * p) {
+			if (p == feet)
+				return false;
+			const int64_t dx = int64_t(p[0]) - feet[0], dy = int64_t(p[1]) - feet[1], dz = int64_t(p[2]) - feet[2];
+			return dx < 2 * metre && dx > -2 * metre && dy < 2 * metre && dy > -2 * metre && dz < 3 * metre && dz > -3 * metre;
+		};
+		if (facts_ && near(facts_->pos[story::PLAYER]))
+			return true;
+		for (int a = story::BOB; a < story::actors; a++)
+			if (cast_[a].here && near(cast_[a].pos))
+				return true;
+		for (int i = 0; i < num_darklings_; i++)
+			if (darklings_[i].here && !darklings_[i].hidden && near(darklings_[i].pos))
+				return true;
+		return golem_.here && near(golem_.pos);
 	}
 
 	bool alive(int a) const {
@@ -1375,19 +1412,32 @@ private:
 		yaw += k >= 1000 ? gap : static_cast<int>(gap * k / 1000);
 		yaw &= 0x3FFFF;
 	}
+	// The square root of v, rounded down: v's top 32 bits' root, then the bits below it one by
+	// one, each a 32 x 32 -> 64 multiply (a 64-bit root bit by bit took the GBA's darklings a
+	// fifth of their time).
 	static int64_t isqrt(int64_t v) {
 		if (v <= 0)
 			return 0;
-		int64_t r = 0, bit = int64_t(1) << ((63 - __builtin_clzll(static_cast<uint64_t>(v))) & ~1); // the highest power of 4 in v
-		for (; bit; bit >>= 2) {
-			if (v >= r + bit) {
-				v -= r + bit;
+		const uint64_t u = static_cast<uint64_t>(v);
+		const int bits = 64 - __builtin_clzll(u);
+		const int k = bits > 32 ? (bits - 31) / 2 : 0; // u >> 2k fits 32 bits
+		uint32_t x = static_cast<uint32_t>(u >> (2 * k)), r = 0;
+		for (uint32_t bit = uint32_t(1) << ((31 - __builtin_clz(x)) & ~1); bit; bit >>= 2) {
+			if (x >= r + bit) {
+				x -= r + bit;
 				r = (r >> 1) + bit;
 			} else {
 				r >>= 1;
 			}
 		}
-		return r;
+		// The root is from r << k to below (r + 1) << k: its low k bits, from the top.
+		uint32_t root = r << k;
+		for (int b = k - 1; b >= 0; b--) {
+			const uint32_t t = root | (uint32_t(1) << b);
+			if (uint64_t(t) * t <= u)
+				root = t;
+		}
+		return root;
 	}
 };
 
