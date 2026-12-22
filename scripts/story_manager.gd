@@ -58,12 +58,17 @@ func _ready() -> void:
 	current_state = State.TITLE_SCREEN
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if caption_until_msec and Time.get_ticks_msec() >= caption_until_msec:
 		clear_caption()
+
+
+## The story thinks every tenth of a second of the physics' fixed ticks, as the creatures move, so
+## it plays the same at any frame rate; the time over a tenth carries on to the next.
+func _physics_process(delta: float) -> void:
 	think_timer += delta
 	if think_timer >= 0.1:
-		think_timer = 0.0
+		think_timer -= 0.1
 		_pressed_since_think = _press_seen
 		_press_seen = false
 		_think()

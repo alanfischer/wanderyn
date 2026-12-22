@@ -54,7 +54,8 @@ func _create_pickup_area() -> void:
 	add_child(pickup_area)
 
 
-func _process(delta: float) -> void:
+# On the physics' fixed ticks, as the bodies that touch it move.
+func _physics_process(delta: float) -> void:
 	pickup.think(delta)
 
 
