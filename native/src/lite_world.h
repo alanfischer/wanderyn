@@ -1,7 +1,7 @@
 // The level as hop::lite sees it: the BSP's hulls and, on the island, its ground, as one
-// hop::lite::traceable. A lite world made with HasTraceable sweeps its bodies against this as
+// hop::lite::traceable. A lite simulator made with HasTraceable sweeps its bodies against this as
 // well as against each other, so darklings, arrows and the player meet the walls, the terrain
-// and one another through the same world.
+// and one another through the same simulator.
 //
 // The traceables are hop-godot's (src/hop_bsp_lite_traceable.h, hop_heightfield_lite_traceable.h,
 // and hop_lite_level.h, which makes one of the two, and says how they meet lite's rules). This is

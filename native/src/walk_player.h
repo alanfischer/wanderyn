@@ -42,7 +42,7 @@ using F = pmove::F;
 #ifdef WALK_HOP
 using sim_t = hop::simulator<F>;
 #else
-using sim_t = hop::lite::world<F, WALK_BODIES, 1, true>;
+using sim_t = hop::lite::simulator<F, WALK_BODIES, 1, true>;
 #endif
 using player_world = pmove_world::world<sim_t, lite_world::level, lite_world::units_per_metre>;
 
