@@ -170,7 +170,7 @@ inflation narrowphase avoids it: translate_50ms_cheap's worst tick is 217k.
   don't fit together as they are.
 - **Stack: 8.9 KB.** The renderer's IWRAM stack is 4.4 KB, and running hop on an EWRAM stack
   costs 18%.
-- `hop::lite` needs no heap. Its world is a fixed-size struct of a few KB.
+- `hop::lite` needs no heap. Its simulator is a fixed-size struct of a few KB.
 
 ## Hop versions
 
@@ -233,13 +233,13 @@ footprint (ISLAND.md). hop's box and it agree in 399 of 400 moves, at the same c
 
 The path the game takes on the GBA: `hop::lite` for the bodies, the player and the creatures
 among them, so they meet each other; and the level as one `hop::lite::traceable`, so they meet
-the walls and the ground through the same world. `traceable` is new in hop (branch
+the walls and the ground through the same simulator. `traceable` is new in hop (branch
 `claude/tender-planck-5548a0`): hop's `traceable` cut to what lite has, with `get_bound`,
-`trace_segment` and `trace_solid`. A world gets one with `HasTraceable = true`; without it the
-world is the same code as before. A static body may be given a velocity: lite still never
+`trace_segment` and `trace_solid`. A simulator gets one with `HasTraceable = true`; without it the
+simulator is the same code as before. A static body may be given a velocity: lite still never
 moves it, but a bounce off it sees it, and a body can't follow it in. That is a body the game
 moves itself, such as the player.
-The traceable is a static body in the world's last slot, `traceable_hit`: a hit on it is
+The traceable is a static body in the simulator's last slot, `traceable_hit`: a hit on it is
 reported with that index, and its bounce is set as any body's,
 `set_restitution(traceable_hit, e)`.
 
@@ -248,7 +248,7 @@ BSP's hulls a lite traceable, `src/hop_heightfield_lite_traceable.h` the ground,
 `src/hop_lite_level.h` the two as one. They moved there from here so Wizard Wars can have them.
 `../native/src/lite_world.h` is only Wanderyn's wiring: the map's hulls, its ground's grids for each hull
 (`ground_trace::field_of`) and its water level, and the bound. What the level does:
-- **Units.** The world is in metres, z up, as the game has it. In map units lite's rounded-edge
+- **Units.** The simulator works in metres, z up, as the game does. In map units lite's rounded-edge
   solve overflows fixed16: it squares a body's offset times its move, about 10⁶ for a body
   moving 20 units a tick. Metres to map units is a multiply by 40, exact.
 - **The BSP.** A mover is its box, and the hull is GoldSrc's pick by size, as hop-godot's
@@ -294,10 +294,10 @@ threshold (`test_lite`'s slanted wall).
 
 ### The player in the world
 
-pmove-godot's `src/pmove_world.h` (in `extern/pmove-godot`) puts the player into the lite world,
-and is the only world pmove has. pmove (`src/pmove.h` there) moves the player; every trace it makes goes through the lite world, so the player
-meets creatures and crates as well as the level. And the player is a body in the world, so they
-meet it. The walk ROM runs this way too, with the player's body the world's only one.
+pmove-godot's `src/pmove_world.h` (in `extern/pmove-godot`) puts the player into the lite simulator,
+and is the only world pmove has. pmove (`src/pmove.h` there) moves the player; every trace it makes goes through the lite simulator, so the player
+meets creatures and crates as well as the level. And the player is a body in the simulator, so they
+meet it. The walk ROM runs this way too, with the player's body the simulator's only one.
 - **pmove knows nothing of the level.** `pmove::tick` is templated on its world: `trace` for the
   player's box, `probe` for a point, and `liquid_at`, all in map units. pmove includes neither the
   BSP's hull nor the ground, and nor does `pmove_world`: only the level does. Both moved to
@@ -347,7 +347,7 @@ the player's side of the trace, and the conversions to metres.
 
 ### The bench
 
-`src/lite_bench.cpp` (`make lite-bench WALK_MAP=cathedral|island`) fills a world about
+`src/lite_bench.cpp` (`make lite-bench WALK_MAP=cathedral|island`) fills a simulator about
 each of four cameras for ten seconds (the player walking alone is the walk ROM's, WALK.md):
 - **The bodies.** Ten are thrown about the camera: four creatures (the game's 0.6 × 1.5 m
   capsule), four bolts (0.05 m spheres) and two crates (0.8 m cubes). Some start inside a pillar.
@@ -365,7 +365,7 @@ Cycles per tick for the eleven, 800 ticks each, ARM at `-O3`:
 - **They meet.** Across the four runs, bodies hit the player 210 times on the cathedral and 59 on
   the island. The player was stopped by a body 263 and 142 times.
 - **The GBA and the PC agree bit for bit.**
-- **Memory.** The world is 1,960 bytes for 16 bodies and the level's static slot, and the level
+- **Memory.** The simulator is 1,960 bytes for 16 bodies and the level's static slot, and the level
   is 116. Nothing is on the heap.
 
 **Where it goes.** About 21 hull traces a tick for the ten, two a body: one meets the floor and
@@ -423,7 +423,7 @@ line, which shows where inside hop's large inlined functions the time goes.
 | `src/physics_bench.cpp` | the bench, for the GBA and the PC |
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `../native/src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`: hop-godot's traceables, given this map |
-| `src/lite_bench.cpp` | bodies and the player in a lite world, for the GBA and the PC |
+| `src/lite_bench.cpp` | bodies and the player in a lite simulator, for the GBA and the PC |
 | `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |
