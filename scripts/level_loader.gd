@@ -2,6 +2,8 @@ extends Node3D
 ## A level: the map, imported from its .bsp by goldsrc-godot, with what its entities stand for
 ## spawned in their place and the player put at info_player_start.
 
+const ShaderWarmup := preload("res://scripts/shader_warmup.gd")
+
 ## Entity classname -> the scene spawned in its place. A spawn's root script may take the entity's
 ## keys in setup(ent), before it enters the tree.
 const SPAWNS := {
@@ -62,6 +64,7 @@ func _ready() -> void:
 	for node in entity_nodes:
 		_spawn(node, node.get_meta("entity"))
 	_register_with_story_manager()
+	ShaderWarmup.run(self, get_node_or_null("Weather"))
 
 
 ## The map's sky brushes draw goldsrc's cubemap sky, and this game has no cubemap for it: hidden,

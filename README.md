@@ -52,6 +52,11 @@ and models' coarser levels of detail sooner. Add
 `?quality=low` or `?quality=high` to the page's address to choose either way, and `?fps` to see the
 frame rate and the 3D's resolution in the corner.
 
+The Compatibility renderer compiles a version of a shader the first time something is drawn with it,
+and stops the game until it is done. `scripts/shader_warmup.gd` draws every shader of a level once as
+it loads, in each light it can meet, and nothing in play turns on or off what a shader is compiled
+for, the fog above all: the player's underwater fog changes its numbers, never `fog_enabled`.
+
 To export it yourself, after `./setup.sh`, with Emscripten 4.0.20's `emcmake` on the path and the
 Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web` over http.
 

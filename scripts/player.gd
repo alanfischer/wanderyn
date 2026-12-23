@@ -40,6 +40,15 @@ var held_item: Item = null
 
 const STEP_HEIGHT: float = 0.45  # GoldSrc sv_stepsize, 18 map units at 0.025 m; the cathedral's stairs rise 16
 
+const UNDERWATER_FOG := {
+	&"fog_light_color": Color(0.1, 0.2, 0.3),  # Dark blue-green
+	&"fog_density": 0.15,
+	&"fog_sky_affect": 1.0,
+}
+
+## The level's own fog, put back on coming up.
+var _air_fog := {}
+
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -223,13 +232,14 @@ func _apply_underwater_fog(underwater: bool) -> void:
 	if cached_environment == null:
 		return
 
+	# Only the fog's numbers change, never fog_enabled: the Compatibility renderer (the browser's)
+	# compiles whether there is fog into every shader, so turning it on or off compiles all that is
+	# in view again, there and then, and the game stops for as long as that takes.
 	if underwater:
 		# Dense murky underwater fog
-		cached_environment.fog_enabled = true
-		cached_environment.fog_light_color = Color(0.1, 0.2, 0.3)  # Dark blue-green
-		cached_environment.fog_density = 0.15
-		cached_environment.fog_sky_affect = 1.0
-		cached_environment.fog_depth_begin = 0.0
-		cached_environment.fog_depth_end = 15.0  # Very short visibility
+		for property in UNDERWATER_FOG:
+			_air_fog[property] = cached_environment.get(property)
+			cached_environment.set(property, UNDERWATER_FOG[property])
 	else:
-		cached_environment.fog_enabled = false
+		for property in _air_fog:
+			cached_environment.set(property, _air_fog[property])
