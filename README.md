@@ -57,6 +57,10 @@ and stops the game until it is done. `scripts/shader_warmup.gd` draws every shad
 it loads, in each light it can meet, and nothing in play turns on or off what a shader is compiled
 for, the fog above all: the player's underwater fog changes its numbers, never `fog_enabled`.
 
+That renderer also adds a shadow-casting sun to the sky's light in sRGB rather than linear, which
+comes out far too bright, so there `scripts/sky.gd` gives the sun only the share of its energy
+(`sun_share`) that makes the sum right.
+
 Before the export, `web/build.sh` runs `tools/bake_level.gd`, which works out where rain stops on the
 island and where its grass and stones lie, and saves both beside the scene, out of git: in the
 browser that took half the loading. Anywhere else the level works them out as it starts.
