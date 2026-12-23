@@ -48,9 +48,20 @@ const NIGHT_AMBIENT := 0.2
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
 var probe_every := 3.0 if OS.has_feature("web") else 0.25
+## The ground sun_share is worked out for: how much light it gives back, and how squarely it faces
+## the sun (the cosine).
+const _SHARE_ALBEDO := 0.4
+const _SHARE_FACING := 0.7
 enum _Probe { NOON, NOON_AGAIN, NOON_READ, LIT, LIT_READ, SKY_READ, IDLE }
 
 var sun_light: DirectionalLight3D
+## The sun's whole energy, as the Weather drives it, and the share of it SunLight is given. The
+## Compatibility renderer (the browser's) draws a sun with shadows in a pass of its own, and adds it
+## to the sky's light after both are in sRGB, where the two come to several times their sum: the
+## day's ground went past white and was cut off there. So there the sun gets only what makes the sum
+## right. Everywhere else the share is 1.
+var sun_energy := 0.0
+var sun_share := 1.0
 var environment: Environment
 var sky_material: OvercastSky
 
@@ -94,6 +105,8 @@ func _process(delta: float) -> void:
 	if _probe:
 		_step_probe(delta)
 		_ease_map_light(delta)
+		if _light_read and _in_srgb():
+			sun_share = _share_of_sun()
 
 	if auto_cycle and day_length_seconds > 0:
 		time_of_day += delta / day_length_seconds
@@ -105,6 +118,7 @@ func _setup_sky() -> void:
 	# Find or create DirectionalLight3D for sun
 	sun_light = _find_or_create_child("SunLight", DirectionalLight3D)
 	sun_light.shadow_enabled = true
+	sun_energy = sun_light.light_energy
 	sun_light.directional_shadow_max_distance = 100.0
 	sun_light.directional_shadow_split_1 = 0.1
 	sun_light.directional_shadow_split_2 = 0.2
@@ -245,7 +259,7 @@ func _step_probe(delta: float) -> void:
 			sky_material.time_of_day = 12.0
 			_probe_sun.global_basis = Basis.looking_at(-NOON, Vector3.FORWARD)
 			_probe_sun.light_color = sun_light.light_color
-			_probe_sun.light_energy = sun_light.light_energy
+			_probe_sun.light_energy = sun_energy  # it has no shadows, so it adds up right
 			_probe_env.ambient_light_energy = DAY_AMBIENT
 			_draw_probe()
 			_probe_stage = _Probe.NOON_AGAIN
@@ -260,7 +274,7 @@ func _step_probe(delta: float) -> void:
 		_Probe.LIT:
 			_probe_sun.global_basis = sun_light.global_basis
 			_probe_sun.light_color = sun_light.light_color
-			_probe_sun.light_energy = sun_light.light_energy
+			_probe_sun.light_energy = sun_energy  # it has no shadows, so it adds up right
 			_probe_sun.visible = sun_light.visible
 			_probe_env.ambient_light_energy = environment.ambient_light_energy
 			_draw_probe()
@@ -298,12 +312,38 @@ func _ease_map_light(delta: float) -> void:
 	_set_map_light(_sky_now, _sun_now)
 
 
+## The share of the sun that, added to the sky's light in sRGB, comes to what the whole of it would
+## added in linear, on ground of _SHARE_ALBEDO turned _SHARE_FACING to it.
+func _share_of_sun() -> float:
+	var sky := (_sky_now * _noon_light).get_luminance() * _SHARE_ALBEDO
+	var sun := sun_light.light_color.srgb_to_linear().get_luminance() * sun_energy \
+		* _SHARE_ALBEDO * _SHARE_FACING
+	if sun < 1e-5:
+		return 1.0
+	var added := _to_srgb(sky + sun) - _to_srgb(sky)
+	return clampf(_to_linear(added) / sun, 0.0, 1.0)
+
+
+static func _to_srgb(v: float) -> float:
+	return v * 12.92 if v < 0.0031308 else 1.055 * pow(v, 1.0 / 2.4) - 0.055
+
+
+static func _to_linear(v: float) -> float:
+	return v / 12.92 if v < 0.04045 else pow((v + 0.055) / 1.055, 2.4)
+
+
 func _draw_probe() -> void:
 	_probe.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## The patch's light, linear. The Compatibility renderer leaves its viewports in sRGB, HDR or not.
 func _read_probe() -> Color:
-	return _probe.get_texture().get_image().get_pixel(2, 2)
+	var read := _probe.get_texture().get_image().get_pixel(2, 2)
+	return read.srgb_to_linear() if _in_srgb() else read
+
+
+static func _in_srgb() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 
 ## The sky's and the sun's light on the maps, linear, as shares of noon's whole light.

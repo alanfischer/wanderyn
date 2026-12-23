@@ -44,6 +44,17 @@ func _process(delta: float) -> void:
 		env.tonemap_exposure = lerpf(1.0, SNOW_EXPOSURE, ground.snow_cover)
 
 
+## The sun as Overcast has it, less what the renderer would add twice over (sky.gd's sun_share).
+func _drive_sun(drawn: OvercastSky) -> void:
+	super(drawn)
+	var sky := sun.get_parent()
+	if Engine.is_editor_hint() or not &"sun_share" in sky:
+		return
+	sky.sun_energy = sun.light_energy
+	sun.light_energy *= sky.sun_share
+	_note_sun()  # its own doing, not a change from outside
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if Engine.is_editor_hint() or not event.pressed or event.echo:
 		return
