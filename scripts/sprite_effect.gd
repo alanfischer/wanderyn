@@ -43,21 +43,24 @@ static func get_frames(path_format: String, count: int) -> Array[Texture2D]:
 	return textures
 
 
+static func shader() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER_CODE
+	return _shader
+
+
 static func spawn(parent: Node, at_position: Vector3, textures: Array[Texture2D],
 		size: float = 2.0, fps: float = 16.0, brightness_scale: float = 1.0,
 		alpha_scale: float = 1.0) -> SpriteEffect:
 	if textures.is_empty():
 		return null
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER_CODE
-
 	var effect = SpriteEffect.new()
 	effect._textures = textures
 	effect._fps = fps
 
 	var mat = ShaderMaterial.new()
-	mat.shader = _shader
+	mat.shader = shader()
 	mat.set_shader_parameter("effect_texture", textures[0])
 	mat.set_shader_parameter("brightness_scale", brightness_scale)
 	mat.set_shader_parameter("alpha_scale", alpha_scale)

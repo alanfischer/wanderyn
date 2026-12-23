@@ -5,6 +5,7 @@ extends "res://addons/overcast/overcast_weather.gd"
 ##
 ## F5 cycles clear, rain, a freeze (the wet ground ices over), snow and sleet; F6 jumps to where the weather is heading.
 
+const LevelBake := preload("res://scripts/level_bake.gd")
 const PRESETS := [[0.0, 10.0], [0.7, 10.0], [0.0, -5.0], [0.5, -5.0], [0.6, 1.0]]  # rain, °C
 const PRESET_NAMES := ["clear", "rain", "freeze", "snow", "sleet"]
 ## Exposure with the ground under snow, as an eye or a camera stops down for it: the scene is lit
@@ -19,6 +20,10 @@ var _carried := Vector2.ZERO
 func _ready() -> void:
 	super()
 	if Engine.is_editor_hint():
+		return
+	var bake := LevelBake.of(self)
+	if bake:
+		rain_floor = bake.rain_floor
 		return
 	# The map's colliders are in once physics has stepped.
 	await get_tree().physics_frame

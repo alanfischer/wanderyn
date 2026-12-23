@@ -46,8 +46,8 @@ const DAY_AMBIENT := 0.6
 const NIGHT_AMBIENT := 0.2
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
-## the light changes over minutes.
-var probe_every := 1.0 if OS.has_feature("web") else 0.25
+## the light changes over minutes, and the maps' eases from one reading to the next.
+var probe_every := 3.0 if OS.has_feature("web") else 0.25
 enum _Probe { NOON, NOON_AGAIN, NOON_READ, LIT, LIT_READ, SKY_READ, IDLE }
 
 var sun_light: DirectionalLight3D
@@ -66,6 +66,12 @@ var _probe_wait := 0.0
 var _noon_light := Color(0, 0, 0)
 var _lit := Color(0, 0, 0)
 var _hours := 0.0
+## The maps' light, as last read (_sky_to, _sun_to) and as it is on its way there.
+var _sky_to := Color(0, 0, 0)
+var _sun_to := Color(0, 0, 0)
+var _sky_now := Color(0, 0, 0)
+var _sun_now := Color(0, 0, 0)
+var _light_read := false
 
 
 func _ready() -> void:
@@ -87,6 +93,7 @@ func _process(delta: float) -> void:
 
 	if _probe:
 		_step_probe(delta)
+		_ease_map_light(delta)
 
 	if auto_cycle and day_length_seconds > 0:
 		time_of_day += delta / day_length_seconds
@@ -266,13 +273,29 @@ func _step_probe(delta: float) -> void:
 		_Probe.SKY_READ:
 			var sky_lit := _read_probe()
 			# Apart, so the hook can shade only the sun's share under the clouds.
-			_set_map_light(sky_lit / _noon_light, (_lit - sky_lit) / _noon_light)
+			_sky_to = sky_lit / _noon_light
+			_sun_to = (_lit - sky_lit) / _noon_light
+			if not _light_read:
+				_light_read = true
+				_sky_now = _sky_to
+				_sun_now = _sun_to
+				_set_map_light(_sky_now, _sun_now)
 			_probe_wait = probe_every
 			_probe_stage = _Probe.IDLE
 		_Probe.IDLE:
 			_probe_wait -= delta
 			if _probe_wait <= 0.0:
 				_probe_stage = _Probe.LIT
+
+
+## Most of the way to the last reading by the next, so a seldom one shows no step.
+func _ease_map_light(delta: float) -> void:
+	if not _light_read or (_sky_now == _sky_to and _sun_now == _sun_to):
+		return
+	var share := 1.0 - exp(-3.0 * delta / probe_every)
+	_sky_now = _sky_now.lerp(_sky_to, share)
+	_sun_now = _sun_now.lerp(_sun_to, share)
+	_set_map_light(_sky_now, _sun_now)
 
 
 func _draw_probe() -> void:

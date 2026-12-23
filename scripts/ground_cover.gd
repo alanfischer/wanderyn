@@ -3,6 +3,7 @@ extends Node3D
 ## stones on the pale rock and the steeper slopes, neither in the sea nor under the maps'
 ## buildings. In square chunks, so each draws only near enough to be seen.
 
+const LevelBake := preload("res://scripts/level_bake.gd")
 const GRASS_SHADER := preload("res://shaders/grass.gdshader")
 
 ## The terrain to cover (with heightmap collision; see scripts/terrain_field.gd).
@@ -26,20 +27,13 @@ var _blockers: Array[AABB] = []
 
 
 func _ready() -> void:
-	# The level's maps are loaded and their colliders in once physics has stepped.
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	_field = TerrainField.of(terrain) if terrain else null
-	if _field == null:
-		push_warning("GroundCover: no terrain heightmap to cover")
-		return
+	var t := Time.get_ticks_msec()
+	var bake := LevelBake.of(self)
+	var chunks: Array[Dictionary] = bake.chunks if bake else await _lay_when_ready()
 	if Quality.low():
 		# Grass is most of what a phone draws on the island: half as thick, and nearer.
-		grass_density *= 0.5
 		grass_range *= 0.6
 		stone_range *= 0.6
-	var t := Time.get_ticks_msec()
-	_find_blockers()
 	var grass := _grass_mesh()
 	var grass_mat := ShaderMaterial.new()
 	grass_mat.shader = GRASS_SHADER
@@ -49,15 +43,41 @@ func _ready() -> void:
 	var stone_mat := StandardMaterial3D.new()
 	stone_mat.vertex_color_use_as_albedo = true
 	stone_mat.roughness = 0.9
+	var laid := Vector2i.ZERO
+	for chunk in chunks:
+		if chunk.shape < 0:
+			laid.x += _add_chunk(chunk, grass, grass_mat, grass_range)
+		else:
+			laid.y += _add_chunk(chunk, stones[chunk.shape], stone_mat, stone_range)
+	print("GroundCover: %d grass clumps, %d stones in %d ms%s" % [laid.x, laid.y,
+		Time.get_ticks_msec() - t, ", laid ahead" if bake else ""])
+
+
+func _lay_when_ready() -> Array[Dictionary]:
+	# The level's maps are loaded and their colliders in once physics has stepped.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return lay()
+
+
+## Where the grass and stones go, in chunks: each its `origin`, its `shape` (which stone, -1 for
+## grass), its `instances` (see _packed), and how many of them a phone draws (`thin`).
+func lay() -> Array[Dictionary]:
+	var chunks: Array[Dictionary] = []
+	_field = TerrainField.of(terrain) if terrain else null
+	if _field == null:
+		push_warning("GroundCover: no terrain heightmap to cover")
+		return chunks
+	_blockers.clear()
+	_find_blockers()
 	var rect := _field.bounds()
 	var count := Vector2i(ceili(rect.size.x / chunk_size), ceili(rect.size.y / chunk_size))
-	var laid := Vector2i.ZERO
 	for cz in count.y:
 		for cx in count.x:
 			var chunk := Rect2(rect.position + Vector2(cx, cz) * chunk_size, Vector2.ONE * chunk_size)
-			laid.x += _lay_grass(chunk, grass, grass_mat, cz * count.x + cx)
-			laid.y += _lay_stones(chunk, stones, stone_mat, cz * count.x + cx)
-	print("GroundCover: %d grass clumps, %d stones in %d ms" % [laid.x, laid.y, Time.get_ticks_msec() - t])
+			_lay_grass(chunk, cz * count.x + cx, chunks)
+			_lay_stones(chunk, cz * count.x + cx, chunks)
+	return chunks
 
 
 ## Where a map's geometry stands over the terrain: candidates there are checked with a ray.
@@ -84,13 +104,16 @@ func _open(at: Vector3) -> bool:
 	return hit.is_empty() or hit.collider == _field.body or hit.position.y < at.y + 0.05
 
 
-func _lay_grass(chunk: Rect2, mesh: Mesh, material: Material, seed: int) -> int:
+func _lay_grass(chunk: Rect2, seed: int, chunks: Array[Dictionary]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 7919 + 1
 	var xforms: Array[Transform3D] = []
 	var customs: Array[Color] = []
 	var tries := int(chunk.get_area() * grass_density)
+	var thin := 0  # the first half of the tries: as thick as half the density would lay it
 	for i in tries:
+		if i == tries / 2:
+			thin = xforms.size()
 		var xz := chunk.position + Vector2(rng.randf(), rng.randf()) * chunk.size
 		var h := _field.height_at(xz)
 		if is_nan(h) or h < water_level + 0.25:
@@ -113,20 +136,17 @@ func _lay_grass(chunk: Rect2, mesh: Mesh, material: Material, seed: int) -> int:
 		# Tinted by the ground it grows from, halved for the shader to double.
 		var tint := c.lerp(Color(0.45, 0.55, 0.3), 0.25) * 0.5
 		customs.append(Color(tint.r, tint.g, tint.b, rng.randf()))
-	if xforms.is_empty():
-		return 0
-	_add_chunk(mesh, material, xforms, customs, chunk, grass_range, true)
-	return xforms.size()
+	if not xforms.is_empty():
+		chunks.append(_packed(chunk, -1, xforms, customs, thin))
 
 
-func _lay_stones(chunk: Rect2, meshes: Array[Mesh], material: Material, seed: int) -> int:
+func _lay_stones(chunk: Rect2, seed: int, chunks: Array[Dictionary]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 104729 + 3
 	var per_shape: Array = []
-	for i in meshes.size():
+	for i in STONE_SHAPES:
 		per_shape.append([[], []])
 	var tries := int(chunk.get_area() * stone_density / 100.0 * 4.0)
-	var laid := 0
 	for i in tries:
 		var xz := chunk.position + Vector2(rng.randf(), rng.randf()) * chunk.size
 		var h := _field.height_at(xz)
@@ -147,37 +167,58 @@ func _lay_stones(chunk: Rect2, meshes: Array[Mesh], material: Material, seed: in
 		var s := rng.randf_range(0.12, 0.45) * (1.0 + 1.5 * steep * rng.randf())
 		var basis := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, rng.randf() * TAU)
 		basis = basis.scaled(Vector3(s, s * rng.randf_range(0.5, 0.9), s * rng.randf_range(0.8, 1.2)))
-		var k := rng.randi() % meshes.size()
+		var k := rng.randi() % STONE_SHAPES
 		per_shape[k][0].append(Transform3D(basis, at - n * s * 0.25))
 		var tone := rng.randf_range(0.8, 1.05)
 		per_shape[k][1].append(c.lerp(Color(0.62, 0.6, 0.55), 0.6) * Color(tone, tone, tone))
-		laid += 1
-	for k in meshes.size():
+	for k in STONE_SHAPES:
 		if not per_shape[k][0].is_empty():
-			_add_chunk(meshes[k], material, per_shape[k][0], per_shape[k][1], chunk, stone_range, false)
-	return laid
+			chunks.append(_packed(chunk, k, per_shape[k][0], per_shape[k][1], per_shape[k][0].size()))
 
 
-func _add_chunk(mesh: Mesh, material: Material, xforms: Array, colors: Array, chunk: Rect2,
-		range_end: float, grass: bool) -> void:
+## A chunk's instances as MultiMesh.buffer holds them, each transform's rows, then its colour (a
+## stone's) or custom data (the grass's): an image a row to an instance, in half floats, which halve
+## the browser's download and, near the chunk's origin, are good to a few millimetres.
+func _packed(chunk: Rect2, shape: int, xforms: Array, colors: Array, thin: int) -> Dictionary:
+	var centre := chunk.get_center()
+	var origin := Vector3(centre.x, xforms[0].origin.y, centre.y)
+	var buffer := PackedFloat32Array()
+	buffer.resize(xforms.size() * 16)
+	for i in xforms.size():
+		var basis: Basis = xforms[i].basis
+		var at: Vector3 = xforms[i].origin - origin
+		var color: Color = colors[i]
+		var k := i * 16
+		for row in 3:
+			buffer[k + row * 4] = basis.x[row]
+			buffer[k + row * 4 + 1] = basis.y[row]
+			buffer[k + row * 4 + 2] = basis.z[row]
+			buffer[k + row * 4 + 3] = at[row]
+		for c in 4:
+			buffer[k + 12 + c] = color[c]
+	var instances := Image.create_from_data(4, xforms.size(), false, Image.FORMAT_RGBAF, buffer.to_byte_array())
+	instances.convert(Image.FORMAT_RGBAH)
+	return {"origin": origin, "shape": shape, "instances": instances.get_data(), "thin": thin}
+
+
+## Draws `chunk` (see lay). Returns how many it draws.
+func _add_chunk(chunk: Dictionary, mesh: Mesh, material: Material, range_end: float) -> int:
+	var grass: bool = chunk.shape < 0
+	var count: int = chunk.thin if Quality.low() else chunk.instances.size() / 32
+	if count == 0:
+		return 0
+	var buffer := Image.create_from_data(4, count, false, Image.FORMAT_RGBAH, chunk.instances.slice(0, count * 32))
+	buffer.convert(Image.FORMAT_RGBAF)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = grass
 	mm.use_colors = not grass
 	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	var centre := chunk.get_center()
-	var origin := Vector3(centre.x, 0.0, centre.y)
-	for i in xforms.size():
-		var xf: Transform3D = xforms[i]
-		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - origin))
-		if grass:
-			mm.set_instance_custom_data(i, colors[i])
-		else:
-			mm.set_instance_color(i, colors[i])
+	mm.instance_count = count
+	mm.buffer = buffer.get_data().to_float32_array()
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.position = origin
+	mmi.position = chunk.origin
 	mmi.material_override = material
 	mmi.visibility_range_end = range_end
 	mmi.visibility_range_end_margin = range_end * 0.1
@@ -185,6 +226,7 @@ func _add_chunk(mesh: Mesh, material: Material, xforms: Array, colors: Array, ch
 	if grass:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	return count
 
 
 ## One clump: blades leaning out from its middle, each a tapering strip a few segments tall.

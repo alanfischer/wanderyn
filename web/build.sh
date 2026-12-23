@@ -77,6 +77,8 @@ GODOT="${GODOT:-$(command -v godot 2>/dev/null || true)}"
 mkdir -p build/web
 touch build/.gdignore   # keep the export out of the project's import
 "$GODOT" --headless --path "$ROOT" --import > /dev/null 2>&1 || die "import failed: run $GODOT --headless --path . --import"
+# Where rain stops and the grass grows, worked out ahead: the browser would take seconds over it.
+"$GODOT" --headless --path "$ROOT" -s res://tools/bake_level.gd || die "the bake of the level failed"
 "$GODOT" --headless --path "$ROOT" --export-release "Web" build/web/index.html
 test -s build/web/index.pck || die "the export made no index.pck"
 echo ""; echo "Exported to build/web: serve it over http, e.g. python3 -m http.server -d build/web"
