@@ -14,3 +14,4 @@ Thumbs.db
 
 # Web export (web/build.sh)
 build/
+/scenes/levels/*_bake.res
