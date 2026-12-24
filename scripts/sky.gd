@@ -44,6 +44,9 @@ const NOON := Vector3.UP
 ## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
 const DAY_AMBIENT := 0.6
 const NIGHT_AMBIENT := 0.2
+## A full moon's light where there is no auto exposure (scripts/lighting.gd) to open up in the dark as
+## an eye does, so in the browser: nearly five times Overcast's own, which leaves the ground black.
+const PLAIN_MOON_LIGHT := Color(0.28, 0.32, 0.5)
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
@@ -159,6 +162,7 @@ func _setup_sky() -> void:
 		"aurora": 1.0,
 		"aurora_kp": 4.0,
 		"aurora_light": 0.0 if Quality.low() else 1.0,
+		"moon_light": PLAIN_MOON_LIGHT if _in_srgb() else OvercastSky.MOON_LIGHT,
 	})
 	_update_cloud_material()
 
