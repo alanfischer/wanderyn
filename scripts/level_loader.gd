@@ -48,6 +48,9 @@ func _ready() -> void:
 			add_child(map_root)
 			_hide_sky_brushes(map_root)
 			_set_color_space(map_root)
+			# A map that knows its sun's share, for a sky that lights the maps itself (sky.gd).
+			if map_root.has_meta("sun"):
+				get_tree().call_group("sky", "use_map_sun")
 		else:
 			push_warning("LevelLoader: map not imported: %s" % bsp_name)
 	# The importer leaves a node per entity, its keys in the "entity" meta.
@@ -213,5 +216,8 @@ func _spawn_light(at: Node3D, ent: Dictionary) -> void:
 	light.omni_range = 20.0  # Default range
 	light.shadow_enabled = false  # Too many shadows is expensive
 	light.light_cull_mask &= ~2  # the map (layer 2) has this light baked in
+	# Nothing burns where a map's light stands, often in a wall or the floor: in the desktop's haze
+	# (scripts/interior.gd) it would show as a glowing ball.
+	light.light_volumetric_fog_energy = 0.0
 
 	add_child(light)

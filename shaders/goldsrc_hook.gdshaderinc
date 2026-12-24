@@ -7,6 +7,14 @@
 // the sun's, which the clouds shade. sky.gd measures them as Godot lights the terrain.
 global uniform vec3 wanderyn_sky_light;
 global uniform vec3 wanderyn_sun_light;
+// The live sun (Forward+, the desktop's renderer): the lightmap's direct sun, baked where the map's
+// compiler put the sun, comes out, and the game's DirectionalLight3D lights the map in its place, as
+// it lights the terrain and the models: from where the sun is now, with real shadows that move with
+// it and fall from the models too. sky.gd turns it on (1) for a map that knows its sun's share.
+// Past wanderyn_live_reach metres from the eye there are no shadow maps, and the baked sun stands
+// in, faded across the last fifth.
+global uniform float wanderyn_live_sun;
+global uniform float wanderyn_live_reach;
 
 #ifdef GOLDSRC_HOOK_WORLD
 #include "res://addons/overcast/shaders/wet.gdshaderinc"
@@ -19,6 +27,20 @@ global uniform vec3 wanderyn_sun_light;
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
 #define WANDERYN_CLOUD_SHADE
 #endif
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#define WANDERYN_LIVE_SUN
+#define GOLDSRC_LIGHT
+#endif
+
+// How much of the direct sun is the live light's at world_pos (1) rather than the lightmap's (0).
+float wanderyn_live_share(vec3 world_pos) {
+#ifdef WANDERYN_LIVE_SUN
+	float d = distance(world_pos, overcast_viewer);
+	return wanderyn_live_sun * (1.0 - smoothstep(0.8 * wanderyn_live_reach, wanderyn_live_reach, d));
+#else
+	return 0.0;
+#endif
+}
 
 // sun_share.x is the sky's share, sun included; .y (the direct sun alone) is for a real-time sun.
 vec3 goldsrc_lightmap(vec3 lm, vec2 sun_share, vec3 world_pos) {
@@ -29,11 +51,14 @@ vec3 goldsrc_lightmap(vec3 lm, vec2 sun_share, vec3 world_pos) {
 		sky = wanderyn_sky_light + wanderyn_sun_light * cloud_sunlight(world_pos);
 	}
 #endif
-	if (sky == vec3(1.0)) {
+	// The live sun's share of the direct light leaves the lightmap: light() adds it back.
+	float direct = min(sun_share.y, share) * wanderyn_live_share(world_pos);
+	if (sky == vec3(1.0) && direct == 0.0) {
 		return lm;
 	}
 	// Lightmaps hold pow(light, 0.55), so the share is scaled before that curve, not after.
-	return lm * pow(max(mix(vec3(1.0), sky, share), vec3(0.0)), vec3(0.55));
+	vec3 kept = vec3(1.0 - share) + (share - direct) * sky;
+	return lm * pow(max(kept, vec3(0.0)), vec3(0.55));
 }
 
 void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 light, float sun_share,
@@ -41,6 +66,23 @@ void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 light, float s
 	overcast_wet(lit_srgb, albedo, light, world_pos, world_normal, normal_view, view);
 	overcast_snow(lit_srgb, albedo, light, sun_share, world_pos, world_normal, normal_view, view);
 }
+
+#ifdef GOLDSRC_LIGHT
+// Godot's own lighting, as the terrain and the models have it: the sun in the live share (and
+// under the clouds' shade), the fires as they are.
+void goldsrc_light(inout vec3 diffuse, vec3 light_dir, vec3 light_color, float attenuation,
+		bool directional, vec3 normal, vec3 albedo, vec3 light, vec3 lit_srgb, vec3 world_pos,
+		float overbright) {
+	float shade = max(dot(normal, light_dir), 0.0) * attenuation;
+	if (directional) {
+		shade *= wanderyn_live_share(world_pos);
+#ifdef WANDERYN_CLOUD_SHADE
+		shade *= cloud_sunlight(world_pos);
+#endif
+	}
+	diffuse += light_color * shade / PI;
+}
+#endif
 #endif
 
 #ifdef GOLDSRC_HOOK_LIQUID
