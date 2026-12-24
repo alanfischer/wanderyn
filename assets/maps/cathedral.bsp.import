@@ -21,4 +21,4 @@ shader_lightstyles=true
 overbright=2.0
 light_grid_cell_size=0.0
 surface_below_sky_cell_size=0.0
-shader_hook=""
+shader_hook="res://shaders/goldsrc_hook.gdshaderinc"

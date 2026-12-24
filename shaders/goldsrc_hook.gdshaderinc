@@ -30,6 +30,19 @@ global uniform float wanderyn_live_reach;
 #if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 #define WANDERYN_LIVE_SUN
 #define GOLDSRC_LIGHT
+// Surface detail (Forward+ only, so the browser's texture units stay free): each texture's relief,
+// roughness and occlusion (tools/make_materials.py), which scripts/surfaces.gd sets on its material.
+#define GOLDSRC_MATERIAL
+#define GOLDSRC_SPECULAR
+uniform sampler2D wanderyn_normal_map : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D wanderyn_orm_map : hint_default_white, filter_linear_mipmap_anisotropic;
+// 1 where this texture has its maps; 0 draws it as before.
+uniform float wanderyn_surface = 0.0;
+// How strongly the relief bends the light, how much the recesses darken the lightmap's light, and
+// how much the lightmap's light picks out the relief from the way it falls across the face.
+uniform float wanderyn_relief = 1.0;
+uniform float wanderyn_occlusion = 1.0;
+uniform float wanderyn_baked_relief = 1.0;
 #endif
 
 // How much of the direct sun is the live light's at world_pos (1) rather than the lightmap's (0).
@@ -66,6 +79,88 @@ void goldsrc_surface(inout vec3 lit_srgb, inout vec3 albedo, vec3 light, float s
 	overcast_wet(lit_srgb, albedo, light, world_pos, world_normal, normal_view, view);
 	overcast_snow(lit_srgb, albedo, light, sun_share, world_pos, world_normal, normal_view, view);
 }
+
+#ifdef GOLDSRC_MATERIAL
+// The texture's own surface. The live sun and the fires light the relief itself (NORMAL_MAP) and
+// shine off it as rough or smooth as it is. The lightmap's light has no direction, but it brightens
+// toward what lit it (a torch, a window, the sky past an eave), so its slope across the face stands
+// in for one: the relief's faces turned that way take more of it, those turned away less, and the
+// occlusion dims the recesses. Water fills the grain and smooths it, a puddle to a mirror; ice
+// glazes it; snow covers it.
+void goldsrc_material(vec2 uv, inout vec3 lit_srgb, inout vec3 albedo, vec3 light,
+		vec2 light_slope, inout vec3 normal_map, inout float normal_map_depth,
+		inout float roughness, inout float metallic, vec3 world_pos, vec3 world_normal) {
+	if (wanderyn_surface <= 0.0) {
+		return;
+	}
+	vec3 orm = texture(wanderyn_orm_map, uv).rgb;
+	normal_map = texture(wanderyn_normal_map, uv).rgb;
+	// Tangent space: x along S, y toward -T (the binormal), z out of the face. The maps import as
+	// two-channel normal maps, so z is rebuilt from x and y, as Godot does for NORMAL_MAP.
+	vec2 slope = (normal_map.xy * 2.0 - 1.0) * wanderyn_relief;
+	vec3 n = normalize(vec3(slope, sqrt(max(1.0 - dot(slope, slope) / (wanderyn_relief * wanderyn_relief), 0.05))));
+	float level = max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+	// Capped: where a face's lightmap meets its neighbour's in the atlas the slope is meaningless,
+	// and uncapped it would draw a bright or dark seam along the face's edge.
+	vec2 toward = vec2(light_slope.x, -light_slope.y) / level * 12.0;
+	toward *= min(1.0, 1.5 / max(length(toward), 1e-4));
+	vec3 from = normalize(vec3(toward, 1.0));
+	float facing = clamp(dot(n, from) / from.z, 0.55, 1.45);
+	lit_srgb *= mix(1.0, facing, wanderyn_baked_relief) * mix(1.0, orm.r, wanderyn_occlusion);
+	roughness = orm.g;
+	metallic = orm.b;
+	float flat_ = 0.0;
+	vec3 wet = overcast_wet_ice(world_pos, world_normal);
+	if (wet.x > 0.0) {
+		float ice = wet.z * wet.x;
+		roughness = mix(mix(mix(roughness, min(roughness, 0.3), wet.x), 0.02, wet.y), 0.04, ice);
+		flat_ = max(wet.y, ice);
+	}
+	if (overcast_snow_cover > 0.0) {
+		vec2 h = overcast_snow_height(world_pos, world_normal, overcast_snow_ground(albedo));
+		float k = overcast_snow_amount(h);
+		roughness = mix(roughness, 0.8, k);
+		metallic *= 1.0 - k;
+		flat_ = max(flat_, k);
+	}
+	normal_map_depth = wanderyn_relief * (1.0 - flat_);
+}
+#endif
+
+#ifdef GOLDSRC_SPECULAR
+// Light off the surface itself (GGX, as Godot's own lights shine off the models): the sun on
+// marble, steel and wet stone, and the fires in the cathedral's floor.
+void goldsrc_specular(inout vec3 specular, vec3 light_dir, vec3 view, vec3 normal,
+		vec3 light_color, float attenuation, bool directional, vec3 albedo, float roughness,
+		float metallic, vec3 world_pos) {
+	if (wanderyn_surface <= 0.0) {
+		return;
+	}
+	float ndl = dot(normal, light_dir);
+	if (ndl <= 0.0) {
+		return;
+	}
+	float shade = ndl * attenuation;
+	if (directional) {
+		shade *= wanderyn_live_share(world_pos);
+#ifdef WANDERYN_CLOUD_SHADE
+		shade *= cloud_sunlight(world_pos);
+#endif
+	}
+	vec3 h = normalize(light_dir + view);
+	float ndh = max(dot(normal, h), 0.0);
+	float ndv = max(dot(normal, view), 1e-4);
+	float a = max(roughness * roughness, 0.002);
+	float a2 = a * a;
+	float d = ndh * ndh * (a2 - 1.0) + 1.0;
+	float dist = a2 / (PI * d * d);
+	float k = a * 0.5;
+	float vis = 0.25 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+	vec3 f0 = mix(vec3(0.04), albedo, metallic);
+	vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(view, h), 0.0), 5.0);
+	specular += dist * vis * fresnel * light_color * shade;
+}
+#endif
 
 #ifdef GOLDSRC_LIGHT
 // Godot's own lighting, as the terrain and the models have it: the sun in the live share (and
