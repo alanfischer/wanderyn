@@ -51,6 +51,9 @@ const FULL_MOON_LIGHT := Color(0.28, 0.32, 0.5)
 ## a moon overhead only grazes.
 const PLAIN_MOON_LIGHT := Color(0.52, 0.59, 0.85)
 const PLAIN_NIGHT_AMBIENT := 0.6
+## The share of that moon the maps take. Their lightmaps hold a day's low sun, full on the huts'
+## walls, where the moon stands overhead and only grazes them: all of it washed the wood out white.
+const PLAIN_MAP_MOON := 0.2
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
@@ -310,6 +313,9 @@ func _step_probe(delta: float) -> void:
 			# Apart, so the hook can shade only the sun's share under the clouds.
 			_sky_to = sky_lit / _noon_light
 			_sun_to = (_lit - sky_lit) / _noon_light
+			# Past half night it is the moon, which comes up from nothing there, so no step shows.
+			if _in_srgb() and sky_material.night > 0.5:
+				_sun_to *= PLAIN_MAP_MOON
 			if not _light_read:
 				_light_read = true
 				_sky_now = _sky_to
