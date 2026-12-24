@@ -9,6 +9,8 @@ extends RefCounted
 const SHEDS := ["bricks", "rockWall", "crumblyRockWall", "trainStone", "crumblyFloor"]
 ## Stones per metre of wall foot, where a cluster is.
 const DENSITY := 3.2
+## Heaps of fallen stone per metre of wall foot, where the wall sheds most.
+const PILES := 0.3
 const SHAPES := 5
 
 static var _shapes: Array[Mesh] = []
@@ -54,12 +56,15 @@ static func scatter(parent: Node3D, map_root: Node, ground: TerrainField, water_
 	var on_floors := count
 	if ground:
 		count += _lay_in_ground(by_texture, map_root, ground, textures, rng, cluster, water_level)
+	_light(by_texture, map_root)
 	var node := Node3D.new()
 	node.name = "Rubble"
 	parent.add_child(node)
-	for texture_name: String in by_texture:
-		var mat := _material(texture_name, textures[texture_name])
-		var per_shape: Array = by_texture[texture_name]
+	for key: String in by_texture:
+		var texture_name := key.get_slice("|", 0)
+		var mat: Material = _baked_material(textures[texture_name]) if key.ends_with("|baked") \
+				else _material(texture_name, textures[texture_name])
+		var per_shape: Array = by_texture[key]
 		for k in SHAPES:
 			var xforms: Array = per_shape[k][0]
 			if xforms.is_empty():
@@ -98,13 +103,36 @@ static func _lay_along(by_texture: Dictionary, wall: String, p: Vector3, q: Vect
 			continue
 		# Bigger pieces right at the foot, smaller ones scattered further out.
 		var out := rng.randf()
-		var s := rng.randf_range(0.04, 0.11) * (1.0 + 1.6 * (1.0 - out) * c)
+		var s := rng.randf_range(0.05, 0.14) * (1.0 + 1.6 * (1.0 - out) * c)
 		var spot := at + into * (s * 0.5 + out * out * 0.55)
 		spot.y = floor_at.call(spot)
 		if is_nan(spot.y):
 			continue
 		_add(by_texture, wall, spot, up, s, rng)
 		laid += 1
+	# A few heaps where a block or two has come down: big pieces against the wall, smaller ones
+	# spilling out, piled up toward the middle.
+	var piles := int(length * PILES + rng.randf())
+	for j in piles:
+		var f := rng.randf_range(0.1, 0.9)
+		var at: Vector3 = p.lerp(q, f)
+		if cluster.get_noise_3dv(at) < -0.2:
+			continue
+		var reach := rng.randf_range(0.4, 0.9)
+		var along := (q - p).normalized()
+		for k in int(reach * 30.0):
+			var r := sqrt(rng.randf()) * reach
+			var ang := rng.randf() * PI
+			var off := along * cos(ang) * r * 1.3 + into * sin(ang) * r
+			var heap := 1.0 - r / reach
+			var s := rng.randf_range(0.07, 0.18) * (0.6 + 0.8 * heap)
+			var spot := at + into * s * 0.5 + off
+			var ground_y: float = floor_at.call(spot)
+			if is_nan(ground_y):
+				continue
+			spot.y = ground_y + heap * reach * 0.35 * rng.randf_range(0.5, 1.0)
+			_add(by_texture, wall, spot, up, s, rng)
+			laid += 1
 	return laid
 
 
@@ -168,6 +196,51 @@ static func _add(by_texture: Dictionary, texture: String, at: Vector3, up: Vecto
 	by_texture[texture][k][1].append(Color(tone, tone, tone * 0.97))
 
 
+## Indoors, where the sky does not reach, each stone takes the map's baked light where it lies
+## (GoldSrcEdges.light) and moves to its texture's baked set; outdoors the live sun lights it.
+static func _light(by_texture: Dictionary, map_root: Node) -> void:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for texture: String in by_texture:
+		for k in SHAPES:
+			for x: Transform3D in by_texture[texture][k][0]:
+				points.append(x.origin + Vector3.UP * 0.1)
+				normals.append(Vector3.UP)
+	if points.is_empty():
+		return
+	var light := GoldSrcEdges.light(map_root, points, normals)
+	var n := 0
+	for texture: String in by_texture.keys():
+		var lit := []
+		var baked := []
+		for k in SHAPES:
+			lit.append([[], []])
+			baked.append([[], []])
+			var xforms: Array = by_texture[texture][k][0]
+			for j in xforms.size():
+				var l := light[n]
+				n += 1
+				var tone: Color = by_texture[texture][k][1][j]
+				if l.a >= 0.0 and l.a < 0.1:
+					baked[k][0].append(xforms[j])
+					baked[k][1].append(Color(l.r * tone.r * 0.5, l.g * tone.g * 0.5, l.b * tone.b * 0.5))
+				else:
+					lit[k][0].append(xforms[j])
+					lit[k][1].append(tone)
+		by_texture[texture] = lit
+		by_texture[texture + "|baked"] = baked
+
+
+## The stone's look indoors: the wall's texture in the map's own baked light (shaders/baked_stone).
+static func _baked_material(albedo: Texture2D, shape_shading := 0.45) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/baked_stone.gdshader")
+	mat.set_shader_parameter("albedo_texture", albedo)
+	mat.set_shader_parameter("texel_metres", Vector2(albedo.get_width(), albedo.get_height()) * 0.025)
+	mat.set_shader_parameter("shape_shading", shape_shading)
+	return mat
+
+
 ## Each map texture's albedo, by name, from its material.
 static func _map_textures(map_root: Node) -> Dictionary:
 	var out := {}
@@ -199,7 +272,7 @@ static func _material(texture_name: String, albedo: Texture2D) -> StandardMateri
 	# The maps draw their texture times a lightmap that GoldSrc lets brighten it twice over, warm
 	# from the compiled sun; under Godot's light a plain material of the same texture looks darker
 	# and colder than its wall, so it is brightened and warmed toward it.
-	mat.albedo_color = Color(1.6, 1.45, 1.15)
+	mat.albedo_color = Color(1.4, 1.3, 1.1)
 	# Dry, dusty stone: no shine, which at a low angle would otherwise mirror the sky in blue.
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	var maps := Surfaces.maps_for(texture_name)

@@ -51,6 +51,8 @@ uniform float wanderyn_parallax = 0.0;
 // and worn, inside corners shaded, rain streaks down from a wall's top and grime along its foot.
 #define GOLDSRC_EDGES
 uniform float wanderyn_edges = 0.0;
+// Masonry and rock, which take moss and damp stains (Surfaces.apply_map sets it by texture).
+uniform float wanderyn_weathers = 0.0;
 // The island's ground, for the grime where a wall stands in it: heights (metres, world) over the
 // terrain's grid, and how world x and z map onto it (uv = xz * scale + offset). 0 = no ground.
 uniform sampler2D wanderyn_ground : filter_linear, repeat_disable;
@@ -263,12 +265,16 @@ void goldsrc_edges(vec4 edge0, vec4 edge1, vec4 edge2, vec4 edge3, inout vec3 li
 			}
 		}
 	}
-	if (wanderyn_has_ground > 0.0 && wall) {
+	float near_ground = 0.0;
+	if (wanderyn_has_ground > 0.0) {
 		vec2 g_uv = world_pos.xz * wanderyn_ground_uv.xy + wanderyn_ground_uv.zw;
 		if (all(greaterThan(g_uv, vec2(0.0))) && all(lessThan(g_uv, vec2(1.0)))) {
 			float above = world_pos.y - texture(wanderyn_ground, g_uv).r;
-			float g = 1.0 - clamp(above / (0.9 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
-			grime = max(grime, g * g);
+			near_ground = 1.0 - clamp(above / (1.6 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
+			if (wall) {
+				float g = 1.0 - clamp(above / (0.9 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
+				grime = max(grime, g * g);
+			}
 		}
 	}
 	vec3 wear_tint = mix(vec3(1.0), vec3(1.28, 1.24, 1.18), wear * 0.6);
@@ -276,7 +282,31 @@ void goldsrc_edges(vec4 edge0, vec4 edge1, vec4 edge2, vec4 edge3, inout vec3 li
 	vec3 streak_tint = mix(vec3(1.0), vec3(0.5, 0.48, 0.44), streaks * outdoors);
 	vec3 grime_tint = mix(vec3(1.0), vec3(0.42, 0.4, 0.3), grime * mix(0.65, 1.0, rough_noise));
 	vec3 tint = wear_tint * streak_tint * grime_tint;
-	lit_srgb = min(lit_srgb * tint * shade * (1.0 + 0.35 * catch_light), vec3(1.0));
+	vec3 tint_srgb = tint;
+	if (wanderyn_weathers > 0.0) {
+		// Damp: big stains with a darker tide line at their edge, run tall down the walls, most
+		// indoors and up from a wall's foot.
+		float sn = wanderyn_noise(vec3(world_pos.x * 0.45, world_pos.y * 0.16, world_pos.z * 0.45)) * 0.72
+				+ wanderyn_noise(world_pos * 1.9) * 0.28;
+		float damp_zone = (1.0 - outdoors) + 0.5 * max(grime, near_ground);
+		float lo = mix(0.8, 0.52, clamp(damp_zone, 0.0, 1.0));
+		float stain = smoothstep(lo, lo + 0.04, sn) * (wall ? 1.0 : 0.45);
+		float rim = stain * (1.0 - smoothstep(lo + 0.04, lo + 0.1, sn));
+		vec3 damp = mix(vec3(1.0), vec3(0.62, 0.58, 0.5), stain) * mix(1.0, 0.72, rim);
+		// Moss, outdoors: bold patches on the tops and ledges, up from where a wall stands in the
+		// ground.
+		float mn = wanderyn_noise(world_pos * 0.8) * 0.6 + wanderyn_noise(world_pos * 3.3) * 0.25
+				+ wanderyn_noise(world_pos * 11.0) * 0.15;
+		float moss_zone = max(smoothstep(0.55, 0.85, world_normal.y), near_ground);
+		float moss = smoothstep(0.5, 0.55, mn * 0.8 + moss_zone * 0.4) * smoothstep(0.0, 0.3, moss_zone) * outdoors;
+		// Moss covers the stone: its colour, not a tint of it.
+		vec3 moss_albedo = vec3(0.04, 0.062, 0.018) * mix(0.7, 1.3, wanderyn_noise(world_pos * 7.0));
+		vec3 to_moss = clamp(moss_albedo / max(albedo * tint * damp, vec3(0.02)), vec3(0.0), vec3(1.0));
+		vec3 moss_tint = mix(vec3(1.0), to_moss, moss);
+		tint *= damp * moss_tint;
+		tint_srgb *= damp * mix(vec3(1.0), pow(to_moss, vec3(1.0 / 2.2)), moss);
+	}
+	lit_srgb = min(lit_srgb * tint_srgb * shade * (1.0 + 0.35 * catch_light), vec3(1.0));
 	albedo *= tint;
 }
 #endif
