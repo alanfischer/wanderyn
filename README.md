@@ -60,7 +60,7 @@ for, the fog above all: the player's underwater fog changes its numbers, never `
 That renderer also adds a shadow-casting sun to the sky's light in sRGB rather than linear, which
 comes out far too bright, so there `scripts/sky.gd` gives the sun only the share of its energy
 (`sun_share`) that makes the sum right. It has no auto exposure to open up at night either, so
-there the moon is brighter (`PLAIN_MOON_LIGHT`).
+there the moon and the night sky's light are brighter (`PLAIN_MOON_LIGHT`, `PLAIN_NIGHT_AMBIENT`).
 
 Before the export, `web/build.sh` runs `tools/bake_level.gd`, which works out where rain stops on the
 island and where its grass and stones lie, and saves both beside the scene, out of git: in the
