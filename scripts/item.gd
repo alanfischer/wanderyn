@@ -30,7 +30,7 @@ func _ready() -> void:
 
 	# Setup physics
 	collision_layer = 4  # Item layer
-	collision_mask = 1   # Collide with world only
+	collision_mask = 1 | Shore.LAYER  # The world, and the water's edge: out there it's out of reach
 	gravity_scale = 1.0
 	linear_damp = 2.0
 	angular_damp = 2.0

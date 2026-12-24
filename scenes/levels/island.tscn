@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="9_audio"]
 [ext_resource type="Script" path="res://scripts/weather.gd" id="10_weather"]
 [ext_resource type="Script" path="res://scripts/ground_cover.gd" id="11_ground"]
+[ext_resource type="Script" path="res://scripts/shore.gd" id="12_shore"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_t8wcp"]
 size = Vector2(50000, 50000)
@@ -20,8 +21,8 @@ script = ExtResource("7_loader")
 bsp_name = "island"
 
 [node name="Player" parent="." unique_id=1610105329 instance=ExtResource("3_player")]
-bounds_min = Vector2(-90, -90)
-bounds_max = Vector2(90, 90)
+bounds_min = Vector2(-100, -100)
+bounds_max = Vector2(100, 100)
 
 [node name="Sky" type="Node3D" parent="." unique_id=273003237]
 script = ExtResource("5_sky")
@@ -58,6 +59,10 @@ water_size = 50000.0
 water_level = -5.0
 texture_scale = 20.0
 water_color = Color(0.15, 0.35, 0.45, 0.75)
+terrain = NodePath("../Terrain")
+
+[node name="Shore" type="StaticBody3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("12_shore")
 terrain = NodePath("../Terrain")
 
 [node name="AmbientSpawner" type="Node3D" parent="." unique_id=1565329596]
