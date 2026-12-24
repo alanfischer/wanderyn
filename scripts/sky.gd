@@ -47,10 +47,10 @@ const NIGHT_AMBIENT := 0.2
 ## A full moon's light: nearly five times Overcast's own, to see the island by.
 const FULL_MOON_LIGHT := Color(0.28, 0.32, 0.5)
 ## The same where there is no auto exposure (scripts/lighting.gd) to open up in the dark as an eye
-## does, so in the browser: over three times that again, and more of the sky's light, for the slopes
+## does, so in the browser: some seven times that again, and more of the sky's light, for the slopes
 ## a moon overhead only grazes.
-const PLAIN_MOON_LIGHT := Color(0.52, 0.59, 0.85)
-const PLAIN_NIGHT_AMBIENT := 0.6
+const PLAIN_MOON_LIGHT := Color(0.7, 0.8, 1.15)
+const PLAIN_NIGHT_AMBIENT := 0.9
 ## The share of that moon the maps take. Their lightmaps hold a day's low sun, full on the huts'
 ## walls, where the moon stands overhead and only grazes them: all of it washed the wood out white.
 const PLAIN_MAP_MOON := 0.2
@@ -112,6 +112,7 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 
+	_tint_fog()
 	if _probe:
 		_step_probe(delta)
 		_ease_map_light(delta)
@@ -186,12 +187,11 @@ func _setup_sky() -> void:
 	environment.glow_hdr_threshold = 0.8  # Lower threshold to catch sun
 	# Glow blurs the whole screen several times over: too much for a phone.
 	environment.glow_enabled = not Quality.low()
-	# The air: distance takes on the sky's colour (aerial perspective), and near at hand a thin haze
-	# the sun lights, brightest looking toward it.
+	# The air: distance takes on the sky's colour (_tint_fog), and near at hand a thin haze the sun
+	# lights, brightest looking toward it.
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_density = 0.0012
-	environment.fog_aerial_perspective = 1.0
 	environment.fog_sky_affect = 0.0
 	environment.fog_sun_scatter = 0.2
 	environment.volumetric_fog_enabled = true
@@ -231,6 +231,17 @@ func _update_sky() -> void:
 	if environment:
 		var night_ambient := PLAIN_NIGHT_AMBIENT if _in_srgb() else NIGHT_AMBIENT
 		environment.ambient_light_energy = lerpf(DAY_AMBIENT, night_ambient, sky_material.night)
+
+
+## The fog's colour, which the sea fades into at the horizon: the sky's own there, whatever the time
+## and weather. By day, where the renderer can, it is the sky behind each thing instead (aerial
+## perspective); but that is a blur of the whole sky, and at night the moonlit clouds and northern
+## lights in it would draw a pale band along the dark horizon. The Compatibility renderer never can.
+func _tint_fog() -> void:
+	if environment == null or sky_material == null:
+		return
+	environment.fog_light_color = sky_material.horizon_now().linear_to_srgb()
+	environment.fog_aerial_perspective = 1.0 - sky_material.night
 
 
 func _make_probe() -> void:
