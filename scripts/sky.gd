@@ -44,9 +44,13 @@ const NOON := Vector3.UP
 ## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
 const DAY_AMBIENT := 0.6
 const NIGHT_AMBIENT := 0.2
-## A full moon's light where there is no auto exposure (scripts/lighting.gd) to open up in the dark as
-## an eye does, so in the browser: nearly five times Overcast's own, which leaves the ground black.
-const PLAIN_MOON_LIGHT := Color(0.28, 0.32, 0.5)
+## A full moon's light: nearly five times Overcast's own, to see the island by.
+const FULL_MOON_LIGHT := Color(0.28, 0.32, 0.5)
+## The same where there is no auto exposure (scripts/lighting.gd) to open up in the dark as an eye
+## does, so in the browser: over three times that again, and more of the sky's light, for the slopes
+## a moon overhead only grazes.
+const PLAIN_MOON_LIGHT := Color(0.52, 0.59, 0.85)
+const PLAIN_NIGHT_AMBIENT := 0.6
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
@@ -162,7 +166,7 @@ func _setup_sky() -> void:
 		"aurora": 1.0,
 		"aurora_kp": 4.0,
 		"aurora_light": 0.0 if Quality.low() else 1.0,
-		"moon_light": PLAIN_MOON_LIGHT if _in_srgb() else OvercastSky.MOON_LIGHT,
+		"moon_light": PLAIN_MOON_LIGHT if _in_srgb() else FULL_MOON_LIGHT,
 	})
 	_update_cloud_material()
 
@@ -222,7 +226,8 @@ func _update_sky() -> void:
 		_set_map_light(Color(0, 0, 0), sky_material.scene_light())
 
 	if environment:
-		environment.ambient_light_energy = lerpf(DAY_AMBIENT, NIGHT_AMBIENT, sky_material.night)
+		var night_ambient := PLAIN_NIGHT_AMBIENT if _in_srgb() else NIGHT_AMBIENT
+		environment.ambient_light_energy = lerpf(DAY_AMBIENT, night_ambient, sky_material.night)
 
 
 func _make_probe() -> void:
