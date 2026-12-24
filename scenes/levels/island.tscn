@@ -25,7 +25,7 @@ bounds_max = Vector2(90, 90)
 
 [node name="Sky" type="Node3D" parent="." unique_id=273003237]
 script = ExtResource("5_sky")
-time_of_day = 0.35
+time_of_day = 0.0
 
 [node name="SunLight" type="DirectionalLight3D" parent="Sky" unique_id=276625425]
 transform = Transform3D(-1, -8.87531e-08, 1.2215816e-07, 0, 0.8090169, 0.5877852, -1.509958e-07, 0.5877852, -0.8090169, 0, 0, 0)
