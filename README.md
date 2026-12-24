@@ -97,6 +97,13 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
+- **The shore**: the player can't enter the water. `scripts/shore.gd` stands an unseen wall along the
+  waterline as the island starts, from the terrain's heightmap, on a collision layer that only the
+  player and the items meet. The native builds have no such wall.
+- **The island's shape**: `tools/reshape_terrain.py` made the heightmap
+  (`assets/terrain/terrainForMap.bmp`) from the original game's: no slope over 32 degrees, and dry
+  land from the outpost to the cathedral, with the ground under the buildings and the cellar's pit
+  left where the maps need it. Change its numbers and run it again to reshape the island.
 - **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
   it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
   It is written in a small subset of GDScript, so the native builds (the GBA and the fx-CG50,
