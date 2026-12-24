@@ -1548,13 +1548,13 @@
 {
 "classname" "wanderyn_item_candle"
 "angles" "0 0 0"
-"origin" "-2704 336 64"
+"origin" "-2698 254 64"
 }
 {
 "classname" "light"
-"origin" "-2704 336 77"
-"_light" "255 150 60 80"
+"origin" "-2692 254 92"
+"_light" "255 150 60 110"
 "_fade" "1.0"
 "style" "3"
-"range" "6.5"
+"range" "5.5"
 }
