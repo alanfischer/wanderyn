@@ -113,3 +113,7 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
 The models, sprites, sounds and maps in `assets/` were converted once from the original game's data
 by the scripts in `tools/` (`convert_all.py` runs them all). The original data is not in this
 repository; the converted assets are, so nothing in `tools/` is needed to run the game.
+
+`tools/bake_light.py` (needs numpy) adds a light to a compiled map without its compiler: its entities,
+and its light on the walls, shadows and all, as a lightmap layer of its own that night does not dim.
+The candle in the shed with the sword was made with it.

@@ -1,2 +1,3 @@
 # Python dependencies for wandern asset conversion tools
-# No external dependencies - uses only standard library
+# The conversion scripts use only the standard library; bake_light.py needs numpy.
+numpy
