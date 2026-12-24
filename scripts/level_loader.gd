@@ -213,7 +213,8 @@ func _spawn_light(at: Node3D, ent: Dictionary) -> void:
 	light.position = pos
 	light.light_color = color
 	light.light_energy = energy
-	light.omni_range = 20.0  # Default range
+	# Metres. It casts no shadow, so a small one (tools/bake_light.py) keeps to its room by this.
+	light.omni_range = float(ent.get("range", "20"))
 	light.shadow_enabled = false  # Too many shadows is expensive
 	light.light_cull_mask &= ~2  # the map (layer 2) has this light baked in
 	# Nothing burns where a map's light stands, often in a wall or the floor: in the desktop's haze
