@@ -13,6 +13,14 @@ extends RefCounted
 static var _low := -1
 
 
+## Godot's own global light on the maps and models, and a camera's eye (scripts/lighting.gd): the
+## desktop's Forward+ renderer only. `-- --classic-lighting` on the command line turns it off, to
+## compare.
+static func full_lighting() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus" and not low() \
+		and not "--classic-lighting" in OS.get_cmdline_user_args()
+
+
 static func low() -> bool:
 	if _low < 0:
 		_low = 1 if _detect() else 0

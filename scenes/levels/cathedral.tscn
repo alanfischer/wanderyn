@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://bsuihsvcb7ojs" path="res://scripts/audio_manager.gd" id="5_audio"]
 [ext_resource type="Texture2D" uid="uid://v3hsbhw7wldi" path="res://assets/textures/water1.bmp" id="5_ecb6q"]
 [ext_resource type="Script" uid="uid://d0cn7x2og0ak1" path="res://scripts/water.gd" id="6_water"]
+[ext_resource type="Script" path="res://scripts/interior.gd" id="7_interior"]
 
 [sub_resource type="Shader" id="Shader_p47sl"]
 code = "
@@ -73,6 +74,7 @@ bsp_name = "cathedral"
 [node name="Player" parent="." unique_id=889613907 instance=ExtResource("2_player")]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=138205977]
+script = ExtResource("7_interior")
 
 [node name="Water" type="MeshInstance3D" parent="." unique_id=2096435487]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.8, -1, -2.4)

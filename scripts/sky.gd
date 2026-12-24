@@ -134,7 +134,8 @@ func _setup_sky() -> void:
 		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	sun_light.light_angular_distance = 1.0  # Soft sun shadows
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Overcast draws its own sun
-	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already.
+	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already, unless
+	# the live sun takes it out (use_map_sun).
 	sun_light.light_cull_mask &= ~2
 
 	# Find or create WorldEnvironment
@@ -185,6 +186,9 @@ func _setup_sky() -> void:
 	environment.ssil_enabled = true
 	environment.ssr_enabled = true
 
+	if Quality.full_lighting():
+		Lighting.apply(world_env, environment, true)
+
 	world_env.environment = environment
 
 
@@ -224,6 +228,7 @@ func _make_probe() -> void:
 	_probe_env.ssao_enabled = false
 	_probe_env.ssil_enabled = false
 	_probe_env.ssr_enabled = false
+	_probe_env.sdfgi_enabled = false
 	_probe_env.fog_enabled = false
 	_probe_env.volumetric_fog_enabled = false
 	_probe_env.background_mode = Environment.BG_COLOR
@@ -350,6 +355,18 @@ static func _in_srgb() -> bool:
 func _set_map_light(sky: Color, sun: Color) -> void:
 	RenderingServer.global_shader_parameter_set(&"wanderyn_sky_light", Vector3(sky.r, sky.g, sky.b))
 	RenderingServer.global_shader_parameter_set(&"wanderyn_sun_light", Vector3(sun.r, sun.g, sun.b))
+
+
+## The live sun (Quality.full_lighting): the maps take their sun from SunLight, as the terrain and
+## the models do, not from their lightmaps, so their shadows turn with the day and the models cast
+## theirs on them. For a map whose import split out its sun's share (it has the "sun" meta).
+func use_map_sun() -> void:
+	if not Quality.full_lighting() or sun_light == null:
+		return
+	RenderingServer.global_shader_parameter_set(&"wanderyn_live_reach",
+		sun_light.directional_shadow_max_distance)
+	RenderingServer.global_shader_parameter_set(&"wanderyn_live_sun", 1.0)
+	sun_light.light_cull_mask |= 2
 
 
 func _find_or_create_child(child_name: String, type: Variant) -> Node:
