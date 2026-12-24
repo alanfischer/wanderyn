@@ -43,6 +43,19 @@ uniform float wanderyn_surface = 0.0;
 uniform float wanderyn_relief = 1.0;
 uniform float wanderyn_occlusion = 1.0;
 uniform float wanderyn_baked_relief = 1.0;
+// Parallax (the height in the ORM map's alpha): metres from the face down to the deepest joint.
+// 0 leaves the texture flat.
+#define GOLDSRC_RELIEF
+uniform float wanderyn_parallax = 0.0;
+// Where the faces meet (GoldSrcEdges, which scripts/surfaces.gd runs on the map): corners rounded
+// and worn, inside corners shaded, rain streaks down from a wall's top and grime along its foot.
+#define GOLDSRC_EDGES
+uniform float wanderyn_edges = 0.0;
+// The island's ground, for the grime where a wall stands in it: heights (metres, world) over the
+// terrain's grid, and how world x and z map onto it (uv = xz * scale + offset). 0 = no ground.
+uniform sampler2D wanderyn_ground : filter_linear, repeat_disable;
+uniform vec4 wanderyn_ground_uv = vec4(0.0);
+uniform float wanderyn_has_ground = 0.0;
 #endif
 
 // How much of the direct sun is the live light's at world_pos (1) rather than the lightmap's (0).
@@ -124,6 +137,147 @@ void goldsrc_material(vec2 uv, inout vec3 lit_srgb, inout vec3 albedo, vec3 ligh
 		flat_ = max(flat_, k);
 	}
 	normal_map_depth = wanderyn_relief * (1.0 - flat_);
+}
+#endif
+
+#ifdef GOLDSRC_RELIEF
+// Parallax: the texture read where the eye's ray meets the relief, so a joint's far side hides
+// behind the stone in front of it. Fades out where the texture is minified, where it would only
+// shimmer, and at a grazing look, where the low-resolution textures would smear.
+void goldsrc_relief(inout vec2 uv, vec3 view_tangent, vec2 uv_dx, vec2 uv_dy, float uv_per_unit) {
+	if (wanderyn_surface <= 0.0 || wanderyn_parallax <= 0.0) {
+		return;
+	}
+	vec3 v = normalize(view_tangent);
+	vec2 texels = vec2(textureSize(wanderyn_orm_map, 0));
+	float minify = max(length(uv_dx * texels), length(uv_dy * texels));
+	float fade = (1.0 - smoothstep(1.0, 3.0, minify)) * smoothstep(0.3, 0.6, v.z);
+	if (fade <= 0.0) {
+		return;
+	}
+	// Tangent space: x along S (+u), y toward -T (-v).
+	vec2 reach = vec2(v.x, -v.y) / v.z * wanderyn_parallax * uv_per_unit * fade;
+	float steps = mix(14.0, 6.0, v.z);
+	float layer = 1.0 / steps;
+	vec2 step_uv = reach * layer;
+	vec2 at = uv;
+	float depth = 0.0;
+	float surface = 1.0 - textureGrad(wanderyn_orm_map, at, uv_dx, uv_dy).a;
+	for (int i = 0; i < 16; i++) {
+		if (depth >= surface || float(i) >= steps) {
+			break;
+		}
+		at -= step_uv;
+		depth += layer;
+		surface = 1.0 - textureGrad(wanderyn_orm_map, at, uv_dx, uv_dy).a;
+	}
+	vec2 before_uv = at + step_uv;
+	float after = surface - depth;
+	float before = (1.0 - textureGrad(wanderyn_orm_map, before_uv, uv_dx, uv_dy).a) - (depth - layer);
+	float w = after / min(after - before, -1e-5);
+	uv = mix(at, before_uv, clamp(w, 0.0, 1.0));
+}
+#endif
+
+#ifdef GOLDSRC_EDGES
+float wanderyn_hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float wanderyn_noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(wanderyn_hash(i), wanderyn_hash(i + vec3(1, 0, 0)), f.x),
+			mix(wanderyn_hash(i + vec3(0, 1, 0)), wanderyn_hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(wanderyn_hash(i + vec3(0, 0, 1)), wanderyn_hash(i + vec3(1, 0, 1)), f.x),
+			mix(wanderyn_hash(i + vec3(0, 1, 1)), wanderyn_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// How far a rounded corner reaches onto each face, how far an inside corner's shade, a wall
+// foot's grime and a top's rain streaks reach (metres).
+const float WANDERYN_ROUND = 0.07;
+const float WANDERYN_CORNER_SHADE = 0.45;
+const float WANDERYN_GRIME = 0.55;
+const float WANDERYN_STREAKS = 1.6;
+
+// The brush corners, as stone and timber would have them: rounded where they stand out, so the sun
+// runs along them and the edge catches the light, and chipped lighter where weather and hands wear
+// them; shaded into the inside corners, which the coarse lightmap leaves as bright as the open wall;
+// dark streaks where rain runs off a wall's top, outdoors; grime and damp along a wall's foot, where
+// it meets a floor or stands in the island's ground.
+void goldsrc_edges(vec4 edge0, vec4 edge1, vec4 edge2, vec4 edge3, inout vec3 lit_srgb,
+		inout vec3 albedo, inout vec3 normal, float sun_share, vec3 world_pos, vec3 world_normal) {
+	if (wanderyn_edges <= 0.0) {
+		return;
+	}
+	vec4 slots[4] = vec4[](edge0, edge1, edge2, edge3);
+	float wear = 0.0;
+	float catch_light = 0.0;
+	float shade = 1.0;
+	float grime = 0.0;
+	float streaks = 0.0;
+	float rough_noise = wanderyn_noise(world_pos * 9.0) * 0.6 + wanderyn_noise(world_pos * 31.0) * 0.4;
+	bool wall = abs(world_normal.y) < 0.35;
+	for (int i = 0; i < 4; i++) {
+		float turn = length(slots[i].xyz);
+		if (turn < 1e-3) {
+			continue;
+		}
+		vec3 outward = slots[i].xyz / turn;
+		float d = abs(slots[i].w);
+		if (slots[i].w > 0.0) {
+			// A fillet: each face turns half the corner's angle by the edge, meeting its neighbour.
+			// The width wanders a little, as a hand-dressed edge would.
+			float width = WANDERYN_ROUND * mix(0.6, 1.4, rough_noise);
+			float t = 1.0 - clamp(d / width, 0.0, 1.0);
+			float bend = t * t * (3.0 - 2.0 * t) * 0.5 * min(turn, 1.6);
+			normal = normalize(normal * cos(bend) + outward * sin(bend));
+			float chip = smoothstep(0.45, 0.75, wanderyn_noise(world_pos * 14.0 + outward * 3.0));
+			wear = max(wear, t * (0.35 + 0.65 * chip));
+			// The baked light has no direction to bend, but a rounded edge sees the light of both
+			// faces, so it reads brighter than either.
+			catch_light = max(catch_light, t * t * min(turn / 1.5708, 1.0));
+			if (wall && outward.y > 0.7) {
+				// Rain off the top: thin dark streaks, thickest under the edge, broken along it.
+				vec3 along = normalize(cross(world_normal, vec3(0.0, 1.0, 0.0)));
+				float u = dot(world_pos, along);
+				float s = smoothstep(0.35, 0.75, wanderyn_noise(vec3(u * 6.0, world_pos.y * 0.15, 0.0)))
+						* mix(0.4, 1.0, wanderyn_noise(vec3(u * 1.3, 0.0, 3.0)));
+				float run = 1.0 - clamp(d / (WANDERYN_STREAKS * mix(0.4, 1.0, wanderyn_noise(vec3(u * 2.3, 0.0, 9.0)))), 0.0, 1.0);
+				streaks = max(streaks, s * run * run);
+			}
+		} else {
+			float t = 1.0 - clamp(d / WANDERYN_CORNER_SHADE, 0.0, 1.0);
+			shade *= 1.0 - 0.45 * t * t * min(turn / 1.5708, 1.0);
+			if (wall && outward.y < -0.7) {
+				// The wall's foot, where it meets the floor.
+				float g = 1.0 - clamp(d / (WANDERYN_GRIME * mix(0.5, 1.2, rough_noise)), 0.0, 1.0);
+				grime = max(grime, g * g);
+			} else if (world_normal.y > 0.7) {
+				// The floor along a wall's foot: dirt gathers in the corner.
+				float g = 1.0 - clamp(d / (0.35 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
+				grime = max(grime, g * g * 0.7);
+			}
+		}
+	}
+	if (wanderyn_has_ground > 0.0 && wall) {
+		vec2 g_uv = world_pos.xz * wanderyn_ground_uv.xy + wanderyn_ground_uv.zw;
+		if (all(greaterThan(g_uv, vec2(0.0))) && all(lessThan(g_uv, vec2(1.0)))) {
+			float above = world_pos.y - texture(wanderyn_ground, g_uv).r;
+			float g = 1.0 - clamp(above / (0.9 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
+			grime = max(grime, g * g);
+		}
+	}
+	vec3 wear_tint = mix(vec3(1.0), vec3(1.28, 1.24, 1.18), wear * 0.6);
+	float outdoors = clamp(sun_share * 3.0, 0.0, 1.0);
+	vec3 streak_tint = mix(vec3(1.0), vec3(0.5, 0.48, 0.44), streaks * outdoors);
+	vec3 grime_tint = mix(vec3(1.0), vec3(0.42, 0.4, 0.3), grime * mix(0.65, 1.0, rough_noise));
+	vec3 tint = wear_tint * streak_tint * grime_tint;
+	lit_srgb = min(lit_srgb * tint * shade * (1.0 + 0.35 * catch_light), vec3(1.0));
+	albedo *= tint;
 }
 #endif
 

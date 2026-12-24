@@ -98,6 +98,14 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   where it brightens, the recesses darken, marble and steel shine, and rain smooths and fills it.
   Run with `-- --classic-materials` to compare; after changing a texture or its line in the tool,
   run `python3 tools/make_materials.py` (needs numpy and Pillow).
+- **The desktop's map detail**, with the surfaces: `GoldSrcEdges.annotate` (goldsrc-godot) finds
+  where the map's faces meet at load and gives each triangle its nearest corners, and the shader
+  hook rounds the outside ones (the sun runs along them and they wear lighter), shades into the
+  inside ones, runs rain streaks down from an outdoor wall's top and grime up its foot (where it
+  meets a floor, or stands in the island's ground). The map textures' ORM maps carry a height in
+  alpha for parallax. `scripts/rubble.gd` lays chips of each masonry wall's own stone along its
+  foot, and `scripts/trim.gd` caps the free-standing masonry walls with a coping; neither
+  collides.
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
   heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the

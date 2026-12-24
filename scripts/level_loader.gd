@@ -54,7 +54,11 @@ func _ready() -> void:
 			add_child(map_root)
 			_hide_sky_brushes(map_root)
 			_set_color_space(map_root)
-			Surfaces.apply_map(map_root)
+			var ground := _ground_field() if Surfaces.enabled() else null
+			if Surfaces.apply_map(map_root, ground) > 0:
+				var cover := get_node_or_null("GroundCover")
+				Rubble.scatter(self, map_root, ground, cover.water_level if cover else -INF)
+				Trim.build(self, map_root)
 			# A map that knows its sun's share, for a sky that lights the maps itself (sky.gd).
 			if map_root.has_meta("sun"):
 				get_tree().call_group("sky", "use_map_sun")
@@ -75,6 +79,12 @@ func _ready() -> void:
 		_spawn(node, node.get_meta("entity"))
 	_register_with_story_manager()
 	ShaderWarmup.run(self, get_node_or_null("Weather"))
+
+
+## The level's terrain as heights, or null where it has none (the cathedral).
+func _ground_field() -> TerrainField:
+	var terrain := get_node_or_null("Terrain") as Node3D
+	return TerrainField.of(terrain) if terrain else null
 
 
 ## The map's sky brushes draw goldsrc's cubemap sky, and this game has no cubemap for it: hidden,
