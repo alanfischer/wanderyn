@@ -81,7 +81,9 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   so clouds shade them. The maps are lit by their lightmaps and the rest by Godot, so to dim the maps
   as the terrain dims it lights a white patch Godot's way off screen and hands the map shaders its
   sky and sun light, as shares of noon's, in the `wanderyn_sky_light` and `wanderyn_sun_light`
-  globals.
+  globals. The game opens at midnight, and every night has northern lights, which light the
+  island through the sky's own light (not on phones); `time_of_day` in `scenes/levels/island.tscn`
+  and the `aurora` settings in `sky.gd` change that.
 - **The desktop's lighting** (`scripts/lighting.gd`, Forward+ only): global light (SDFGI) lights
   the terrain, the models and the fog from what is round them; on the island the maps take their
   sun from the sky's sun as the terrain does, not from their lightmaps, so their shadows turn with

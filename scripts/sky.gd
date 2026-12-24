@@ -152,6 +152,13 @@ func _setup_sky() -> void:
 		"horizon_falloff": 0.35,
 		# Real-speed clouds look still; the old fixed drift with the scene's breeze.
 		"cloud_speedup": 4.0,
+		# Off Shetland, where a moderate storm's northern lights stand overhead, every night. They
+		# light the island too, but not on a phone: that draws them in the sky's light as well.
+		"latitude": 60.2,
+		"longitude": -1.2,
+		"aurora": 1.0,
+		"aurora_kp": 4.0,
+		"aurora_light": 0.0 if Quality.low() else 1.0,
 	})
 	_update_cloud_material()
 
