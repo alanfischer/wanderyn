@@ -1,4 +1,4 @@
-// Grass blades (scripts/ground_cover.gd builds the clumps): bent by the wind, lit through when
+// Grass blades and heather sprigs (scripts/ground_cover.gd builds the clumps): bent by the wind, lit through when
 // the sun is behind them, shaded by Overcast's clouds, sunk under its snow.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
@@ -11,12 +11,16 @@ global uniform float overcast_snow_cover;
 
 uniform vec3 root_color : source_color = vec3(0.32, 0.38, 0.18);
 uniform vec3 tip_color : source_color = vec3(0.72, 0.76, 0.45);
+// Heather's flowers, on the ends of the sprigs whose UV.x says so. Where that is below 0 it is the
+// bush itself: leaves and flowers too fine for triangles, UV.y how far up it from the ground.
+uniform vec3 flower_color : source_color = vec3(0.56, 0.36, 0.5);
 // How far a blade's tip leans per m/s of wind, as a share of its height.
 uniform float sway = 0.05;
 
 varying vec3 world_pos;
 varying float tip;
 varying vec3 tint;
+varying vec3 bush_pos;
 
 float gust(vec2 p) {
 	vec2 i = floor(p);
@@ -31,6 +35,7 @@ float gust(vec2 p) {
 
 void vertex() {
 	tip = UV.y;
+	bush_pos = VERTEX;
 	tint = INSTANCE_CUSTOM.rgb * 2.0;
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	// Gusts roll across the field with the air; each clump flutters a little on its own.
@@ -56,10 +61,24 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = mix(root_color, tip_color, tip) * tint;
+	float up = tip;
+	float flower = UV.x * smoothstep(0.55, 0.9, tip);
+	if (UV.x < 0.0) {
+		// Sprigs end on, a centimetre across and three tall, each its own shade; from where they are
+		// finer than a pixel, their mean.
+		vec3 p = bush_pos * vec3(85.0, 32.0, 85.0) + sin(bush_pos.zxy * 60.0) * 0.6;
+		float seen = 1.0 - smoothstep(0.7, 2.0, length(fwidth(bush_pos)) * 85.0);
+		vec3 cell = floor(p);
+		float a = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+		float b = fract(sin(dot(cell, vec3(269.5, 183.3, 246.1))) * 43758.5453);
+		up = mix(0.52, a * 0.95, seen) * mix(0.3, 1.0, tip);
+		flower = mix(0.12, step(0.78, b) * 0.85, seen) * smoothstep(0.3, 0.8, tip);
+	}
+	ALBEDO = mix(root_color, tip_color, up) * tint;
+	ALBEDO = mix(ALBEDO, flower_color, flower);
 	ROUGHNESS = 0.8;
 	// Darker down among the blades.
-	AO = mix(0.55, 1.0, tip);
+	AO = mix(0.55, 1.0, up);
 	AO_LIGHT_AFFECT = 0.4;
 }
 
