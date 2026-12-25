@@ -60,11 +60,9 @@ static func scatter(parent: Node3D, map_root: Node, ground: TerrainField, water_
 	var node := Node3D.new()
 	node.name = "Rubble"
 	parent.add_child(node)
-	for key: String in by_texture:
-		var texture_name := key.get_slice("|", 0)
-		var mat: Material = _baked_material(textures[texture_name]) if key.ends_with("|baked") \
-				else _material(texture_name, textures[texture_name])
-		var per_shape: Array = by_texture[key]
+	for texture_name: String in by_texture:
+		var mat := _map_material(textures[texture_name], 0.45, true)
+		var per_shape: Array = by_texture[texture_name]
 		for k in SHAPES:
 			var xforms: Array = per_shape[k][0]
 			if xforms.is_empty():
@@ -72,14 +70,18 @@ static func scatter(parent: Node3D, map_root: Node, ground: TerrainField, water_
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
+			mm.use_custom_data = true
 			mm.mesh = _shapes[k]
 			mm.instance_count = xforms.size()
 			for j in xforms.size():
 				mm.set_instance_transform(j, xforms[j])
 				mm.set_instance_color(j, per_shape[k][1][j])
+				mm.set_instance_custom_data(j, per_shape[k][2][j])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.material_override = mat
+			# The maps' layer, so it takes the lights the map takes and not those baked into it.
+			mmi.layers = 2
 			mmi.visibility_range_end = 70.0
 			mmi.visibility_range_end_margin = 8.0
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -185,7 +187,7 @@ static func _add(by_texture: Dictionary, texture: String, at: Vector3, up: Vecto
 	if not by_texture.has(texture):
 		var per_shape := []
 		for k in SHAPES:
-			per_shape.append([[], []])
+			per_shape.append([[], [], []])  # transforms, colours, sky shares
 		by_texture[texture] = per_shape
 	var k := rng.randi() % SHAPES
 	var tilt := Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.0, 0.5))
@@ -196,8 +198,8 @@ static func _add(by_texture: Dictionary, texture: String, at: Vector3, up: Vecto
 	by_texture[texture][k][1].append(Color(tone, tone, tone * 0.97))
 
 
-## Indoors, where the sky does not reach, each stone takes the map's baked light where it lies
-## (GoldSrcEdges.light) and moves to its texture's baked set; outdoors the live sun lights it.
+## Each stone in the map's baked light where it lies (GoldSrcEdges.light), with its sky's share
+## for shaders/map_stone to turn down by the time of day, as the map's own faces have it.
 static func _light(by_texture: Dictionary, map_root: Node) -> void:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -210,34 +212,28 @@ static func _light(by_texture: Dictionary, map_root: Node) -> void:
 		return
 	var light := GoldSrcEdges.light(map_root, points, normals)
 	var n := 0
-	for texture: String in by_texture.keys():
-		var lit := []
-		var baked := []
+	for texture: String in by_texture:
 		for k in SHAPES:
-			lit.append([[], []])
-			baked.append([[], []])
-			var xforms: Array = by_texture[texture][k][0]
-			for j in xforms.size():
+			var colours: Array = by_texture[texture][k][1]
+			var shares: Array = by_texture[texture][k][2]
+			for j in colours.size():
 				var l := light[n]
+				var sky := light[points.size() + n]
 				n += 1
-				var tone: Color = by_texture[texture][k][1][j]
-				if l.a >= 0.0 and l.a < 0.1:
-					baked[k][0].append(xforms[j])
-					baked[k][1].append(Color(l.r * tone.r * 0.5, l.g * tone.g * 0.5, l.b * tone.b * 0.5))
-				else:
-					lit[k][0].append(xforms[j])
-					lit[k][1].append(tone)
-		by_texture[texture] = lit
-		by_texture[texture + "|baked"] = baked
+				var tone: Color = colours[j]
+				colours[j] = Color(l.r * tone.r * 0.5, l.g * tone.g * 0.5, l.b * tone.b * 0.5)
+				shares.append(Color(sky.r, sky.g, 0.0, 0.0))
 
 
-## The stone's look indoors: the wall's texture in the map's own baked light (shaders/baked_stone).
-static func _baked_material(albedo: Texture2D, shape_shading := 0.45) -> ShaderMaterial:
+## The stone's look: the wall's texture in the map's own light (shaders/map_stone), shaded by
+## which way its faces turn by `shape_shading`; `instanced` for a MultiMesh's per-stone data.
+static func _map_material(albedo: Texture2D, shape_shading: float, instanced: bool) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/baked_stone.gdshader")
+	mat.shader = preload("res://shaders/map_stone.gdshader")
 	mat.set_shader_parameter("albedo_texture", albedo)
 	mat.set_shader_parameter("texel_metres", Vector2(albedo.get_width(), albedo.get_height()) * 0.025)
 	mat.set_shader_parameter("shape_shading", shape_shading)
+	mat.set_shader_parameter("instanced", instanced)
 	return mat
 
 
@@ -256,34 +252,6 @@ static func _map_textures(map_root: Node) -> Dictionary:
 			if albedo:
 				out[name] = albedo
 	return out
-
-
-## The stone's look: the wall's texture laid on in world space at the map's own texel size (an inch
-## a texel), with its relief and occlusion where it has them.
-static func _material(texture_name: String, albedo: Texture2D) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = albedo
-	mat.vertex_color_use_as_albedo = true
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	var metres := Vector2(albedo.get_width(), albedo.get_height()) * 0.025
-	mat.uv1_scale = Vector3(1.0 / metres.x, 1.0 / metres.y, 1.0 / metres.x)
-	mat.roughness = 0.95
-	# The maps draw their texture times a lightmap that GoldSrc lets brighten it twice over, warm
-	# from the compiled sun; under Godot's light a plain material of the same texture looks darker
-	# and colder than its wall, so it is brightened and warmed toward it.
-	mat.albedo_color = Color(1.4, 1.3, 1.1)
-	# Dry, dusty stone: no shine, which at a low angle would otherwise mirror the sky in blue.
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var maps := Surfaces.maps_for(texture_name)
-	if not maps.is_empty():
-		mat.normal_enabled = true
-		mat.normal_texture = maps[0]
-		mat.normal_scale = 0.8
-		mat.ao_enabled = true
-		mat.ao_texture = maps[1]
-		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	return mat
 
 
 ## A broken bit of stone: a coarse sphere pushed hard in and out and cut flat on a few sides, with

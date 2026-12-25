@@ -103,8 +103,8 @@ func _find_blockers() -> void:
 	for mi in get_parent().find_children("*", "MeshInstance3D", true, false):
 		if mi.has_meta("is_sky_surface") or mi == self or is_ancestor_of(mi) or terrain.is_ancestor_of(mi):
 			continue
-		if not (mi as MeshInstance3D).get_layer_mask_value(2):
-			continue  # goldsrc-godot draws the maps on layer 2
+		if not (mi as MeshInstance3D).get_layer_mask_value(2) or mi.has_meta("keeps_ground_cover"):
+			continue  # goldsrc-godot draws the maps on layer 2; the stone trim on them is drawn there too
 		_blockers.append((mi.global_transform * (mi as MeshInstance3D).get_aabb()).grow(0.3))
 
 

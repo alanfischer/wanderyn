@@ -117,9 +117,9 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   and up from the ground. The map textures' ORM maps carry a height in alpha for parallax.
   `scripts/rubble.gd` lays chips and heaps of each masonry wall's own stone along its foot, and
   `scripts/trim.gd` caps the free-standing masonry walls with a coping of separate blocks and puts
-  corner stones up their square outside corners; none of it collides. Indoors these take the map's
-  baked light where they lie (`GoldSrcEdges.light`, `shaders/baked_stone.gdshader`), outdoors the
-  live sun.
+  corner stones up their square outside corners; none of it collides. They take the map's baked
+  light where they lie (`GoldSrcEdges.light`) and are lit as the map is, by day and night
+  (`shaders/map_stone.gdshader`, on the maps' layer).
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
   heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the

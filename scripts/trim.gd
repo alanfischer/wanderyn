@@ -74,19 +74,17 @@ static func build(parent: Node3D, map_root: Node) -> Node3D:
 	var node := Node3D.new()
 	node.name = "Trim"
 	parent.add_child(node)
-	var tools := _build(boxes, map_root)  # texture, or texture|baked -> SurfaceTool
-	for key: String in tools:
-		var tex := key.get_slice("|", 0)
-		var st: SurfaceTool = tools[key]
+	var tools := _build(boxes, map_root)  # texture -> SurfaceTool
+	for tex: String in tools:
+		var st: SurfaceTool = tools[tex]
 		st.generate_normals()
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
-		if key.ends_with("|baked"):
-			mi.material_override = Rubble._baked_material(textures[tex], 0.12)
-		else:
-			var mat := Rubble._material(tex, textures[tex])
-			mat.vertex_color_use_as_albedo = false  # the rubble's per-stone tone; the coping has none
-			mi.material_override = mat
+		mi.material_override = Rubble._map_material(textures[tex], 0.12, false)
+		# The maps' layer, so it takes the lights the map takes and not those baked into it; the
+		# grass needn't keep clear of it, as it does of the map.
+		mi.layers = 2
+		mi.set_meta("keeps_ground_cover", true)
 		node.add_child(mi)
 	print("Trim: coping on %d wall tops, %d corner stones in %d ms" % [laid, quoins, Time.get_ticks_msec() - t])
 	return node
@@ -195,9 +193,8 @@ static func _jitter(p: Vector3, salt: float) -> float:
 const FACES := [[4, 5, 6, 7], [3, 2, 1, 0], [0, 1, 5, 4], [2, 3, 7, 6], [3, 0, 4, 7], [1, 2, 6, 5]]
 
 
-## The blocks as meshes, a SurfaceTool per texture: indoors, where the sky does not reach, each
-## face in the map's baked light where it lies (GoldSrcEdges.light, under the texture's baked key);
-## outdoors for the live sun.
+## The blocks as meshes, a SurfaceTool per texture, each face in the map's baked light where it
+## lies and with its sky's share (GoldSrcEdges.light), for shaders/map_stone.
 static func _build(boxes: Array, map_root: Node) -> Dictionary:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -209,35 +206,37 @@ static func _build(boxes: Array, map_root: Node) -> Dictionary:
 			points.append(mid)
 			normals.append((mid - centre).normalized())
 	var light := GoldSrcEdges.light(map_root, points, normals) if not points.is_empty() else PackedColorArray()
+	var n := points.size()
 	var tools := {}
 	for i in boxes.size():
-		var faces := []
-		var sky := 0.0
-		var found := 0
+		# A face that no face of the map turns toward here (a top under nothing, an underside)
+		# takes the block's other faces' light, a little dimmer.
 		var mean := Color(0, 0, 0)
+		var mean_sky := Color(0, 0, 0)
+		var found := 0
 		for k in 6:
-			var l := light[i * 6 + k]
-			faces.append(l)
-			if l.a >= 0.0:
-				sky = maxf(sky, l.a)
-				mean += l
+			if light[n + i * 6 + k].a >= 0.0:
+				mean += light[i * 6 + k]
+				mean_sky += light[n + i * 6 + k]
 				found += 1
-		var baked := found > 0 and sky < 0.1
-		var key: String = boxes[i][0] + ("|baked" if baked else "")
-		if not tools.has(key):
+		mean = mean / maxf(found, 1) * 0.8 if found > 0 else Color(1, 1, 1)
+		mean_sky = mean_sky / maxf(found, 1) if found > 0 else Color(1, 0, 0)
+		var tex: String = boxes[i][0]
+		if not tools.has(tex):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			st.set_smooth_group(-1)
-			tools[key] = st
+			st.set_custom_format(0, SurfaceTool.CUSTOM_RG_FLOAT)
+			tools[tex] = st
 		var colours := []
+		var shares := []
 		for k in 6:
-			var l: Color = faces[k]
-			if l.a < 0.0:
-				# No face of the map turns this way here (a top under nothing, an underside): the
-				# block's other faces' light, a little dimmer.
-				l = mean / maxf(found, 1) * 0.8
+			var hit := light[n + i * 6 + k].a >= 0.0
+			var l: Color = light[i * 6 + k] if hit else mean
+			var sky: Color = light[n + i * 6 + k] if hit else mean_sky
 			colours.append(Color(minf(l.r * 0.5, 1.0), minf(l.g * 0.5, 1.0), minf(l.b * 0.5, 1.0)))
-		_box(tools[key], boxes[i][1], colours if baked else [])
+			shares.append(Color(sky.r, sky.g, 0.0, 0.0))
+		_box(tools[tex], boxes[i][1], colours, shares)
 	return tools
 
 
@@ -249,13 +248,13 @@ static func _centre(c: Array) -> Vector3:
 
 
 ## A six-sided block from its eight corners: four along the bottom, then the four above them, each
-## face in its colour if given.
-static func _box(st: SurfaceTool, c: Array, colours: Array) -> void:
+## face in its colour and with its sky's share.
+static func _box(st: SurfaceTool, c: Array, colours: Array, shares: Array) -> void:
 	var centre := _centre(c)
 	for fi in FACES.size():
 		var f: Array = FACES[fi]
-		if not colours.is_empty():
-			st.set_color(colours[fi])
+		st.set_color(colours[fi])
+		st.set_custom(0, shares[fi])
 		var v0: Vector3 = c[f[0]]
 		var v1: Vector3 = c[f[1]]
 		var v2: Vector3 = c[f[2]]
