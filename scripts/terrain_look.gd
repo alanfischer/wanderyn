@@ -12,15 +12,20 @@ const NORMAL := preload("res://assets/terrain/ground_normal.png")
 
 func _ready() -> void:
 	var material := ShaderMaterial.new()
-	material.shader = SHADER
-	if Quality.low():
-		material.shader = Shader.new()
-		material.shader.code = SHADER.code.replace("shader_type spatial;", "shader_type spatial;\n#define GROUND_PLAIN")
-	material.set_shader_parameter("ground_albedo", ALBEDO)
-	material.set_shader_parameter("ground_normal", NORMAL)
-	material.set_shader_parameter("water_level", water_level)
+	set_ground(material, SHADER, water_level)
 	for tile: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		var imported := tile.mesh.surface_get_material(0) as BaseMaterial3D
 		if imported:
 			material.set_shader_parameter("colour_map", imported.albedo_texture)
 			tile.set_surface_override_material(0, material)
+
+
+## Sets `material` to draw with `shader`, one of those on shaders/ground.gdshaderinc.
+static func set_ground(material: ShaderMaterial, shader: Shader, sea: float) -> void:
+	material.shader = shader
+	if Quality.low():
+		material.shader = Shader.new()
+		material.shader.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define GROUND_PLAIN")
+	material.set_shader_parameter("ground_albedo", ALBEDO)
+	material.set_shader_parameter("ground_normal", NORMAL)
+	material.set_shader_parameter("water_level", sea)
