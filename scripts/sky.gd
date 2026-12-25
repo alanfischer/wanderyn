@@ -59,6 +59,9 @@ const PLAIN_NIGHT_AMBIENT := 0.9
 ## light, and the island went black. At most this share of the sky's light gives way to it.
 const PLAIN_TWILIGHT := Color(0.34, 0.35, 0.5)
 const PLAIN_TWILIGHT_SHARE := 0.8
+## How pale the moon leaves the clouds (Overcast's night_cloud_light) where it is mixed in linear
+## light, so on the desktop: at Overcast's own 0.35 they are a day's white clouds on a black sky.
+const NIGHT_CLOUDS := 0.05
 ## The share of that moon the maps take. Their lightmaps hold a day's low sun, full on the huts'
 ## walls, where the moon stands overhead and only grazes them: all of it washed the wood out white.
 const PLAIN_MAP_MOON := 0.2
@@ -84,6 +87,7 @@ var sun_light: DirectionalLight3D
 var sun_energy := 0.0
 var sun_share := 1.0
 var environment: Environment
+var _world_env: WorldEnvironment
 var sky_material: OvercastSky
 
 ## The maps are lit by their lightmaps, the terrain and models by Godot's sun and sky. For the
@@ -126,6 +130,8 @@ func _process(delta: float) -> void:
 	_tint_fog()
 	if _in_srgb():
 		_glow_at_twilight()
+	if Quality.full_lighting() and _world_env and sky_material:
+		Lighting.set_night(_world_env, sky_material.night)
 	if _probe:
 		_step_probe(delta)
 		_ease_map_light(delta)
@@ -189,6 +195,7 @@ func _setup_sky() -> void:
 		"aurora_kp": 4.0,
 		"aurora_light": 0.0 if Quality.low() else 1.0,
 		"moon_light": PLAIN_MOON_LIGHT if _in_srgb() else FULL_MOON_LIGHT,
+		"night_cloud_light": 0.35 if _in_srgb() else NIGHT_CLOUDS,
 	})
 	_update_cloud_material()
 
@@ -228,6 +235,7 @@ func _setup_sky() -> void:
 		Lighting.apply(world_env, environment, true)
 
 	world_env.environment = environment
+	_world_env = world_env
 
 
 func _update_cloud_material() -> void:
