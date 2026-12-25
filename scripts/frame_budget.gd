@@ -16,6 +16,10 @@ var _readout: Label
 func _ready() -> void:
 	if Quality.low():
 		get_tree().root.mesh_lod_threshold = MESH_LOD_PIXELS
+	elif RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# The browser has none of the desktop's temporal smoothing: multisampling, the grass's and the
+		# roofs' edges. Not on a phone until its frame rate there is known.
+		get_tree().root.msaa_3d = Viewport.MSAA_2X
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 	if Quality.page_param("fps") != "":
