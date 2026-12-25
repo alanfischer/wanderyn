@@ -14,6 +14,9 @@ extends RefCounted
 
 ## How bright the scene is drawn for (lower is darker): the island by day comes out about as before.
 const EXPOSURE_SCALE := 0.3
+## The same for the island by night, as an eye that knows it is night sees it: exposed as the day is,
+## a dark sky comes out a pale one.
+const NIGHT_EXPOSURE_SCALE := 0.22
 ## How far the eye opens up in the dark (ISO; 100 is as the scene is lit), and how far it stops
 ## down in the light.
 const DARK_SENSITIVITY := 200.0
@@ -47,3 +50,10 @@ static func apply(world_env: WorldEnvironment, env: Environment, outdoors: bool)
 	eye.auto_exposure_min_sensitivity = LIGHT_SENSITIVITY
 	eye.auto_exposure_max_sensitivity = DARK_SENSITIVITY
 	world_env.camera_attributes = eye
+
+
+## Turns world_env's eye from day's exposure to night's as `night` goes from 0 to 1.
+static func set_night(world_env: WorldEnvironment, night: float) -> void:
+	var eye := world_env.camera_attributes as CameraAttributesPractical
+	if eye:
+		eye.auto_exposure_scale = lerpf(EXPOSURE_SCALE, NIGHT_EXPOSURE_SCALE, night)

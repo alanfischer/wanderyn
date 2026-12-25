@@ -96,7 +96,8 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   the terrain, the models and the fog from what is round them; on the island the maps take their
   sun from the sky's sun as the terrain does, not from their lightmaps, so their shadows turn with
   the day and the models cast theirs on them (`use_map_sun` in `scripts/sky.gd`, the live sun in
-  `shaders/goldsrc_hook.gdshaderinc`); AgX and auto exposure act as an eye, which takes a few
+  `shaders/goldsrc_hook.gdshaderinc`); AgX and auto exposure act as an eye, which opens less by night, so the
+  night stays dark (`NIGHT_EXPOSURE_SCALE`), and takes a few
   seconds to get used to the cathedral's dark (`scripts/interior.gd` gives it a haze that holds the
   firelight). The browser and phones draw as before. Run with `-- --classic-lighting` to compare.
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
