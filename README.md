@@ -57,10 +57,17 @@ and stops the game until it is done. `scripts/shader_warmup.gd` draws every shad
 it loads, in each light it can meet, and nothing in play turns on or off what a shader is compiled
 for, the fog above all: the player's underwater fog changes its numbers, never `fog_enabled`.
 
-That renderer also adds a shadow-casting sun to the sky's light in sRGB rather than linear, which
-comes out far too bright, so there `scripts/sky.gd` gives the sun only the share of its energy
-(`sun_share`) that makes the sum right. It has no auto exposure to open up at night either, so
-there the moon and the night sky's light are brighter (`PLAIN_MOON_LIGHT`, `PLAIN_NIGHT_AMBIENT`).
+That renderer lights in sRGB rather than linear, so some things are set for it apart:
+
+- it adds a shadow-casting sun to the sky's light in sRGB, which comes out far too bright, so there
+  `scripts/sky.gd` gives the sun only the share of its energy (`sun_share`) that makes the sum right;
+- the film's curve (ACES) is for linear light and is left off, or it crushes the darks and blows out
+  the pale walls;
+- it has no auto exposure to open up at night, so there the moon and the night sky's light are
+  brighter (`PLAIN_MOON_LIGHT`, `PLAIN_NIGHT_AMBIENT`), and the maps take less of the day's sun
+  (`PLAIN_MAP_SUN`);
+- it has no temporal smoothing, so on a computer it draws with 2x multisampling
+  (`scripts/frame_budget.gd`), paid for by two shadow cascades rather than four.
 
 Before the export, `web/build.sh` runs `tools/bake_level.gd`, which works out where rain stops on the
 island and where its grass and stones lie, and saves both beside the scene, out of git: in the

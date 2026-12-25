@@ -41,6 +41,9 @@ const OvercastClouds = preload("res://addons/overcast/overcast_clouds.gd")
 
 ## The sun's path: overhead at noon, rising in -Z and setting in +Z.
 const NOON := Vector3.UP
+## How many times over the maps take the night's light, sky and moon: a share of noon's as an eye used
+## to the dark sees it.
+const MAP_NIGHT := 3.0
 ## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
 const DAY_AMBIENT := 0.6
 const NIGHT_AMBIENT := 0.2
@@ -54,6 +57,9 @@ const PLAIN_NIGHT_AMBIENT := 0.9
 ## The share of that moon the maps take. Their lightmaps hold a day's low sun, full on the huts'
 ## walls, where the moon stands overhead and only grazes them: all of it washed the wood out white.
 const PLAIN_MAP_MOON := 0.2
+## And of the day's sun: baked for GoldSrc's screens, twice as bright as the texture and yellow, it
+## leaves the pale walls no room under white. (The desktop's maps take the live sun instead.)
+const PLAIN_MAP_SUN := Color(0.6, 0.62, 0.85)
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
@@ -119,7 +125,8 @@ func _process(delta: float) -> void:
 		if _light_read and _in_srgb():
 			sun_share = _share_of_sun()
 
-	if auto_cycle and day_length_seconds > 0:
+	# The clock waits while the probe holds the sky at noon, or it would turn it straight back.
+	if auto_cycle and day_length_seconds > 0 and _probe_stage not in [_Probe.NOON_AGAIN, _Probe.NOON_READ]:
 		time_of_day += delta / day_length_seconds
 		if time_of_day >= 1.0:
 			time_of_day -= 1.0
@@ -143,6 +150,10 @@ func _setup_sky() -> void:
 		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+	elif _in_srgb():
+		# Two here as well: what the other two cost pays for the smooth edges (scripts/frame_budget.gd).
+		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun_light.directional_shadow_split_1 = 0.2
 	sun_light.light_angular_distance = 1.0  # Soft sun shadows
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Overcast draws its own sun
 	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already, unless
@@ -177,7 +188,9 @@ func _setup_sky() -> void:
 	environment = sky_material.make_environment()
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	environment.ambient_light_energy = 0.6
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	# A film's curve is for linear light. The Compatibility renderer hands it colours already in sRGB,
+	# and it crushed the night to black and blew the day's walls out to white: there, no curve.
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if _in_srgb() else Environment.TONE_MAPPER_ACES
 	environment.tonemap_white = 6.0  # Better highlights
 	environment.ssao_enabled = true
 	environment.glow_enabled = true
@@ -273,9 +286,10 @@ func _make_probe() -> void:
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(4, 4)
 	patch.mesh = quad
-	var white := StandardMaterial3D.new()
-	white.roughness = 1.0
-	white.metallic_specular = 0.0
+	# A shader and not a StandardMaterial3D, which OvercastMaterials would put the clouds' shadows on.
+	var white := ShaderMaterial.new()
+	white.shader = Shader.new()
+	white.shader.code = "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); ROUGHNESS = 1.0; SPECULAR = 0.0; }"
 	patch.material_override = white
 	_probe_sun = DirectionalLight3D.new()
 	_probe_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -324,9 +338,12 @@ func _step_probe(delta: float) -> void:
 			# Apart, so the hook can shade only the sun's share under the clouds.
 			_sky_to = sky_lit / _noon_light
 			_sun_to = (_lit - sky_lit) / _noon_light
+			var eye := lerpf(1.0, MAP_NIGHT, sky_material.night)
+			_sky_to *= eye
+			_sun_to *= eye
 			# Past half night it is the moon, which comes up from nothing there, so no step shows.
-			if _in_srgb() and sky_material.night > 0.5:
-				_sun_to *= PLAIN_MAP_MOON
+			if _in_srgb():
+				_sun_to *= PLAIN_MAP_MOON if sky_material.night > 0.5 else PLAIN_MAP_SUN
 			if not _light_read:
 				_light_read = true
 				_sky_now = _sky_to

@@ -137,6 +137,10 @@ void fragment() {
 
 	vec3 blended = mix(tex1.rgb, tex2.rgb, 0.5);
 	vec3 final_color = blended * water_color.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Lit in sRGB, there, a colour comes out deeper than in linear: under the moon, a flat navy.
+	final_color = mix(final_color, vec3(dot(final_color, vec3(0.299, 0.587, 0.114))), 0.45);
+#endif
 
 	// The bed under the shallows, through the water the eye looks along to it.
 	const float SHINGLE_TILE = 2.4;  // terrain.gdshader's
