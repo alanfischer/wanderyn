@@ -13,11 +13,43 @@ const NORMAL := preload("res://assets/terrain/ground_normal.png")
 func _ready() -> void:
 	var material := ShaderMaterial.new()
 	set_ground(material, SHADER, water_level)
+	var map: Texture2D
 	for tile: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		var imported := tile.mesh.surface_get_material(0) as BaseMaterial3D
 		if imported:
-			material.set_shader_parameter("colour_map", imported.albedo_texture)
+			if map == null:
+				map = _with_trail(imported.albedo_texture)
+				material.set_shader_parameter("colour_map", map)
 			tile.set_surface_override_material(0, material)
+
+
+## The colour map with the path in its alpha, fine enough for the path. In one texture: the browser
+## gives the ground's shader few enough.
+func _with_trail(colours: Texture2D) -> Texture2D:
+	var field := TerrainField.of(self)
+	if field == null:
+		return colours
+	var over := field.bounds()
+	var worn := Trail.mask_over(over)
+	var map := colours.get_image()
+	if map.is_compressed():
+		map.decompress()
+	map.clear_mipmaps()
+	map.convert(Image.FORMAT_RGBA8)
+	map.resize(worn.get_width(), worn.get_height(), Image.INTERPOLATE_BILINEAR)
+	# uv_lo and uv_hi say which way the map runs: turn the path to lie as it does.
+	worn = worn.duplicate()
+	if field.uv_lo.x > field.uv_hi.x:
+		worn.flip_x()
+	if field.uv_lo.y > field.uv_hi.y:
+		worn.flip_y()
+	var texels := map.get_data()
+	var wear := worn.get_data()
+	for i in wear.size():
+		texels[i * 4 + 3] = wear[i]
+	map = Image.create_from_data(map.get_width(), map.get_height(), false, Image.FORMAT_RGBA8, texels)
+	map.generate_mipmaps()
+	return ImageTexture.create_from_image(map)
 
 
 ## Sets `material` to draw with `shader`, one of those on shaders/ground.gdshaderinc.

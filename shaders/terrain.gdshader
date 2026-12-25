@@ -12,7 +12,8 @@ const vec4 TILE = vec4(2.3, 2.9, 3.6, 2.4);
 // Far off, where repeats would show as rows, the same again this many times larger.
 const float FAR = 5.3;
 
-// The colour map as it is stored, sRGB on every renderer.
+// The colour map as it is stored, sRGB on every renderer; in its alpha, the path people have worn
+// (scripts/trail.gd).
 uniform sampler2D colour_map : filter_linear_mipmap, repeat_disable;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -29,6 +30,7 @@ void fragment() {
 
 	// What lies here. The colour map's edges are frayed by the noise, or its blur would show.
 	vec3 map = texture(colour_map, UV + vec2(fine, broad) * 0.002).rgb;
+	float path = texture(colour_map, UV + vec2(fine, -fine) * 0.0008).a;
 	float luma = dot(map, vec3(0.299, 0.587, 0.114));
 	float turf = clamp((map.g - max(map.r, map.b)) * 6.0 + 0.35 + 0.2 * fine, 0.0, 1.0);  // as the grass grows
 	float pale = smoothstep(0.34, 0.56, luma + 0.06 * fine);
@@ -36,6 +38,9 @@ void fragment() {
 	float shore = 1.0 - smoothstep(0.55, 1.0, over_water + 0.3 * broad + 0.12 * fine);
 	vec4 share = vec4(turf, (1.0 - turf) * (1.0 - pale), (1.0 - turf) * pale, 0.0);
 	share = mix(share, vec4(0.0, 0.0, 1.0, 0.0), 0.7 * smoothstep(0.87, 0.82, up.y + 0.03 * broad));
+	// Bare earth, ragged at its edges; over rock, only what has gathered there.
+	float worn = smoothstep(0.25, 0.75, path + 0.18 * fine + 0.1 * broad);
+	share = mix(share, vec4(0.0, 1.0, 0.0, 0.0), worn * mix(1.0, 0.55, share.z));
 	share = mix(share, vec4(0.0, 0.0, 0.0, 1.0), shore);
 
 	// Each layer near and far, and how high it stands: where two meet, the higher shows.
@@ -77,8 +82,9 @@ void fragment() {
 		alb += colour[i].rgb * weight[i];
 		detail += bump[i] * weight[i];
 	}
-	// The colour map's light and dark over tens of metres, but for the beach.
+	// The colour map's light and dark over tens of metres, but for the beach; the path trodden pale.
 	alb *= mix(clamp(0.45 + 1.25 * luma, 0.6, 1.35), 1.0, weight.w) * (1.0 + 0.1 * broad);
+	alb *= 1.0 + 0.3 * weight.y * smoothstep(0.4, 1.0, path);
 
 	// The sea keeps the foot of the beach wet.
 	float damp = sea_damp(over_water + 0.08 * fine + 0.05 * broad);
