@@ -54,6 +54,11 @@ const FULL_MOON_LIGHT := Color(0.28, 0.32, 0.5)
 ## a moon overhead only grazes.
 const PLAIN_MOON_LIGHT := Color(0.7, 0.8, 1.15)
 const PLAIN_NIGHT_AMBIENT := 0.9
+## The glow of a sky the sun has just left, for the most of a minute at dusk and before dawn when
+## neither it nor the moon lights anything: that renderer has next to nothing of so dark a sky's own
+## light, and the island went black. At most this share of the sky's light gives way to it.
+const PLAIN_TWILIGHT := Color(0.34, 0.35, 0.5)
+const PLAIN_TWILIGHT_SHARE := 0.8
 ## The share of that moon the maps take. Their lightmaps hold a day's low sun, full on the huts'
 ## walls, where the moon stands overhead and only grazes them: all of it washed the wood out white.
 const PLAIN_MAP_MOON := 0.2
@@ -119,6 +124,8 @@ func _process(delta: float) -> void:
 		return
 
 	_tint_fog()
+	if _in_srgb():
+		_glow_at_twilight()
 	if _probe:
 		_step_probe(delta)
 		_ease_map_light(delta)
@@ -257,6 +264,15 @@ func _tint_fog() -> void:
 	environment.fog_aerial_perspective = 1.0 - sky_material.night
 
 
+## Fades PLAIN_TWILIGHT in as SunLight, sun or moon, fades out.
+func _glow_at_twilight() -> void:
+	if environment == null or sun_light == null:
+		return
+	var gone := 1.0 - smoothstep(0.0, 0.75, sun_light.light_color.get_luminance())
+	environment.ambient_light_color = PLAIN_TWILIGHT
+	environment.ambient_light_sky_contribution = 1.0 - PLAIN_TWILIGHT_SHARE * gone
+
+
 func _make_probe() -> void:
 	_probe = SubViewport.new()
 	_probe.name = "LightProbe"
@@ -310,6 +326,7 @@ func _step_probe(delta: float) -> void:
 			_probe_sun.light_color = sun_light.light_color
 			_probe_sun.light_energy = sun_energy  # it has no shadows, so it adds up right
 			_probe_env.ambient_light_energy = DAY_AMBIENT
+			_probe_env.ambient_light_sky_contribution = 1.0
 			_draw_probe()
 			_probe_stage = _Probe.NOON_AGAIN
 		_Probe.NOON_AGAIN:
@@ -326,6 +343,8 @@ func _step_probe(delta: float) -> void:
 			_probe_sun.light_energy = sun_energy  # it has no shadows, so it adds up right
 			_probe_sun.visible = sun_light.visible
 			_probe_env.ambient_light_energy = environment.ambient_light_energy
+			_probe_env.ambient_light_color = environment.ambient_light_color
+			_probe_env.ambient_light_sky_contribution = environment.ambient_light_sky_contribution
 			_draw_probe()
 			_probe_stage = _Probe.LIT_READ
 		_Probe.LIT_READ:
