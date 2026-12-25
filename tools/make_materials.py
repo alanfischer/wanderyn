@@ -6,7 +6,9 @@ surface detail beyond their colour. This works one out of each, so the stone, wo
 the moving sun without losing the look they have:
 
   <name>_normal.png  the relief, as a normal map (Godot's convention: green toward the top)
-  <name>_orm.png     ambient occlusion (red), roughness (green), metallic (blue)
+  <name>_orm.png     ambient occlusion (red), roughness (green), metallic (blue), and for the map
+                     textures height (alpha: 255 the surface's face, lower further in, for
+                     parallax; never under 8)
 
 The relief is read from the picture: in a photo of a wall the mortar is in shadow and the stones
 catch the light, so how much darker a spot is than its surroundings says how far in it sits. Each
@@ -182,8 +184,9 @@ def settings(name, table):
     return s
 
 
-def make(rgb, s):
-    """normal (uint8 RGB) and orm (uint8 RGB) for one texture, s["scale"] times its size."""
+def make(rgb, s, parallax=False):
+    """normal (uint8 RGB) and orm (uint8 RGB, RGBA with parallax) for one texture, s["scale"]
+    times its size."""
     scale = s.get("scale", 1)
     f = rgb.astype(np.float64) / 255.0
     lum = f @ np.array([0.299, 0.587, 0.114])
@@ -225,8 +228,17 @@ def make(rgb, s):
         rough = rough * (1.0 - rust) + 0.9 * rust
     else:
         metallic = np.full_like(big, float(metal))
-    orm = np.stack([ao, np.clip(rough, 0.04, 1.0), np.clip(metallic, 0.0, 1.0)], -1)
-    orm = np.clip(orm * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    channels = [ao, np.clip(rough, 0.04, 1.0), np.clip(metallic, 0.0, 1.0)]
+    if parallax:
+        # Height: how far in each spot sits, from the face (1) down, as deep as the relief is strong
+        # (a stone wall's joints the full range, marble barely any). The top of the relief is the
+        # face, so the stones stay where the texture puts them and the joints sink.
+        top, bottom = np.percentile(big, 99.0), np.percentile(big, 1.0)
+        depth = np.clip((top - big) / (top - bottom + 1e-6), 0.0, 1.0) ** 1.5
+        channels.append(1.0 - depth * min(1.0, s["relief"] / 3.0))
+    orm = np.clip(np.stack(channels, -1) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    if parallax:
+        orm[..., 3] = np.maximum(orm[..., 3], 8)  # Godot's import fixes colours under alpha 0
     return normal, orm
 
 
@@ -240,18 +252,18 @@ def main():
     models = find_model_textures()
     jobs = []
     for name in WAD_SURFACES:
-        jobs.append((name, wad[name], settings(name, WAD_SURFACES)))
+        jobs.append((name, wad[name], settings(name, WAD_SURFACES), True))
     for name in MODEL_SURFACES:
         if name in models:
             rgb = np.asarray(Image.open(models[name]).convert("RGB"))
-            jobs.append((name, rgb, settings(name, MODEL_SURFACES)))
+            jobs.append((name, rgb, settings(name, MODEL_SURFACES), False))
         else:
             print(f"  no model texture {name}, skipped")
     if args.names:
         jobs = [j for j in jobs if j[0] in args.names]
     args.out.mkdir(parents=True, exist_ok=True)
-    for name, rgb, s in jobs:
-        normal, orm = make(rgb, s)
+    for name, rgb, s, parallax in jobs:
+        normal, orm = make(rgb, s, parallax)
         Image.fromarray(normal).save(args.out / f"{name}_normal.png", optimize=True)
         Image.fromarray(orm).save(args.out / f"{name}_orm.png", optimize=True)
         print(f"  {name}: {rgb.shape[1]}x{rgb.shape[0]} -> {normal.shape[1]}x{normal.shape[0]}")

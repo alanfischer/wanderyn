@@ -15,6 +15,13 @@ const DIR := "res://assets/materials/"
 ## How strongly each kind of surface takes its relief, over what the maps hold.
 const MAP_RELIEF := 1.6
 const MODEL_RELIEF := 1.0
+## Metres from a map texture's face down to its deepest joint, for parallax (the ORM map's alpha).
+const MAP_PARALLAX := 0.025
+## How far from a triangle the map's corners are looked for (GoldSrcEdges): as far as the longest
+## of the hook's effects reaches, a wall top's rain streaks.
+const EDGE_REACH := 1.8
+# How far in the map's outside corners are rounded, in metres (4 GoldSrc units).
+const BEVEL_WIDTH := 0.1
 
 static var _sets := {}  # texture name -> [normal, orm], or [] where it has none
 
@@ -36,10 +43,20 @@ static func maps_for(texture_name: String) -> Array:
 	return _sets[texture_name]
 
 
-## The map's materials, by the texture each draws.
-static func apply_map(map_root: Node) -> int:
+## The map's materials, by the texture each draws, and its corners (the map must be in the tree).
+## `ground` is the level's terrain, if it has one, for the grime where walls stand in it.
+static func apply_map(map_root: Node, ground: TerrainField = null) -> int:
 	if not enabled():
 		return 0
+	var t := Time.get_ticks_msec()
+	# The corners as the mapper made them, for the rubble and the stonework to follow: rounding
+	# them turns each into a few shallow ones.
+	var corners := GoldSrcEdges.find(map_root)
+	var rounded := GoldSrcEdges.bevel(map_root, BEVEL_WIDTH)
+	var annotated := GoldSrcEdges.annotate(map_root, EDGE_REACH)
+	map_root.set_meta("goldsrc_edges", corners)
+	var edge_ms := Time.get_ticks_msec() - t
+	var ground_tex := _ground_texture(ground) if ground else null
 	var count := 0
 	var done := {}
 	for mi: MeshInstance3D in map_root.find_children("*", "MeshInstance3D", true, false):
@@ -50,15 +67,48 @@ static func apply_map(map_root: Node) -> int:
 			if mat == null or done.has(mat):
 				continue
 			done[mat] = true
+			mat.set_shader_parameter("wanderyn_edges", 1.0)
+			if _map_texture_name(mi, i) in Rubble.SHEDS:
+				mat.set_shader_parameter("wanderyn_weathers", 1.0)
+			if ground_tex:
+				mat.set_shader_parameter("wanderyn_ground", ground_tex)
+				mat.set_shader_parameter("wanderyn_ground_uv", _ground_uv(ground))
+				mat.set_shader_parameter("wanderyn_has_ground", 1.0)
 			var maps := maps_for(_map_texture_name(mi, i))
 			if maps.is_empty():
 				continue
 			mat.set_shader_parameter("wanderyn_normal_map", maps[0])
 			mat.set_shader_parameter("wanderyn_orm_map", maps[1])
 			mat.set_shader_parameter("wanderyn_relief", MAP_RELIEF)
+			mat.set_shader_parameter("wanderyn_parallax", MAP_PARALLAX)
 			mat.set_shader_parameter("wanderyn_surface", 1.0)
 			count += 1
+	print("Surfaces: %d map textures, %d corners rounded, corners on %d surfaces in %d ms" % [count, rounded, annotated, edge_ms])
 	return count
+
+
+## The terrain's heights as a texture, in world metres, a texel to a grid point.
+static func _ground_texture(ground: TerrainField) -> ImageTexture:
+	var heights := PackedFloat32Array()
+	heights.resize(ground.heights.size())
+	var scale_y := ground.to_world.basis.y.y
+	var offset_y := ground.to_world.origin.y
+	for i in heights.size():
+		heights[i] = ground.heights[i] * scale_y + offset_y
+	var image := Image.create_from_data(ground.width, ground.depth, false, Image.FORMAT_RF,
+		heights.to_byte_array())
+	return ImageTexture.create_from_image(image)
+
+
+## World x and z to the ground texture's UV: uv = xz * (x, y) + (z, w).
+static func _ground_uv(ground: TerrainField) -> Vector4:
+	# Grid point (0, 0) and (width - 1, depth - 1) in the world, at the texels' centres.
+	var a := ground.to_world * Vector3(-(ground.width - 1) * 0.5, 0.0, -(ground.depth - 1) * 0.5)
+	var b := ground.to_world * Vector3((ground.width - 1) * 0.5, 0.0, (ground.depth - 1) * 0.5)
+	var texel := Vector2(1.0 / ground.width, 1.0 / ground.depth)
+	var scale := (Vector2.ONE - texel) / Vector2(b.x - a.x, b.z - a.z)
+	var offset := texel * 0.5 - Vector2(a.x, a.z) * scale
+	return Vector4(scale.x, scale.y, offset.x, offset.y)
 
 
 ## goldsrc-godot names each surface for its texture, and the node too where it has one texture.
