@@ -3,8 +3,9 @@ extends MeshInstance3D
 ## Animated Water Plane
 ##
 ## Creates a large water surface with animated texture scrolling. It is opaque, so screen-space
-## reflections take it; the shallows show the terrain under them, read from the terrain's own
-## heights and colour, fading into the deep by how much water lies over it.
+## reflections take it; the shallows show the shingle under them (shaders/terrain.gdshader's), fading
+## into the deep by how much water the terrain's own heights leave over it. At the very edge it is
+## clear, as wet as the beach it meets, with a little foam that laps in and out.
 
 @export var water_size: float = 10000.0:
 	set(value):
@@ -73,11 +74,9 @@ uniform vec2 scroll_speed = vec2(0.02, 0.01);
 uniform float time = 0.0;
 uniform float clarity = 1.2;
 uniform sampler2D terrain_heights : filter_linear, repeat_disable;
-uniform sampler2D terrain_albedo : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2DArray ground_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform mat4 terrain_from_world;
 uniform vec2 terrain_size = vec2(0.0);
-uniform vec2 terrain_uv_lo = vec2(0.0);  // the colour map at the grid's first point
-uniform vec2 terrain_uv_hi = vec2(1.0);  // and at its last
 uniform vec2 terrain_y = vec2(0.0);  // world height = grid height * x + y
 // Waves run with the island's breeze; their RMS slope is a near-calm evening's (Cox-Munk, ~1 m/s).
 uniform vec2 wind_dir = vec2(-0.95, -0.32);
@@ -110,6 +109,18 @@ vec2 wave_noise_slope(vec2 p) {
 		+ du * (u.yx * (va - vb - vc + vd) + vec2(vb, vc) - va);
 }
 
+// The same noise's height, about -0.7 to 0.7.
+float wave_height(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float a = dot(wave_hash(i), f);
+	float b = dot(wave_hash(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+	float c = dot(wave_hash(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+	float d = dot(wave_hash(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 void vertex() {
 	// Subtle wave animation
 	float wave = sin(VERTEX.x * 0.2 + time) * cos(VERTEX.z * 0.2 + time * 0.7) * 0.1;
@@ -128,6 +139,12 @@ void fragment() {
 	vec3 final_color = blended * water_color.rgb;
 
 	// The bed under the shallows, through the water the eye looks along to it.
+	const float SHINGLE_TILE = 2.4;  // terrain.gdshader's
+	vec2 bed_uv = world_vertex.xz / SHINGLE_TILE;
+	vec2 bed_dx = dFdx(bed_uv);
+	vec2 bed_dy = dFdy(bed_uv);
+	float open_water = 1.0;  // 0 at the edge, where a film of it lies on the stones
+	float foam = 0.0;
 	if (terrain_size.x > 1.0) {
 		vec2 cell = (terrain_from_world * vec4(world_vertex, 1.0)).xz + (terrain_size - 1.0) * 0.5;
 		if (all(greaterThanEqual(cell, vec2(0.0))) && all(lessThanEqual(cell, terrain_size - 1.0))) {
@@ -135,10 +152,20 @@ void fragment() {
 			float depth = max(world_vertex.y - bed_y, 0.0);
 			vec3 eye = normalize(CAMERA_POSITION_WORLD - world_vertex);
 			float path = depth / max(eye.y, 0.2);
-			vec3 bed = texture(terrain_albedo, mix(terrain_uv_lo, terrain_uv_hi, cell / (terrain_size - 1.0))).rgb;
+			// As dark as the damp foot of the beach, so the one runs into the other.
+			vec3 bed = textureGrad(ground_albedo, vec3(bed_uv, 3.0), bed_dx, bed_dy).rgb * 0.55;
 			// The water takes the red first.
 			vec3 through = exp(-path / (clarity * vec3(0.6, 1.0, 1.2)));
-			final_color = mix(final_color, bed * vec3(0.75, 0.9, 0.85), through);
+			final_color = mix(final_color, bed, through);
+			open_water = smoothstep(0.0, 0.25, depth);
+			// Each stretch of shore laps in its own time; the foam is in lace, not a line.
+			vec2 q = world_vertex.xz;
+			float lap = 0.05 * sin(time * 0.9 + 5.0 * wave_height(q * 0.13));
+			float lace = wave_height(q * 2.3 + vec2(time * 0.05)) + 0.6 * wave_height(q * 6.1 - vec2(time * 0.08));
+			float edge = depth + lap;
+			foam = smoothstep(0.17, 0.03, edge) * smoothstep(-0.25, 0.35, lace)
+				+ 0.5 * smoothstep(0.1, 0.0, abs(edge - 0.33)) * smoothstep(0.1, 0.5, lace);
+			foam = clamp(foam, 0.0, 1.0) * 0.75 * smoothstep(0.0, 0.07, depth);
 		}
 	}
 
@@ -169,12 +196,12 @@ void fragment() {
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(-slope.x, 1.0, -slope.y, 0.0)).xyz);
 
-	ALBEDO = final_color;
+	ALBEDO = mix(final_color, vec3(0.8, 0.84, 0.85), foam);
 	// Only part of what the lost waves would blur: all of it smears the screen-space reflections
 	// away, where a sea breaks them into streaks.
-	ROUGHNESS = sqrt(sqrt(0.0004 + 0.3 * lost));
+	ROUGHNESS = mix(mix(0.35, sqrt(sqrt(0.0004 + 0.3 * lost)), open_water), 0.9, foam);
 	METALLIC = 0.0;
-	SPECULAR = 0.8;
+	SPECULAR = mix(0.5, 0.8, open_water) * (1.0 - 0.8 * foam);
 }
 """
 
@@ -196,7 +223,7 @@ void fragment() {
 	material_override = mat
 
 
-## The terrain's heights and colour, and how world positions map onto its grid.
+## The terrain's heights, the shingle on its bed, and how world positions map onto its grid.
 func _bind_terrain(mat: ShaderMaterial) -> void:
 	# Bound again at _ready once all is in the tree; the export's setter runs before.
 	if terrain == null or not terrain.is_inside_tree():
@@ -206,8 +233,7 @@ func _bind_terrain(mat: ShaderMaterial) -> void:
 		if node.shape is HeightMapShape3D:
 			col = node
 			break
-	var mi := terrain.find_children("*", "MeshInstance3D", true, false)
-	if col == null or mi.is_empty():
+	if col == null:
 		return
 	var shape := col.shape as HeightMapShape3D
 	var heights := Image.create_from_data(shape.map_width, shape.map_depth, false, Image.FORMAT_RF,
@@ -217,9 +243,5 @@ func _bind_terrain(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("terrain_from_world", Projection(to_world.affine_inverse()))
 	mat.set_shader_parameter("terrain_size", Vector2(shape.map_width, shape.map_depth))
 	mat.set_shader_parameter("terrain_y", Vector2(to_world.basis.y.y, to_world.origin.y))
-	mat.set_shader_parameter("terrain_uv_lo", col.get_meta("uv_lo", Vector2.ZERO))
-	mat.set_shader_parameter("terrain_uv_hi", col.get_meta("uv_hi", Vector2.ONE))
-	var surface := (mi[0] as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
-	if surface:
-		mat.set_shader_parameter("terrain_albedo", surface.albedo_texture)
+	mat.set_shader_parameter("ground_albedo", load("res://assets/terrain/ground_albedo.webp"))
 

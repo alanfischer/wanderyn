@@ -21,6 +21,8 @@ const GRASS_SHADER := preload("res://shaders/grass.gdshader")
 const BLADES := 16
 const BLADE_SEGMENTS := 3
 const STONE_SHAPES := 4
+## How far over the water the beach goes (shaders/terrain.gdshader's shingle), about: no grass there.
+const BEACH := 0.85
 
 var _field: TerrainField
 var _blockers: Array[AABB] = []
@@ -116,7 +118,7 @@ func _lay_grass(chunk: Rect2, seed: int, chunks: Array[Dictionary]) -> void:
 			thin = xforms.size()
 		var xz := chunk.position + Vector2(rng.randf(), rng.randf()) * chunk.size
 		var h := _field.height_at(xz)
-		if is_nan(h) or h < water_level + 0.25:
+		if is_nan(h) or h < water_level + BEACH + rng.randf_range(-0.15, 0.4):
 			continue
 		var n := _field.normal_at(xz)
 		if n.y < 0.82:
@@ -133,8 +135,8 @@ func _lay_grass(chunk: Rect2, seed: int, chunks: Array[Dictionary]) -> void:
 		var basis := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
 		var s := rng.randf_range(0.7, 1.3)
 		xforms.append(Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), at - up * 0.02))
-		# Tinted by the ground it grows from, halved for the shader to double.
-		var tint := c.lerp(Color(0.45, 0.55, 0.3), 0.25) * 0.5
+		# The turf's colour, with some of the colour map's, halved for the shader to double.
+		var tint := c.lerp(Color(0.5, 0.55, 0.32), 0.7) * 0.5
 		customs.append(Color(tint.r, tint.g, tint.b, rng.randf()))
 	if not xforms.is_empty():
 		chunks.append(_packed(chunk, -1, xforms, customs, thin))
@@ -170,7 +172,7 @@ func _lay_stones(chunk: Rect2, seed: int, chunks: Array[Dictionary]) -> void:
 		var k := rng.randi() % STONE_SHAPES
 		per_shape[k][0].append(Transform3D(basis, at - n * s * 0.25))
 		var tone := rng.randf_range(0.8, 1.05)
-		per_shape[k][1].append(c.lerp(Color(0.62, 0.6, 0.55), 0.6) * Color(tone, tone, tone))
+		per_shape[k][1].append(c.lerp(Color(0.47, 0.46, 0.42), 0.8) * Color(tone, tone, tone))
 	for k in STONE_SHAPES:
 		if not per_shape[k][0].is_empty():
 			chunks.append(_packed(chunk, k, per_shape[k][0], per_shape[k][1], per_shape[k][0].size()))
@@ -248,7 +250,7 @@ func _grass_mesh() -> Mesh:
 		for r in BLADE_SEGMENTS + 1:
 			var t := float(r) / BLADE_SEGMENTS
 			var mid := Vector3(at.x + lean.x * t * t, height * t, at.y + lean.y * t * t)
-			var half := side * (1.0 - t * 0.9)
+			var half := side * minf(0.3 + 2.8 * t, 1.0 - t * 0.9)  # narrow at the root, then tapering
 			rows.append([mid - half, mid + half, t])
 		for r in BLADE_SEGMENTS:
 			var a: Array = rows[r]

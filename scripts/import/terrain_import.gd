@@ -310,7 +310,7 @@ func _add_heightmap_collision(mi: Node3D, grid: Dictionary, owner_root: Node) ->
 	col.scale = Vector3(cell.x, 1.0, cell.y)
 	# The shape is centred on its node; the grid may not be centred on the mesh's origin.
 	col.position = Vector3(lo.x + (shape.map_width - 1) * cell.x * 0.5, 0.0, lo.y + (shape.map_depth - 1) * cell.y * 0.5)
-	# Where the grid's corners fall on the colour map, for scripts/terrain_field.gd and the water.
+	# Where the grid's corners fall on the colour map, for scripts/terrain_field.gd.
 	col.set_meta("uv_lo", grid["uv_lo"])
 	col.set_meta("uv_hi", grid["uv_hi"])
 	mi.add_child(body)

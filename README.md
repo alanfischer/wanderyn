@@ -97,6 +97,9 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
+  What is seen up close is `shaders/terrain.gdshader`, which `scripts/terrain_look.gd` puts on it:
+  turf, soil, rock and shingle textures, laid where the colour map is green, brown or pale and round
+  the sea. `scripts/water.gd` shows the same shingle through the shallows, with foam at the edge.
 - **The shore**: the player can't enter the water. `scripts/shore.gd` stands an unseen wall along the
   waterline as the island starts, from the terrain's heightmap, on a collision layer that only the
   player and the items meet. The native builds have no such wall.
@@ -120,6 +123,10 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
 The models, sprites, sounds and maps in `assets/` were converted once from the original game's data
 by the scripts in `tools/` (`convert_all.py` runs them all). The original data is not in this
 repository; the converted assets are, so nothing in `tools/` is needed to run the game.
+
+The ground's close-up textures (`assets/terrain/ground_albedo.webp` and `ground_normal.png`) are not the
+original game's: `tools/ground_textures.py` packed them from Forrest Ground 01, Forest Ground 04, Mossy
+Rock and Coast Sand 03 by [Poly Haven](https://polyhaven.com), all CC0.
 
 `tools/bake_light.py` (needs numpy) adds a light to a compiled map without its compiler: its entities,
 and its light on the walls, shadows and all, as a lightmap layer of its own that night does not dim.
