@@ -15,13 +15,9 @@ const DIR := "res://assets/materials/"
 ## How strongly each kind of surface takes its relief, over what the maps hold.
 const MAP_RELIEF := 1.6
 const MODEL_RELIEF := 1.0
-## Metres from a map texture's face down to its deepest joint, for parallax (the ORM map's alpha).
-const MAP_PARALLAX := 0.025
 ## How far from a triangle the map's corners are looked for (GoldSrcEdges): as far as the longest
 ## of the hook's effects reaches, a wall top's rain streaks.
 const EDGE_REACH := 1.8
-# How far in the map's outside corners are rounded, in metres (4 GoldSrc units).
-const BEVEL_WIDTH := 0.1
 
 static var _sets := {}  # texture name -> [normal, orm], or [] where it has none
 
@@ -49,12 +45,7 @@ static func apply_map(map_root: Node, ground: TerrainField = null) -> int:
 	if not enabled():
 		return 0
 	var t := Time.get_ticks_msec()
-	# The corners as the mapper made them, for the rubble and the stonework to follow: rounding
-	# them turns each into a few shallow ones.
-	var corners := GoldSrcEdges.find(map_root)
-	var rounded := GoldSrcEdges.bevel(map_root, BEVEL_WIDTH)
 	var annotated := GoldSrcEdges.annotate(map_root, EDGE_REACH)
-	map_root.set_meta("goldsrc_edges", corners)
 	var edge_ms := Time.get_ticks_msec() - t
 	var ground_tex := _ground_texture(ground) if ground else null
 	var count := 0
@@ -80,10 +71,9 @@ static func apply_map(map_root: Node, ground: TerrainField = null) -> int:
 			mat.set_shader_parameter("wanderyn_normal_map", maps[0])
 			mat.set_shader_parameter("wanderyn_orm_map", maps[1])
 			mat.set_shader_parameter("wanderyn_relief", MAP_RELIEF)
-			mat.set_shader_parameter("wanderyn_parallax", MAP_PARALLAX)
 			mat.set_shader_parameter("wanderyn_surface", 1.0)
 			count += 1
-	print("Surfaces: %d map textures, %d corners rounded, corners on %d surfaces in %d ms" % [count, rounded, annotated, edge_ms])
+	print("Surfaces: %d map textures, corners on %d surfaces in %d ms" % [count, annotated, edge_ms])
 	return count
 
 

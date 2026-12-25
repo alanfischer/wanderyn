@@ -43,10 +43,6 @@ uniform float wanderyn_surface = 0.0;
 uniform float wanderyn_relief = 1.0;
 uniform float wanderyn_occlusion = 1.0;
 uniform float wanderyn_baked_relief = 1.0;
-// Parallax (the height in the ORM map's alpha): metres from the face down to the deepest joint.
-// 0 leaves the texture flat.
-#define GOLDSRC_RELIEF
-uniform float wanderyn_parallax = 0.0;
 // Where the faces meet (GoldSrcEdges, which scripts/surfaces.gd runs on the map): corners rounded
 // and worn, inside corners shaded, rain streaks down from a wall's top and grime along its foot.
 #define GOLDSRC_EDGES
@@ -142,45 +138,6 @@ void goldsrc_material(vec2 uv, inout vec3 lit_srgb, inout vec3 albedo, vec3 ligh
 }
 #endif
 
-#ifdef GOLDSRC_RELIEF
-// Parallax: the texture read where the eye's ray meets the relief, so a joint's far side hides
-// behind the stone in front of it. Fades out where the texture is minified, where it would only
-// shimmer, and at a grazing look, where the low-resolution textures would smear.
-void goldsrc_relief(inout vec2 uv, vec3 view_tangent, vec2 uv_dx, vec2 uv_dy, float uv_per_unit) {
-	if (wanderyn_surface <= 0.0 || wanderyn_parallax <= 0.0) {
-		return;
-	}
-	vec3 v = normalize(view_tangent);
-	vec2 texels = vec2(textureSize(wanderyn_orm_map, 0));
-	float minify = max(length(uv_dx * texels), length(uv_dy * texels));
-	float fade = (1.0 - smoothstep(1.0, 3.0, minify)) * smoothstep(0.3, 0.6, v.z);
-	if (fade <= 0.0) {
-		return;
-	}
-	// Tangent space: x along S (+u), y toward -T (-v).
-	vec2 reach = vec2(v.x, -v.y) / v.z * wanderyn_parallax * uv_per_unit * fade;
-	float steps = mix(14.0, 6.0, v.z);
-	float layer = 1.0 / steps;
-	vec2 step_uv = reach * layer;
-	vec2 at = uv;
-	float depth = 0.0;
-	float surface = 1.0 - textureGrad(wanderyn_orm_map, at, uv_dx, uv_dy).a;
-	for (int i = 0; i < 16; i++) {
-		if (depth >= surface || float(i) >= steps) {
-			break;
-		}
-		at -= step_uv;
-		depth += layer;
-		surface = 1.0 - textureGrad(wanderyn_orm_map, at, uv_dx, uv_dy).a;
-	}
-	vec2 before_uv = at + step_uv;
-	float after = surface - depth;
-	float before = (1.0 - textureGrad(wanderyn_orm_map, before_uv, uv_dx, uv_dy).a) - (depth - layer);
-	float w = after / min(after - before, -1e-5);
-	uv = mix(at, before_uv, clamp(w, 0.0, 1.0));
-}
-#endif
-
 #ifdef GOLDSRC_EDGES
 float wanderyn_hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -265,12 +222,16 @@ void goldsrc_edges(vec4 edge0, vec4 edge1, vec4 edge2, vec4 edge3, inout vec3 li
 			}
 		}
 	}
+	// Large patches, for the moss and the stains (one noise, shared).
+	float patch = wanderyn_weathers > 0.0 ? wanderyn_noise(world_pos * 0.8) : 0.5;
 	float near_ground = 0.0;
 	if (wanderyn_has_ground > 0.0) {
 		vec2 g_uv = world_pos.xz * wanderyn_ground_uv.xy + wanderyn_ground_uv.zw;
 		if (all(greaterThan(g_uv, vec2(0.0))) && all(lessThan(g_uv, vec2(1.0)))) {
 			float above = world_pos.y - texture(wanderyn_ground, g_uv).r;
-			near_ground = 1.0 - clamp(above / (1.6 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
+			// The patches move where the moss stops by up to half a metre, so its edge wanders
+			// instead of following the ground's grid.
+			near_ground = 1.0 - clamp((above + (patch - 0.5) * 1.0) / 1.4, 0.0, 1.0);
 			if (wall) {
 				float g = 1.0 - clamp(above / (0.9 * mix(0.5, 1.3, rough_noise)), 0.0, 1.0);
 				grime = max(grime, g * g);
@@ -286,25 +247,27 @@ void goldsrc_edges(vec4 edge0, vec4 edge1, vec4 edge2, vec4 edge3, inout vec3 li
 	if (wanderyn_weathers > 0.0) {
 		// Damp: big stains with a darker tide line at their edge, run tall down the walls, most
 		// indoors and up from a wall's foot.
-		float sn = wanderyn_noise(vec3(world_pos.x * 0.45, world_pos.y * 0.16, world_pos.z * 0.45)) * 0.72
-				+ wanderyn_noise(world_pos * 1.9) * 0.28;
+		float sn = wanderyn_noise(vec3(world_pos.x * 0.45, world_pos.y * 0.16, world_pos.z * 0.45)) * 0.85
+				+ rough_noise * 0.15;
 		float damp_zone = (1.0 - outdoors) + 0.5 * max(grime, near_ground);
 		float lo = mix(0.8, 0.52, clamp(damp_zone, 0.0, 1.0));
 		float stain = smoothstep(lo, lo + 0.04, sn) * (wall ? 1.0 : 0.45);
 		float rim = stain * (1.0 - smoothstep(lo + 0.04, lo + 0.1, sn));
 		vec3 damp = mix(vec3(1.0), vec3(0.62, 0.58, 0.5), stain) * mix(1.0, 0.72, rim);
-		// Moss, outdoors: bold patches on the tops and ledges, up from where a wall stands in the
-		// ground.
-		float mn = wanderyn_noise(world_pos * 0.8) * 0.6 + wanderyn_noise(world_pos * 3.3) * 0.25
-				+ wanderyn_noise(world_pos * 11.0) * 0.15;
+		tint *= damp;
+		tint_srgb *= damp;
+		// Moss, outdoors: patches, not a band, on the tops and ledges and up from where a wall
+		// stands in the ground, thicker lower down.
 		float moss_zone = max(smoothstep(0.55, 0.85, world_normal.y), near_ground);
-		float moss = smoothstep(0.5, 0.55, mn * 0.8 + moss_zone * 0.4) * smoothstep(0.0, 0.3, moss_zone) * outdoors;
-		// Moss covers the stone: its colour, not a tint of it.
-		vec3 moss_albedo = vec3(0.04, 0.062, 0.018) * mix(0.7, 1.3, wanderyn_noise(world_pos * 7.0));
-		vec3 to_moss = clamp(moss_albedo / max(albedo * tint * damp, vec3(0.02)), vec3(0.0), vec3(1.0));
-		vec3 moss_tint = mix(vec3(1.0), to_moss, moss);
-		tint *= damp * moss_tint;
-		tint_srgb *= damp * mix(vec3(1.0), pow(to_moss, vec3(1.0 / 2.2)), moss);
+		if (outdoors > 0.0 && moss_zone > 0.0) {
+			float n = patch * 0.65 + rough_noise * 0.35;
+			float moss = smoothstep(0.58, 0.63, n + moss_zone * 0.15) * smoothstep(0.05, 0.35, moss_zone) * outdoors;
+			// Moss covers the stone: its colour, not a tint of it.
+			vec3 moss_albedo = vec3(0.04, 0.062, 0.018) * mix(0.7, 1.3, rough_noise);
+			vec3 to_moss = clamp(moss_albedo / max(albedo * tint, vec3(0.02)), vec3(0.0), vec3(1.0));
+			tint *= mix(vec3(1.0), to_moss, moss);
+			tint_srgb *= mix(vec3(1.0), pow(to_moss, vec3(1.0 / 2.2)), moss);
+		}
 	}
 	lit_srgb = min(lit_srgb * tint_srgb * shade * (1.0 + 0.35 * catch_light), vec3(1.0));
 	albedo *= tint;

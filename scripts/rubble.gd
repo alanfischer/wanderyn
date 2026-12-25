@@ -8,9 +8,9 @@ extends RefCounted
 ## Map textures that shed rubble: masonry and rock.
 const SHEDS := ["bricks", "rockWall", "crumblyRockWall", "trainStone", "crumblyFloor"]
 ## Stones per metre of wall foot, where a cluster is.
-const DENSITY := 3.2
+const DENSITY := 2.0
 ## Heaps of fallen stone per metre of wall foot, where the wall sheds most.
-const PILES := 0.3
+const PILES := 0.15
 const SHAPES := 5
 
 static var _shapes: Array[Mesh] = []
@@ -82,8 +82,10 @@ static func scatter(parent: Node3D, map_root: Node, ground: TerrainField, water_
 			mmi.material_override = mat
 			# The maps' layer, so it takes the lights the map takes and not those baked into it.
 			mmi.layers = 2
-			mmi.visibility_range_end = 70.0
-			mmi.visibility_range_end_margin = 8.0
+			mmi.visibility_range_end = 45.0
+			mmi.visibility_range_end_margin = 6.0
+			# Too small for their shadows to show, and every shadow map would draw them again.
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			node.add_child(mmi)
 	print("Rubble: %d stones (%d on floors, %d in the ground) in %d ms" % [count, on_floors,
@@ -122,7 +124,7 @@ static func _lay_along(by_texture: Dictionary, wall: String, p: Vector3, q: Vect
 			continue
 		var reach := rng.randf_range(0.4, 0.9)
 		var along := (q - p).normalized()
-		for k in int(reach * 30.0):
+		for k in int(reach * 18.0):
 			var r := sqrt(rng.randf()) * reach
 			var ang := rng.randf() * PI
 			var off := along * cos(ang) * r * 1.3 + into * sin(ang) * r
@@ -261,8 +263,8 @@ static func _shape(variant: int) -> Mesh:
 	noise.seed = variant * 53 + 11
 	noise.frequency = 1.1
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 7
-	sphere.rings = 4
+	sphere.radial_segments = 5
+	sphere.rings = 3
 	var arrays := sphere.get_mesh_arrays()
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
