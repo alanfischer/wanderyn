@@ -39,6 +39,12 @@ var soldiers: Dictionary = {}  # name -> Soldier
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
 
 
+func _enter_tree() -> void:
+	# Before the children's _ready: the sky converts the models' materials for its clouds there,
+	# and takes the surface detail up only if it is already on them.
+	Surfaces.watch(self)
+
+
 func _ready() -> void:
 	if not bsp_name.is_empty():
 		# The goldsrc plugin imports each .bsp to a scene (options in its .bsp.import).
@@ -48,6 +54,7 @@ func _ready() -> void:
 			add_child(map_root)
 			_hide_sky_brushes(map_root)
 			_set_color_space(map_root)
+			Surfaces.apply_map(map_root)
 			# A map that knows its sun's share, for a sky that lights the maps itself (sky.gd).
 			if map_root.has_meta("sun"):
 				get_tree().call_group("sky", "use_map_sun")

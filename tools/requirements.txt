@@ -1,3 +1,5 @@
 # Python dependencies for wandern asset conversion tools
-# The conversion scripts use only the standard library; bake_light.py needs numpy.
+# Most tools use only the standard library; bake_light.py needs numpy, and make_materials.py
+# numpy and Pillow.
 numpy
+Pillow

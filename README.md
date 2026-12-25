@@ -83,7 +83,7 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   classname (`SPAWNS` in `scripts/level_loader.gd`), and puts the player at `info_player_start`.
   A spawn's root script reads the entity's keys in `setup(ent)`.
 - **Maps** import through goldsrc-godot's importer. Each `.bsp.import` holds the options: the
-  0.025 scale (inches to metres) and, for the island, the shader hook.
+  0.025 scale (inches to metres) and the shader hook.
 - **The sky** (`scripts/sky.gd`) is an `OvercastSky` on the environment, turning with the time of
   day, with volumetric clouds and fog; it moves the sun and converts the level's StandardMaterial3Ds
   so clouds shade them. The maps are lit by their lightmaps and the rest by Godot, so to dim the maps
@@ -99,6 +99,15 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   `shaders/goldsrc_hook.gdshaderinc`); AgX and auto exposure act as an eye, which takes a few
   seconds to get used to the cathedral's dark (`scripts/interior.gd` gives it a haze that holds the
   firelight). The browser and phones draw as before. Run with `-- --classic-lighting` to compare.
+- **The desktop's surfaces** (`scripts/surfaces.gd`, Forward+ only): each texture has a normal map
+  and an occlusion, roughness and metallic map, made from the texture itself by
+  `tools/make_materials.py` (in a photo of a wall the joints are in shadow, so darker reads as
+  further in) and kept in `assets/materials/`. The models take them on their StandardMaterial3Ds;
+  the maps through the shader hook, which goldsrc-godot gives tangents and a `goldsrc_material`
+  call: the live sun and the fires light the relief, the lightmap's light leans across it toward
+  where it brightens, the recesses darken, marble and steel shine, and rain smooths and fills it.
+  Run with `-- --classic-materials` to compare; after changing a texture or its line in the tool,
+  run `python3 tools/make_materials.py` (needs numpy and Pillow).
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
   heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
