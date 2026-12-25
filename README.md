@@ -103,7 +103,8 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
-  eye. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
+  eye, and a few boulders (`shaders/rock.gdshader`), solid, kept off the ways the story's people
+  walk. The grass (`shaders/grass.gdshader`) bends with the weather's wind and sinks under its snow.
   What is seen up close is `shaders/terrain.gdshader`, which `scripts/terrain_look.gd` puts on it:
   turf, soil, rock and shingle textures, laid where the colour map is green, brown or pale and round
   the sea. `scripts/water.gd` shows the same shingle through the shallows, with foam at the edge.
