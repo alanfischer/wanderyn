@@ -49,6 +49,7 @@ func _ready() -> void:
 			_hide_sky_brushes(map_root)
 			_set_color_space(map_root)
 			HdTextures.apply(map_root)
+			HdTextures.fetch(self)
 			# A map that knows its sun's share, for a sky that lights the maps itself (sky.gd).
 			if map_root.has_meta("sun"):
 				get_tree().call_group("sky", "use_map_sun")

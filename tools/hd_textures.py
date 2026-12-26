@@ -16,7 +16,10 @@ ncnn build and the realesrgan-x4plus model, BSD-3). The texture is wrapped aroun
 goes in, so the result still tiles, and the result's colour is put back to the original's at the
 original's own texel size: the upscale adds only finer detail.
 
-No NAME does every texture in TEXTURES. Writes assets/textures_hd/NAME.webp. Needs Pillow and numpy.
+No NAME does every texture in TEXTURES. Writes assets/textures_hd/NAME.webp, and the browser's
+half-size copy, assets/textures_web/NAME.webp, which the page fetches after it starts (web/build.sh
+packs them). --web-only remakes only the copies, from the stand-ins as they are. Needs Pillow and
+numpy.
 """
 
 import argparse
@@ -31,6 +34,7 @@ from PIL import Image, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 WAD = ROOT / "assets" / "maps" / "textures.wad"
 OUT = ROOT / "assets" / "textures_hd"
+WEB = ROOT / "assets" / "textures_web"
 SCALE = 4
 PAD = 32  # texels of wrap-around on each side, so the edges are upscaled as the middle is
 
@@ -153,23 +157,36 @@ def from_scan(original: Image.Image, scan: Image.Image, across: int, down: int, 
     return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8))
 
 
+def write_web(name: str) -> None:
+    """The browser's copy: half the stand-in's size, a quarter of its download and memory."""
+    image = Image.open(OUT / f"{name}.webp").convert("RGB")
+    image = image.resize((image.width // 2, image.height // 2), Image.Resampling.LANCZOS)
+    image.save(WEB / f"{name}.webp", quality=90, method=6)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("--scans", type=Path, required=True)
-    parser.add_argument("--esrgan", type=Path, required=True)
+    parser.add_argument("--scans", type=Path)
+    parser.add_argument("--esrgan", type=Path)
+    parser.add_argument("--web-only", action="store_true")
     parser.add_argument("names", nargs="*")
     args = parser.parse_args()
+    if not args.web_only and not (args.scans and args.esrgan):
+        parser.error("--scans and --esrgan are needed, unless --web-only")
     textures = read_wad(WAD)
     OUT.mkdir(parents=True, exist_ok=True)
+    WEB.mkdir(parents=True, exist_ok=True)
     for name in args.names or TEXTURES:
-        original = textures[name.lower()]
-        if name in SCANS:
-            scan, across, down, turns = SCANS[name]
-            result = from_scan(original, Image.open(args.scans / f"{scan}_diff_2k.jpg"), across, down, turns)
-        else:
-            result = keep_tone(original, upscale(args.esrgan, original))
-        result.save(OUT / f"{name}.webp", quality=90, method=6)
-        print(name, original.size, "->", result.size)
+        if not args.web_only:
+            original = textures[name.lower()]
+            if name in SCANS:
+                scan, across, down, turns = SCANS[name]
+                result = from_scan(original, Image.open(args.scans / f"{scan}_diff_2k.jpg"), across, down, turns)
+            else:
+                result = keep_tone(original, upscale(args.esrgan, original))
+            result.save(OUT / f"{name}.webp", quality=90, method=6)
+            print(name, original.size, "->", result.size)
+        write_web(name)
 
 
 if __name__ == "__main__":
