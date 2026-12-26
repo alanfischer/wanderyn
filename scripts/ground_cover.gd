@@ -79,7 +79,9 @@ func _ready() -> void:
 	heather_mat.set_shader_parameter("tip_color", Color(0.4, 0.42, 0.26))
 	heather_mat.set_shader_parameter("sway", 0.012)
 	var log_mat := StandardMaterial3D.new()
-	log_mat.albedo_texture = load("res://assets/textures/roughWood.bmp")
+	log_mat.albedo_texture = HdTextures.stand_in("roughWood")
+	if log_mat.albedo_texture == null:
+		log_mat.albedo_texture = load("res://assets/textures/roughWood.bmp")
 	log_mat.albedo_color = Color(0.72, 0.74, 0.82)  # bleached
 	log_mat.vertex_color_use_as_albedo = true
 	log_mat.roughness = 0.95
