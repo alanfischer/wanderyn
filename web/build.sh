@@ -81,4 +81,15 @@ touch build/.gdignore   # keep the export out of the project's import
 "$GODOT" --headless --path "$ROOT" -s res://tools/bake_level.gd || die "the bake of the level failed"
 "$GODOT" --headless --path "$ROOT" --export-release "Web" build/web/index.html
 test -s build/web/index.pck || die "the export made no index.pck"
+# The sharper map textures (scripts/hd_textures.gd), fetched by the page once the game runs. Named
+# for what is in them, so a browser that kept an older pack fetches the new one.
+rm -f build/web/textures-*.zip
+# The pack's preset lists its files one by one: list what is in assets/textures_web now.
+files="$(printf '"res://%s", ' assets/textures_web/*.webp)"
+sed -i "s|^export_files=PackedStringArray(.*)\$|export_files=PackedStringArray(${files%, })|" export_presets.cfg
+"$GODOT" --headless --path "$ROOT" --export-pack "Web textures" build/web/textures.zip
+test -s build/web/textures.zip || die "the export made no textures.zip"
+pack="textures-$(sha256sum build/web/textures.zip | cut -c1-12).zip"
+mv build/web/textures.zip "build/web/$pack"
+echo "$pack" > build/web/textures.txt
 echo ""; echo "Exported to build/web: serve it over http, e.g. python3 -m http.server -d build/web"

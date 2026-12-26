@@ -21,11 +21,11 @@ static func full_lighting() -> bool:
 		and not "--classic-lighting" in OS.get_cmdline_user_args()
 
 
-## Sharper map textures (scripts/hd_textures.gd): the desktop's Forward+ renderer only.
-## `-- --classic-textures` on the command line turns them off, to compare.
+## Sharper map textures (scripts/hd_textures.gd): not on a phone or tablet, whose browser would
+## download them and whose memory would hold them. `-- --classic-textures` on the command line turns
+## them off, to compare.
 static func full_textures() -> bool:
-	return RenderingServer.get_current_rendering_method() == "forward_plus" and not low() \
-		and not "--classic-textures" in OS.get_cmdline_user_args()
+	return not low() and not "--classic-textures" in OS.get_cmdline_user_args()
 
 
 static func low() -> bool:

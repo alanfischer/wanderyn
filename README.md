@@ -139,9 +139,10 @@ The ground's close-up textures (`assets/terrain/ground_albedo.webp` and `ground_
 original game's: `tools/ground_textures.py` packed them from Forrest Ground 01, Forest Ground 04, Mossy
 Rock and Coast Sand 03 by [Poly Haven](https://polyhaven.com), all CC0.
 
-The desktop's sharper map textures (`assets/textures_hd/`, swapped in by `scripts/hd_textures.gd` on
-Forward+ only, and left out of the browser build) are made by `tools/hd_textures.py` from the maps'
-own `textures.wad`. The most-seen stone, floor and planks take their fine detail from Stone Wall 04,
+The sharper map textures (`assets/textures_hd/`, swapped in by `scripts/hd_textures.gd` on the
+desktop, and their half-size copies in `assets/textures_web/`, which the browser fetches as a pack
+of their own once the game runs) are made by `tools/hd_textures.py` from the maps' own
+`textures.wad`. Phones and tablets keep the originals. The most-seen stone, floor and planks take their fine detail from Stone Wall 04,
 Broken Wall, Dirty Concrete, Planks Brown 10 and Weathered Brown Planks by
 [Poly Haven](https://polyhaven.com), all CC0, under the original's colour and stains; the rest are
 the originals upscaled four times by [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN).
