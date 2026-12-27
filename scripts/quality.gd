@@ -21,6 +21,16 @@ static func full_lighting() -> bool:
 		and not "--classic-lighting" in OS.get_cmdline_user_args()
 
 
+## The game's sun on the maps in place of their lightmaps' (scripts/sky.gd use_map_sun), so the walls
+## and the ground beside them are lit from the same place: on the desktop's Forward+ renderer as
+## part of its lighting, and in the browser (Compatibility), phones included. `-- --classic-lighting`
+## turns it off, to compare.
+static func live_map_sun() -> bool:
+	if "--classic-lighting" in OS.get_cmdline_user_args():
+		return false
+	return full_lighting() or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
 ## Sharper map textures (scripts/hd_textures.gd): not on a phone or tablet, whose browser would
 ## download them and whose memory would hold them. `-- --classic-textures` on the command line turns
 ## them off, to compare.

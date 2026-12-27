@@ -68,6 +68,9 @@ const PLAIN_MAP_MOON := 0.2
 ## And of the day's sun: baked for GoldSrc's screens, twice as bright as the texture and yellow, it
 ## leaves the pale walls no room under white. (The desktop's maps take the live sun instead.)
 const PLAIN_MAP_SUN := Color(0.6, 0.62, 0.85)
+## Where the live sun lights the maps there (use_map_sun), the share they keep of the rest of their
+## lightmaps' light (shaders/goldsrc_hook.gdshaderinc wanderyn_live_fill).
+const PLAIN_MAP_FILL := 0.35
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
 ## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
@@ -434,15 +437,17 @@ func _set_map_light(sky: Color, sun: Color) -> void:
 	RenderingServer.global_shader_parameter_set(&"wanderyn_sun_light", Vector3(sun.r, sun.g, sun.b))
 
 
-## The live sun (Quality.full_lighting): the maps take their sun from SunLight, as the terrain and
+## The live sun (Quality.live_map_sun): the maps take their sun from SunLight, as the terrain and
 ## the models do, not from their lightmaps, so their shadows turn with the day and the models cast
 ## theirs on them. For a map whose import split out its sun's share (it has the "sun" meta).
 func use_map_sun() -> void:
-	if not Quality.full_lighting() or sun_light == null:
+	if not Quality.live_map_sun() or sun_light == null:
 		return
 	RenderingServer.global_shader_parameter_set(&"wanderyn_live_reach",
 		sun_light.directional_shadow_max_distance)
 	RenderingServer.global_shader_parameter_set(&"wanderyn_live_sun", 1.0)
+	if _in_srgb():
+		RenderingServer.global_shader_parameter_set(&"wanderyn_live_fill", PLAIN_MAP_FILL)
 	sun_light.light_cull_mask |= 2
 
 

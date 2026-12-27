@@ -7,14 +7,19 @@
 // the sun's, which the clouds shade. sky.gd measures them as Godot lights the terrain.
 global uniform vec3 wanderyn_sky_light;
 global uniform vec3 wanderyn_sun_light;
-// The live sun (Forward+, the desktop's renderer): the lightmap's direct sun, baked where the map's
-// compiler put the sun, comes out, and the game's DirectionalLight3D lights the map in its place, as
-// it lights the terrain and the models: from where the sun is now, with real shadows that move with
-// it and fall from the models too. sky.gd turns it on (1) for a map that knows its sun's share.
+// The live sun (Forward+, the desktop's renderer, and Compatibility, the browser's): the lightmap's
+// direct sun, baked where the map's compiler put the sun, comes out, and the game's DirectionalLight3D
+// lights the map in its place, as it lights the terrain and the models: from where the sun is now,
+// with real shadows that move with it and fall from the models too. sky.gd turns it on (1) for a map that knows its sun's share.
 // Past wanderyn_live_reach metres from the eye there are no shadow maps, and the baked sun stands
 // in, faded across the last fifth.
 global uniform float wanderyn_live_sun;
 global uniform float wanderyn_live_reach;
+// The share of the lightmap's other light from the sky, its bounce and its ambient, that stays where
+// the live sun lights the map (1 on the desktop). GoldSrc baked it for a sun on 8-bit screens, and in
+// the browser, beside the ground Godot lights with the sky alone in the shade, it drew a wall the sun
+// was not on near white.
+global uniform float wanderyn_live_fill;
 
 #ifdef GOLDSRC_HOOK_WORLD
 #include "res://addons/overcast/shaders/wet.gdshaderinc"
@@ -26,8 +31,13 @@ global uniform float wanderyn_live_reach;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 #include "res://addons/overcast/shaders/clouds.gdshaderinc"
 #define WANDERYN_CLOUD_SHADE
+#else
+// Where the eye is, which the clouds' include declares elsewhere (Overcast keeps it current).
+global uniform vec3 overcast_viewer;
 #endif
-#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+// The browser's too: there the baked sun, low and yellow from one side all day, lit the walls as the
+// moving sun lit the ground beside them only at one hour.
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS || CURRENT_RENDERER == RENDERER_COMPATIBILITY
 #define WANDERYN_LIVE_SUN
 #define GOLDSRC_LIGHT
 #endif
@@ -52,12 +62,14 @@ vec3 goldsrc_lightmap(vec3 lm, vec2 sun_share, vec3 world_pos) {
 	}
 #endif
 	// The live sun's share of the direct light leaves the lightmap: light() adds it back.
-	float direct = min(sun_share.y, share) * wanderyn_live_share(world_pos);
-	if (sky == vec3(1.0) && direct == 0.0) {
+	float live = wanderyn_live_share(world_pos);
+	float direct = min(sun_share.y, share) * live;
+	float fill = mix(1.0, wanderyn_live_fill, live);
+	if (sky == vec3(1.0) && direct == 0.0 && fill == 1.0) {
 		return lm;
 	}
 	// Lightmaps hold pow(light, 0.55), so the share is scaled before that curve, not after.
-	vec3 kept = vec3(1.0 - share) + (share - direct) * sky;
+	vec3 kept = vec3(1.0 - share) + (share - direct) * sky * fill;
 	return lm * pow(max(kept, vec3(0.0)), vec3(0.55));
 }
 
