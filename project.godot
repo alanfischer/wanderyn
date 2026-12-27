@@ -236,6 +236,10 @@ wanderyn_live_reach={
 "type": "float",
 "value": 100.0
 }
+wanderyn_live_fill={
+"type": "float",
+"value": 1.0
+}
 wanderyn_wind={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
