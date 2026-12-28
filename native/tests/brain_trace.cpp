@@ -23,6 +23,7 @@
 #include "golem_gen.h"
 #include "health_gen.h"
 #include "pickup_gen.h"
+#include "vec.h"
 #include "weapon_gen.h"
 
 namespace {
@@ -34,20 +35,9 @@ std::string text_of(int32_t v) {
 	return buf;
 }
 
-// A Vector3, in thousandths.
-struct vec {
-	int32_t x = 0, y = 0, z = 0;
-	vec operator+(const vec & b) const { return { x + b.x, y + b.y, z + b.z }; }
-	vec operator-(const vec & b) const { return { x - b.x, y - b.y, z - b.z }; }
-	vec operator-() const { return { -x, -y, -z }; }
-	vec operator*(int32_t k) const {
-		return { static_cast<int32_t>(int64_t(x) * k / 1000), static_cast<int32_t>(int64_t(y) * k / 1000),
-			     static_cast<int32_t>(int64_t(z) * k / 1000) };
-	}
-	int32_t length() const { return static_cast<int32_t>(sqrt(double(x) * x + double(y) * y + double(z) * z)); }
-	int32_t distance_to(const vec & b) const { return (*this - b).length(); }
-};
-std::string text_of(const vec & v) { return text_of(v.x) + " " + text_of(v.y) + " " + text_of(v.z); }
+// The devices' own Vector3 (native/engine/vec.h), written down in thousandths.
+using space::vec;
+std::string text_of(const vec & v) { return text_of(v.get_x()) + " " + text_of(v.get_y()) + " " + text_of(v.get_z()); }
 
 // Every brain's body at once: what it senses, as the scenario sets it (thousandths: a flag set
 // to 1 is 1000), and what it did, written down.
@@ -144,7 +134,7 @@ bool play(const char * path, FILE * out) {
 	while (ok && fgets(line, sizeof line, f)) {
 		char w[7][64] = {};
 		const int n = sscanf(line, "%63s %63s %63s %63s %63s %63s %63s", w[0], w[1], w[2], w[3], w[4], w[5], w[6]);
-		auto vec_at = [&](int i) { return vec { thousandths(w[i]), thousandths(w[i + 1]), thousandths(w[i + 2]) }; };
+		auto vec_at = [&](int i) { return vec::make(thousandths(w[i]), thousandths(w[i + 1]), thousandths(w[i + 2])); };
 		if (n <= 0 || w[0][0] == '#')
 			continue;
 		const std::string c = w[0];

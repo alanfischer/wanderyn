@@ -101,7 +101,7 @@ int main(int argc, char ** argv) {
 		memset(&r, 0, sizeof r);
 		r.cell = g.cell / q;
 		for (int k = 0; k < 2; ++k)
-			r.origin[k] = g.corner[k] + g.cell / 2 - mu * r.cell;
+			r.origin[k] = g.corner[k] + (k == 0 ? -1 : 1) * (g.cell / 2 - mu * r.cell); // columns run along -x
 		r.base = g.floor_base;
 		r.step = g.floor_step / q;
 		r.top = r.base + r.step * top;

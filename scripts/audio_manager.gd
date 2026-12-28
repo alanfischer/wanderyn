@@ -103,17 +103,20 @@ func play_sound_at(path: String, position: Vector3, volume_db: float = 0.0) -> v
 	if stream == null:
 		return
 
-	var player = AudioStreamPlayer3D.new()
+	play_at(self, stream, position, volume_db)
+
+
+## A sound at a place, once, by a player under parent that goes when it ends.
+static func play_at(parent: Node, stream: AudioStream, at: Vector3, volume_db := 0.0, max_distance := 50.0) -> void:
+	var player := AudioStreamPlayer3D.new()
 	player.stream = stream
 	player.volume_db = volume_db
-	player.max_distance = 50.0
+	player.max_distance = max_distance
 	player.bus = "SFX"
-	add_child(player)
-	player.global_position = position
+	parent.add_child(player)
+	player.global_position = at
 	player.play()
-
-	# Clean up when done
-	player.finished.connect(func(): player.queue_free())
+	player.finished.connect(player.queue_free)
 
 
 func play_sound(path: String, volume_db: float = 0.0) -> void:

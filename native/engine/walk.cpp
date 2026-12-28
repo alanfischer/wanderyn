@@ -90,7 +90,7 @@ uint32_t generation() { return generation_; }
 
 void park() {
 	pmove::player away = player_;
-	away.origin[2] = F::from_int(-30000); // far under any map: nothing comes near
+	away.origin[1] = F::from_int(-30000); // far under any map: nothing comes near
 	for (F & v : away.velocity)
 		v = F {};
 	world_->place(away);

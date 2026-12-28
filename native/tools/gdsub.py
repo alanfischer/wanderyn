@@ -34,11 +34,12 @@ The subset, and its C++:
     in the subset; a real times or over a real isn't yet, because a host's real may be a plain
     integer with no idea where its point is.
 
-    Vector3 is Host::vec, a type the host gives, as it gives real: Vector3.ZERO, + and - and
-    unary -, times a float, a.distance_to(b), a.length(). A host's vectors may have another scale
-    or another way up than Godot's, so a script can't reach one's x, y or z, nor make one from
-    three numbers: it works with those its host hands it. Host::vec needs those operators (vec *
-    real) and functions, and to start at zero.
+    Vector3 is Host::vec, a type the host gives, as it gives real: Vector3(x, y, z) of
+    floats, ZERO, UP, DOWN, LEFT, RIGHT, FORWARD and BACK, + and - and unary -, times a float,
+    a.distance_to(b), a.length(), and reading a.x, a.y and a.z (writing one isn't in the subset).
+    They are in Godot's axes, y up, in every host, though a host may hold them in a scale of its
+    own. Host::vec needs those operators (vec * real) and functions, to start at zero, and
+    make(real, real, real), get_x(), get_y() and get_z().
 
 Anything outside the subset is an error, with the script's file and line: arrays,
 dictionaries, strings, signals, await, nodes. A host may take or give them later, as types of
@@ -677,6 +678,9 @@ def statement_of(c, path, number, lines):
 
 INT, BOOL, REAL, VOID, VEC = "int", "bool", "float", "void", "Vector3"
 # What a Vector3 can be asked: its parameters' types and its result's.
+VEC_PARTS = ("x", "y", "z")
+VEC_NAMED = {"ZERO": (0, 0, 0), "UP": (0, 1, 0), "DOWN": (0, -1, 0), "LEFT": (-1, 0, 0), "RIGHT": (1, 0, 0),
+             "FORWARD": (0, 0, -1), "BACK": (0, 0, 1)}
 VEC_FUNCS = {"distance_to": ([VEC], REAL), "length": ([], REAL)}
 
 
@@ -763,15 +767,18 @@ class Writer:
                     self.fail(e, f"{en.name} has no {e.name}")
                 return f"{en.name}::{e.name}", en.name
             if e.obj.kind == "name" and e.obj.name == VEC:
-                if e.name != "ZERO":
-                    self.fail(e, f"Vector3.{e.name} is not in the subset: its host may have another way up")
                 self.vecs = True
-                return "vec {}", VEC
+                if e.name not in VEC_NAMED:
+                    self.fail(e, f"Vector3.{e.name} is not in the subset")
+                return "vec::make(" + ", ".join(f"Host::lit({c}.0)" for c in VEC_NAMED[e.name]) + ")", VEC
             if e.obj.kind != "name" or e.obj.name not in self.enums:
-                if self.expr(e.obj)[1] == VEC:  # not declared: says so
+                obj, t = self.expr(e.obj)  # not declared: says so
+                if t == VEC:
+                    if e.name in VEC_PARTS:
+                        return f"{self.receiver(e.obj, obj)}.get_{e.name}()", REAL
                     if e.name in VEC_FUNCS:
                         self.fail(e, f"call {e.name}()")
-                    self.fail(e, f"a Vector3's {e.name} is not in the subset: its host may have another way up")
+                    self.fail(e, f"a Vector3's {e.name} is not in the subset")
             self.fail(e, "only an enum's values are reached with a dot")
         if k == "call":
             return self.call(e)
@@ -798,6 +805,10 @@ class Writer:
 
     PREC = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4,
             "*": 5, "/": 5, "%": 5}
+
+    def receiver(self, node, text):
+        """node's C++, to take a . after it (a ternary's has its parentheses already)."""
+        return f"({text})" if node.kind in ("bin", "neg") else text
 
     def paren(self, node, text, parent=None, right=False):
         """node's C++, in parentheses where C++ would read it otherwise (or warn that it might)."""
@@ -866,7 +877,11 @@ class Writer:
         if e.fn.kind == "attr" and not (e.fn.obj.kind == "name" and (e.fn.obj.name in self.enums or e.fn.obj.name == VEC)):
             return self.vec_call(e)
         if e.fn.kind == "name" and e.fn.name == VEC:
-            self.fail(e, "making a Vector3 of numbers is not in the subset: its host may have another way up")
+            args = [self.expr(a) for a in e.args]
+            if [t for _, t in args] != [REAL] * 3:
+                self.fail(e, "Vector3() takes three floats: write an int as a float")
+            self.vecs = True
+            return f"vec::make({', '.join(a for a, _ in args)})", VEC
         if e.fn.kind != "name":
             self.fail(e, "call a function of the script or its host")
         n = e.fn.name
@@ -905,9 +920,7 @@ class Writer:
             if at != w:
                 self.fail(e, f"{n}() takes a {w}, not {at}")
             args.append(text)
-        if e.fn.obj.kind in ("bin", "neg"):
-            obj = f"({obj})"
-        return f"{obj}.{n}({', '.join(args)})", ret
+        return f"{self.receiver(e.fn.obj, obj)}.{n}({', '.join(args)})", ret
 
     # Statements, as lines of C++.
     def block(self, body, depth, out, locals_=None):
@@ -1086,7 +1099,7 @@ class Writer:
                 self.fail(c, f"{c.name} is also an enum's value: in C++ they'd be the same name")
             self.consts[c.name] = want
             tail = self.tail(c)
-            if want == REAL or "Host::" in v:
+            if want in (REAL, VEC) or "Host::" in v:
                 members += doc_lines(c, "\t")
                 members.append(f"\tstatic constexpr {self.ctype(want, c)} {self.cname(c.name)} = {v};{tail}")
             else:

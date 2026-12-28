@@ -31,6 +31,8 @@
 #include <pmove.h>
 #include <pmove_world.h>
 
+static_assert(pmove::up_axis == hopbsp::up_axis, "hop and pmove must have the same way up: build with -DHOPBSP_UP=1 -DPMOVE_UP=1");
+
 // How many bodies hop::lite holds: the player's and the game's creatures' (mover.h's bodies: Wanderyn's
 // soldiers, darklings and golem). Full hop has no limit.
 #ifndef WALK_BODIES
@@ -92,25 +94,7 @@ inline void eye_between(const pmove::player & p, const pmove::player & q, int32_
 		const int32_t d = q.origin[i].raw - p.origin[i].raw;
 		eye[i] = p.origin[i].raw + static_cast<int32_t>((static_cast<int64_t>(d) * a) >> 16);
 	}
-	eye[2] += pmove::eye_above_origin << 16;
-}
-
-// The player's ticks due in a frame: ticks every period, at most max_ticks in one frame (past that
-// the game slows rather than the frame). acc is the time not yet ticked; each() runs one tick.
-// Returns how many ran.
-template <class Each>
-int run_due(uint32_t & acc, uint32_t period, int max_ticks, Each each) {
-	int ran = 0;
-	while (acc >= period) {
-		if (ran == max_ticks) {
-			acc %= period;
-			break;
-		}
-		each();
-		acc -= period;
-		++ran;
-	}
-	return ran;
+	eye[1] += pmove::eye_above_origin << 16;
 }
 
 // How far (Q16) the time not yet ticked is into the next tick.

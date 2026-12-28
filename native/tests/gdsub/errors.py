@@ -18,9 +18,10 @@ func near(metres: float) -> bool:
 
 # (the script after its extends line, the line that is wrong, what the error must say)
 CASES = [
-    ("func run() -> void:\n\tvar v := Vector3.UP\n", 3, "another way up"),
-    ("func run() -> void:\n\tvar v := Vector3(1.0, 0.0, 0.0)\n", 3, "another way up"),
-    ("func run(v: Vector3) -> void:\n\tvar h := v.y\n", 3, "another way up"),
+    ("func run() -> void:\n\tvar v := Vector3.ONE\n", 3, "Vector3.ONE is not in the subset"),
+    ("func run() -> void:\n\tvar v := Vector3(1, 0.0, 0.0)\n", 3, "three floats"),
+    ("func run(v: Vector3) -> void:\n\tvar h := v.w\n", 3, "a Vector3's w is not in the subset"),
+    ("func run(v: Vector3) -> void:\n\tv.y = 1.0\n", 3, ""),
     ("func run(v: Vector3) -> void:\n\tvar w := v * 2\n", 3, "write the int as a float"),
     ("func run(v: Vector3) -> void:\n\tvar w := v * v\n", 3, "no * for Vector3 and Vector3"),
     ("func run(v: Vector3) -> void:\n\tvar w := v.cross(v)\n", 3, "cross() is not in the subset"),

@@ -459,10 +459,10 @@ COLD void unwatch() { num_watched = 0; }
 COLD void look(const int32_t cam[3], int yaw, int cy) {
 	const int32_t cell = g->cell >> 16, side = cell << block_bits; // a block's side, map units
 	const int32_t radius = (side * 3) >> 2; // over half its diagonal
-	const int32_t fx = sin_q14[(yaw & 1023) + 256], fy_ = sin_q14[yaw & 1023];
+	const int32_t fx = sin_q14[yaw & 1023], fy_ = -sin_q14[(yaw & 1023) + 256]; // forward, in the grid
 	// The camera from the first block's centre, map units.
-	const int32_t px = ((cam[0] - g->corner[0]) >> 16) - margin_cells() * cell - side / 2;
-	const int32_t py = ((cam[1] - g->corner[1]) >> 16) - margin_cells() * cell - side / 2;
+	const int32_t px = ((g->corner[0] - cam[0]) >> 16) - margin_cells() * cell - side / 2;
+	const int32_t py = ((cam[2] - g->corner[1]) >> 16) - margin_cells() * cell - side / 2;
 	const int32_t far = stretches << stretch_bits;
 	memset(stretch_high, cells[0] >> 8, sizeof stretch_high); // the water
 	const int32_t span = far + far / 2; // a corner of the view that deep
@@ -482,7 +482,7 @@ COLD void look(const int32_t cam[3], int yaw, int cy) {
 				if (high > stretch_high[k])
 					stretch_high[k] = high;
 		}
-	const int32_t eye = (cam[2] - g->base) >> 16, hstep = g->step >> 16;
+	const int32_t eye = (cam[1] - g->base) >> 16, hstep = g->step >> 16;
 	int top = vh, k = 0;
 	for (int i = 0; i < num_steps; i++) {
 		const int at = step_z[i] >> stretch_bits;
@@ -516,19 +516,19 @@ COLD int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy, bool 
 		watch_order[j] = static_cast<uint8_t>(k);
 	}
 	int next = 0;
-	int32_t fx = sin_q14[(yaw & 1023) + 256], fyw = sin_q14[yaw & 1023]; // forward, Q14
+	int32_t fx = sin_q14[yaw & 1023], fyw = -sin_q14[(yaw & 1023) + 256]; // forward, Q14, in the grid: along -x, and z
 	int32_t rx = fyw, ry = -fx; // right, as render.cpp's camera
 	// The camera in cells, Q16, kept over the island (inside the margin of water), where every
 	// ray to the far plane stays on the grid.
 	const int32_t lo = margin_cells() << 16, hi = (g->size - margin_cells()) << 16;
-	int32_t cu = static_cast<int32_t>((static_cast<int64_t>(cam[0] - g->corner[0]) * g->inv_cell) >> 24);
-	int32_t cv = static_cast<int32_t>((static_cast<int64_t>(cam[1] - g->corner[1]) * g->inv_cell) >> 24);
+	int32_t cu = static_cast<int32_t>((static_cast<int64_t>(g->corner[0] - cam[0]) * g->inv_cell) >> 24);
+	int32_t cv = static_cast<int32_t>((static_cast<int64_t>(cam[2] - g->corner[1]) * g->inv_cell) >> 24);
 	cu = cu < lo ? lo : cu > hi ? hi : cu;
 	cv = cv < lo ? lo : cv > hi ? hi : cv;
 	// A Q14 direction times z (map units) is Q14 map units; times inv_cell (Q24) and >> 22: Q16
 	// cells. icx is a column's share: one over the view's half width (60 columns at 120).
 	const int32_t ic = g->inv_cell, icx = g->inv_cell / (renderer::width / 2);
-	int32_t eye = (cam[2] - g->base) >> 16; // map units above height 0
+	int32_t eye = (cam[1] - g->base) >> 16; // map units above height 0
 	int32_t hstep = g->step >> 16;
 	for (int i = 0; i < num_steps; i++) {
 #ifndef RENDER_DEPTH

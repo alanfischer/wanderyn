@@ -198,15 +198,7 @@ func _play_throw_sound() -> void:
 
 
 func _play_rock_impact_sound(at_position: Vector3) -> void:
-	var audio = AudioStreamPlayer3D.new()
-	audio.stream = ROCK_IMPACT_SOUND
-	audio.volume_db = 6.0
-	audio.max_distance = 30.0
-	audio.bus = "SFX"
-	get_tree().root.add_child(audio)
-	audio.global_position = at_position
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	AudioManager.play_at(get_tree().root, ROCK_IMPACT_SOUND, at_position, 6.0, 30.0)
 
 
 func _spawn_smoke_effect(at_position: Vector3) -> void:

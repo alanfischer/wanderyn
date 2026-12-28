@@ -1,5 +1,6 @@
-// Places, distances and directions for a game's things, in the map's own terms: Q16 map units
-// (40 to the metre), angles 1024 to a turn (0 along +x, 256 along +y), Q14 sines. Integer only, so
+// Places, distances and directions for a game's things, in Godot's axes (x, y up, z) and the map's
+// units: Q16, 40 to the metre. Yaws are Godot's rotation.y, 1024 to a turn: 0 faces -z, 256 -x.
+// Q14 sines. Integer only, so
 // every build agrees bit for bit.
 #pragma once
 #include <stdint.h>
@@ -22,6 +23,9 @@ inline int32_t sin1024(int a) {
 	return neg ? -s : s;
 }
 inline int32_t cos1024(int a) { return sin1024(a + 256); }
+// The way yaw faces, Q14: along x, and along z. Its right is (-way_z, way_x).
+inline int32_t way_x(int yaw) { return -sin1024(yaw); }
+inline int32_t way_z(int yaw) { return -cos1024(yaw); }
 // a times a Q14 number.
 inline int32_t mul(int32_t a, int32_t q14) { return static_cast<int32_t>((int64_t(a) * q14) >> 14); }
 
@@ -52,12 +56,14 @@ inline int64_t isqrt(int64_t v) {
 	}
 	return root;
 }
-// A vector's length, Q16 map units: to a sixteenth of a unit, so its squares fit.
+// A vector's length, in any order, Q16 map units: to a sixteenth of a unit, so its squares fit.
 inline int64_t length(int64_t dx, int64_t dy, int64_t dz = 0) {
 	return isqrt((dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) + (dz >> 4) * (dz >> 4)) << 4;
 }
+// A length (never negative) in thousandths of a metre, rounded down: 1000 / metre is 25 / 65536.
+inline int32_t thousandths(int64_t length) { return static_cast<int32_t>(length * 25 >> 16); }
 inline int64_t distance(const int32_t a[3], const int32_t b[3], bool flat) {
-	return length(int64_t(a[0]) - b[0], int64_t(a[1]) - b[1], flat ? 0 : int64_t(a[2]) - b[2]);
+	return length(int64_t(a[0]) - b[0], int64_t(a[2]) - b[2], flat ? 0 : int64_t(a[1]) - b[1]);
 }
 // Where the segment a to b first enters the box lo to hi (Q16 map units), into at; false if it
 // misses it. at may be b.

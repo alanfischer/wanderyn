@@ -27,26 +27,26 @@ public:
 	// out.)
 	int32_t feet_at(const int32_t pos[3]) const {
 		if (has_ground_)
-			return ground_trace::height(ground_, pos[0], pos[1]);
+			return ground_trace::height(ground_, pos[0], pos[2]);
 		int32_t p[3] = { pos[0], pos[1], pos[2] };
 		drop(p);
-		return p[2];
+		return p[1];
 	}
 	// pos falls until it meets the map's solid, or the ground or the water, a few metres at most.
 	void drop(int32_t pos[3]) const {
-		int32_t floor = pos[2] - 8 * metre;
+		int32_t floor = pos[1] - 8 * metre;
 		if (has_ground_) {
-			const int32_t z = ground_trace::height(ground_, pos[0], pos[1]);
-			floor = z > water_ ? z : water_;
+			const int32_t y = ground_trace::height(ground_, pos[0], pos[2]);
+			floor = y > water_ ? y : water_;
 		}
 		const int32_t step = 1 << 16;
 		int32_t p[3] = { pos[0], pos[1], pos[2] };
-		while (p[2] - step > floor) {
-			p[2] -= step;
+		while (p[1] - step > floor) {
+			p[1] -= step;
 			if (renderer::point_leaf(p) == 0) // into the solid: back to the floor's top
 				break;
 		}
-		pos[2] = renderer::point_leaf(p) == 0 ? p[2] + step : p[2] > floor ? p[2] : floor;
+		pos[1] = renderer::point_leaf(p) == 0 ? p[1] + step : p[1] > floor ? p[1] : floor;
 	}
 
 private:

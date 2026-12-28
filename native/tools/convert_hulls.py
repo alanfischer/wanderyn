@@ -7,7 +7,7 @@ Every number is little-endian (big-endian with --big-endian, for the fx-CG50) an
 nearest. Distances are hop's fixed16 (Q16.16); normals are Q2.30, for the precision of the plane
 distance n.p (see hop_bsp_hull.h).
 
-    header   'HUL1', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
+    header   'HUL2', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
     planes   plane_count x { int32 normal[3] (Q2.30), int32 dist (Q16.16), int32 type }
     nodes    per hull: node_count[h] x { int32 planenum, int16 children[2] }
 
@@ -19,13 +19,11 @@ import argparse
 import struct
 import sys
 
+from axes import q16, turned
+
 LUMPS = ["entities", "planes", "textures", "vertexes", "visibility", "nodes", "texinfo", "faces",
          "lighting", "clipnodes", "leafs", "marksurfaces", "edges", "surfedges", "models"]
 CONTENTS_SOLID = -2
-
-
-def q16(x):
-    return int(round(x * 65536.0))
 
 
 def q30(x):
@@ -65,24 +63,40 @@ def main():
         leaf = -1 - c
         return leafs[leaf][0] if 0 <= leaf < len(leafs) else CONTENTS_SOLID
 
-    trees = [[(n[0], leaf_child(n[1]), leaf_child(n[2])) for n in nodes]]
-    trees += [[(c[0], c[1], c[2]) for c in clipnodes]] * 3
+    # In Godot's axes (axes.py). A plane along the map's x would then face along -x, but the trace
+    # reads a point's own x against an axial plane: so it is turned to face +x, and its nodes'
+    # children swapped. A point on a plane is in front of it; a raw step (1/65536) on the turned
+    # one's distance keeps such a point on the side it was.
+    AXES = {0: 0, 1: 2, 2: 1, 3: 3, 4: 5, 5: 4}
+    flipped = [p[4] == 0 for p in planes]
+
+    def plane(p, flip):
+        x, y, z = turned(p[:3])
+        return ((-x, y, z), 1 - q16(p[3]), AXES[p[4]]) if flip else ((x, y, z), q16(p[3]), AXES[p[4]])
+
+    planes = [plane(p, f) for p, f in zip(planes, flipped)]
+
+    def node(n, front, back):
+        return (n, back, front) if flipped[n] else (n, front, back)
+
+    trees = [[node(n[0], leaf_child(n[1]), leaf_child(n[2])) for n in nodes]]
+    trees += [[node(*c) for c in clipnodes]] * 3
     counts = [len(t) for t in trees]
 
     head_fmt = o + "4s i 4i 4i i 4i"
     head_size = struct.calcsize(head_fmt)
     planes_offset = head_size
-    plane_bytes = b"".join(struct.pack(o + "5i", q30(p[0]), q30(p[1]), q30(p[2]), q16(p[3]), p[4]) for p in planes)
+    plane_bytes = b"".join(struct.pack(o + "5i", *map(q30, n), dist, kind) for n, dist, kind in planes)
     # Hulls 1..3 are one array; their offsets are the same.
     tree0 = b"".join(struct.pack(o + "i2h", *n) for n in trees[0])
     tree1 = b"".join(struct.pack(o + "i2h", *n) for n in trees[1])
     nodes0_offset = planes_offset + len(plane_bytes)
     clip_offset = nodes0_offset + len(tree0)
-    header = struct.pack(head_fmt, b"HUL1", len(planes), *counts, *heads, planes_offset,
+    header = struct.pack(head_fmt, b"HUL2", len(planes), *counts, *heads, planes_offset,
                          nodes0_offset, clip_offset, clip_offset, clip_offset)
     blob = header + plane_bytes + tree0 + tree1
     open(args.out, "wb").write(blob)
-    axial = sum(1 for p in planes if p[4] < 3)
+    axial = sum(1 for p in planes if p[2] < 3)
     print(f"hulls: {len(planes)} planes ({axial} axial), {counts[0]} nodes, {counts[1]} clipnodes, "
           f"roots {list(heads)}, {len(blob)} bytes", file=sys.stderr)
 

@@ -58,7 +58,7 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `engine/ground.cpp`, `ground.h` | the island's ground columns (C loops; the GBA uses `gba/src/ground_arm.s`), and for the GBA's sprites the ground's top in each column nearer than a depth (`watch`) | both (`GROUND_SMOOTH`, and `RENDER_WIDE`, on the calculator) |
 | `engine/hud.cpp`, `hud.h` | the HUD font and the frame-rate text (`hud::tenths`) | both |
 | `engine/flight.h` | turning, looking and flying | the game |
-| `engine/walk_player.h` | the player's world: level, tick, the eye between ticks, ticks due a frame; and which simulator (hop::lite with room for `WALK_BODIES`, 24, of the player's and the cast's bodies, or full hop with `WALK_HOP`) | the walk, the cast |
+| `engine/walk_player.h` | the player's world: level, tick, the eye between ticks; and which simulator (hop::lite with room for `WALK_BODIES`, 24, of the player's and the cast's bodies, or full hop with `WALK_HOP`) | the walk, the cast |
 | `engine/walk_script.h` | the player's start and input, and the walk's test script | the walk |
 | `engine/lite_world.h`, `hull_blob.h`, `ground_trace.h` | the level as a `hop::lite` traceable: the map's hulls and its ground | the walk, the cast |
 | `wanderyn/story_gen.h` | the story's steps and what moves it on, made by `tools/gdsub.py` from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
@@ -78,12 +78,14 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `tools/image.py` | a picture (the credits' screens) to 16 colours for the resource pack, `--big-endian` for the calculator | both |
 | `tools/resources.py` | blobs into a resource pack, `--big-endian` for the calculator | the calculator |
 | `tools/convert_hulls.py` | BSP to the collision hull blob, `--big-endian` for the calculator | both |
+| `tools/axes.py` | the turn from a BSP's axes to Godot's | `convert.py`, `convert_hulls.py` |
 | `tools/grow_ground.cpp` | bakes the floor each hull walks on into the blob | both |
 | `tools/gen_tables.py` | sine and reciprocal tables (`tables.h`) | both |
 | `tools/contact_sheet.py` | tiles frames into one PNG | both |
 | `pc/main.cpp` | the renderer on a PC, writing each of a map's cameras as a frame (`gba/`'s `make shots`) | the GBA build |
 | `pc/walk_hash.cpp` | the walk's check on a PC, for `gba/`'s `make check` to hold the GBA's against | the GBA build |
-| `wanderyn/maps.mk` | the maps' sources, the island's sky, fog and convert options, and the sprite sheets | `gba/Makefile`, `cg50/Makefile` |
+| `wanderyn/check_places.h` | where the checks' scripts put the camera, and the frames they save | `gba/`'s `make check`, the calculator's simulator |
+| `wanderyn/maps.mk` | the maps' sources, the island's sky, fog and convert options, the sprite sheets, and hop's and pmove's y-up flags | `gba/Makefile`, `cg50/Makefile` |
 
 The details of each piece are in the GBA build's notes, where they were worked out: the renderer
 in [../gba/RENDERER.md](../gba/RENDERER.md), the ground in [../gba/ISLAND.md](../gba/ISLAND.md),
@@ -104,8 +106,8 @@ python3 native/tools/gdsub.py scripts/story/story.gd native/wanderyn/story_gen.h
 Godot runs `story.gd` as it is: no extension to build, and an edit shows at the next run. The
 script keeps to a subset of GDScript that C++ can say the same way: enums, constants, typed
 variables and functions, `if`, `match`, `while`, `for` over a `range()`, and arithmetic on ints
-and floats, and `Vector3`s its host hands it (added, scaled and measured, but not taken apart: the
-native builds have z up). `gdsub.py`'s own docstring lists it; anything else (arrays, strings,
+and floats, and `Vector3`s, whose `x`, `y` and `z` can
+be read but not written. `gdsub.py`'s own docstring lists it; anything else (arrays, strings,
 signals, `await`, nodes) is refused with the file and line, so the script can't quietly step
 outside it.
 
@@ -136,6 +138,11 @@ back after its respawn time if it has one), a weapon's one blow at a time, and a
 health. What taking a pickup means stays the game's (a weapon held, a spell learnt, mana
 poured), so another game's pickups can use the same brain with a body of their own. The subset grows as a script needs it. A real times a real is refused for now,
 because a host's real may be a plain integer; a fixed-point real type would allow it.
+
+The native builds use Godot's axes, x, y up and z, and its yaws (`rotation.y`: 0 faces -z), so a
+script's `v.y` or `Vector3.UP` means the same everywhere. The tools turn each BSP as they convert
+it: its x, y, z become -x, z, y, as in goldsrc-godot, still in map units, 40 to the metre. hop's and
+pmove's headers, which default to a BSP's z up, are built with `HOPBSP_UP=1` and `PMOVE_UP=1`.
 
 The crossbow's bolt is the first with vectors (`scripts/brains/crossbow_brain.gd`): where it starts,
 how fast it goes, whom it hurts and when it is gone are the script's; its body, `scripts/bolt.gd` in

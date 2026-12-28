@@ -72,7 +72,7 @@ gdsub_brain scripts/golem/golem_brain.gd golem
 for b in pickup weapon health crossbow; do
     gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
 done
-"$cxx" "${flags[@]}" -I"$root/native/wanderyn" "$here/brain_trace.cpp" -o "$out/brain_trace"
+"$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$root/native/engine" "$here/brain_trace.cpp" -o "$out/brain_trace"
 brains=("$here"/brains/*.scenario)
 mkdir -p "$out/brains" "$out/bfuzz" "$out/bfuzz.cpp"
 "$out/brain_trace" "$out/brains" "${brains[@]}"
@@ -91,7 +91,7 @@ if [ -d "$hop/extern/hop/include" ] && [ -d "$root/extern/pmove-godot/src" ]; th
         > "$out/engine/player_config.h"
     for f in "$root"/native/engine/*.h; do echo "#include \"$(basename "$f")\""; done > "$out/engine/headers.cpp"
     for f in "$root"/native/engine/*.cpp "$out/engine/headers.cpp"; do
-        "$cxx" -std=c++20 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -I"$root/native/engine" -I"$out/engine" \
+        "$cxx" -std=c++20 -DHOPBSP_UP=1 -DPMOVE_UP=1 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -I"$root/native/engine" -I"$out/engine" \
             -I"$hop/extern/hop/include" -I"$hop/src" -I"$root/extern/pmove-godot/src" "$f" &
     done
     alone=1
