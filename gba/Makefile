@@ -28,12 +28,15 @@ include $(LITE)/gba/gba.mk
 all: $(B)/wanderyn.gba
 
 # The maps and their hulls, little-endian. The island keeps its margin of sea:
-# the ARM ground loop reads past the island's cells.
-$(B)/cathedral.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
+# the ARM ground loop reads past the island's cells. Its sky is a picture (tools/sky.py), clouds drifting
+# on the blue of the game's own day (scripts/sky.gd's day_top_color) overhead: ISLAND_SKY_ARGS= for one
+# flat colour, which draws faster. The fx-CG50's add-in has no room for the picture.
+ISLAND_SKY_ARGS ?= --panorama --sky-top 76 128 204 --sky-drift 30
+$(B)/cathedral.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(NT)/sky.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
 
-$(B)/island.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
-	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
+$(B)/island.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(NT)/sky.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) $(ISLAND_SKY_ARGS) -o $@
 
 $(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) -o $@
