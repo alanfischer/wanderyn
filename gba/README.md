@@ -89,7 +89,7 @@ music is at half volume, the GBA's one step down. `make check` emulates 0.02% mo
 | A | jump | rise |
 | B | swing or fire what you hold | sink (held) |
 | Select + up / down | look up / down | look up / down |
-| Select + L / R | the view: HALF, BAR, FULL | the same |
+| Select, then L / R | the view: HALF, BAR, FULL | the same |
 | Select + A | stand at the map's next camera | fly to it |
 | Start | fly from here | walk from here (from the map's start if you're in a wall) |
 
