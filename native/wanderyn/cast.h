@@ -690,32 +690,33 @@ public:
 			int32_t pos[3];
 			space::between(s.was, s.pos, a, pos);
 			if (!s.life.dead) {
-				list.add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, pos);
+				list.add(s.sheet, [&] { return sprites::column_of(s.sheet, s.anim, s.anim_ms); }, s.yaw >> 8, pos);
 				continue;
 			}
 			// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
 			const int z_yaw = ((s.yaw >> 8) - model_facing) & 1023;
 			const int32_t at[3] = { pos[0] + mul(soldier_fall_forward, way_x(z_yaw)), pos[1],
 				                    pos[2] + mul(soldier_fall_forward, way_z(z_yaw)) };
-			list.add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms, true), s.yaw >> 8, at);
+			list.add(s.sheet, [&] { return sprites::column_of(s.sheet, s.anim, s.anim_ms, true); }, s.yaw >> 8, at);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			const darkling_body & d = darklings_[i];
 			if (d.here && !d.hidden && d.sheet >= 0) {
 				int32_t pos[3];
 				space::between(d.was, d.pos, a, pos);
-				list.add(d.sheet, d.column(), d.yaw >> 8, pos);
+				list.add(d.sheet, [&] { return d.column(); }, d.yaw >> 8, pos);
 			}
 		}
 		if (golem_.here && golem_.sheet >= 0) {
 			int32_t pos[3];
 			space::between(golem_.was, golem_.pos, a, pos);
-			list.add(golem_.sheet, golem_.column(), golem_.yaw >> 8, pos);
+			list.add(golem_.sheet, [&] { return golem_.column(); }, golem_.yaw >> 8, pos);
 		}
-		for (int i = 0; i < num_props_; i++)
-			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
-				list.add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, anims::idle, clock_ms_ + 211 * i) : 0,
-				    props_[i].yaw, props_[i].pos);
+		for (int i = 0; i < num_props_; i++) {
+			const auto & p = props_[i];
+			if (p.shown) // each fire 211 ms on from the one before, so they don't flicker as one
+				list.add(p.sheet, [&] { return p.burns ? sprites::column_of(p.sheet, anims::idle, clock_ms_ + 211 * i) : 0; }, p.yaw, p.pos);
+		}
 		int n = list.onto(out);
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
 		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).

@@ -312,14 +312,13 @@ The bridge sees most of the map. A far plane stops drawing it; fog hides where t
 - **Fog.** It is measured in 1/z, which is linear across a face on screen:
   - A face takes the fog level at its nearest and farthest vertices. Where the two match (most
     faces), it draws as before with that level's colormap, affine or perspective.
-  - Where they differ, each 16-pixel segment of a span takes the fog at its far end, so a segment
-    that reaches the far plane is all fog.
+  - Where they differ, every 2 pixels of a span take the fog at their middle. (At first each
+    16-pixel segment took the fog at its far end, which cut teeth of fog into a long wall seen
+    along its length.)
   - Most spans have the same fog at both ends and draw in one go. The rest are split where the
-    fog changes, at the segment boundaries they would have had anyway, so the texels are the
-    same.
-- **Cost.** The ARM span (`span_arm.s`) is unchanged. In IWRAM there is only:
+    fog changes.
+- **Cost.** The fog changed nothing in the ARM span (`span_arm.s`). In IWRAM there is only:
   - the far-plane tests;
-  - the check of a span's two ends;
   - one out-of-line reciprocal, now shared by the clip, the occlusion test, the affine fit and
     the fog.
 
