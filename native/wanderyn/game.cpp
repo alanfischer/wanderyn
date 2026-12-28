@@ -31,13 +31,16 @@ second second_now; // the last whole second's
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
 
-// The map's story points, for the story to see.
+// The map's story points (its wanderyn_story entities, by things.json: a name, and its number as
+// the body), for the story to see.
 void see_points(const uint8_t * blob) {
 	seen = story::facts<int32_t> {};
 	int n;
-	const map::story_point * sp = map::story_points(blob, n);
+	const map::thing * sp = map::things(blob, n);
 	for (int i = 0; i < n; i++) {
-		const story::Point p = story::point_of(sp[i].name, sp[i].number);
+		if (strcmp(sp[i].kind, "Story") != 0)
+			continue;
+		const story::Point p = story::point_of(sp[i].name, sp[i].body);
 		if (p != story::no_point) {
 			memcpy(seen.at[p], sp[i].pos, sizeof seen.at[p]);
 			seen.has[p] = true;
@@ -186,7 +189,7 @@ bool enter(int l) {
 		return false;
 	level_now = l;
 	see_points(levels[l].map);
-	const loop::sheets had = loop::load_sheets(on_this);
+	const loop::sheets had = loop::load_sheets(on_this, anims::count);
 	troupe.enter(levels[l].map);
 #ifdef RENDER_DEPTH
 	renderer::keep_depth(troupe.has_sprites()); // the cathedral's props, behind its walls

@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "anims.h"
 #include "angle.h"
 #include "caption.h"
 #include "crossbow_gen.h"
@@ -160,7 +161,7 @@ struct soldier {
 	story::Actor facing = story::nobody; // turns to them while standing
 	uint8_t line = 0; // speaking it while speak_ms is left
 	uint32_t speak_ms = 0, anim_ms = 0;
-	sprites::anim anim = sprites::idle;
+	anims::anim anim = anims::idle;
 	int32_t vel[3] {}; // Q16 map units a second
 	body physical;
 
@@ -170,15 +171,15 @@ struct soldier {
 	void hit() {}
 	void die() {
 		speak_ms = 0;
-		anim = sprites::die;
+		anim = anims::die;
 		anim_ms = dead_ms = 0;
 	}
 	health::brain<soldier> life;
 };
 
 // How long each animation a darkling plays once lasts, ms (its model's, darkling.glb).
-inline uint32_t darkling_once_ms(sprites::anim a) {
-	return a == sprites::stand ? 580 : a == sprites::attack ? 725 : a == sprites::leap || a == sprites::die ? 967 : 0;
+inline uint32_t darkling_once_ms(anims::anim a) {
+	return a == anims::stand ? 580 : a == anims::attack ? 725 : a == anims::leap || a == anims::die ? 967 : 0;
 }
 
 // A darkling's body: what its brain (scripts/darkling/darkling_brain.gd) sees and does, as
@@ -199,7 +200,7 @@ struct darkling_body {
 	int8_t target = -1; // a story::Actor, or -1
 	int8_t named = -1; // who it goes for first
 	uint32_t dead_ms = 0;
-	sprites::anim anim = sprites::idle;
+	anims::anim anim = anims::idle;
 	uint32_t anim_ms = 0;
 	bool once = false; // anim plays once
 	darkling::brain<darkling_body> mind;
@@ -210,7 +211,7 @@ struct darkling_body {
 	void hit() { target = story::PLAYER; }
 	void die() {
 		vel[0] = vel[1] = vel[2] = 0;
-		play(sprites::die, true);
+		play(anims::die, true);
 	}
 
 	bool has_target() const;
@@ -231,22 +232,22 @@ struct darkling_body {
 	void roll_toward_target();
 	void land();
 	void stand_up() {
-		if (anim != sprites::stand)
-			play(sprites::stand, true);
+		if (anim != anims::stand)
+			play(anims::stand, true);
 	}
 	void stop() { vel[0] = vel[2] = 0; }
 	void face_target(real dt);
 	void walk_toward_target();
 	void animate(int32_t a) { // darkling::Anim
-		const sprites::anim want = a == darkling::WALKING ? sprites::run : sprites::idle;
+		const anims::anim want = a == darkling::WALKING ? anims::run : anims::idle;
 		if (anim != want || once)
 			play(want, false);
 	}
-	void strike() { play(sprites::attack, true); }
+	void strike() { play(anims::attack, true); }
 	void leap();
 	void hurt_target(real reach);
 
-	void play(sprites::anim a, bool play_once) {
+	void play(anims::anim a, bool play_once) {
 		anim = a;
 		once = play_once;
 		anim_ms = 0;
@@ -258,7 +259,7 @@ struct darkling_body {
 constexpr int max_darklings = 16;
 
 // How long the golem's animations that play once last (golem.tscn's): its roar, throw and fall.
-inline uint32_t golem_once_ms(sprites::anim a) { return a == sprites::roar ? 2900 : a == sprites::attack || a == sprites::die ? 967 : 0; }
+inline uint32_t golem_once_ms(anims::anim a) { return a == anims::roar ? 2900 : a == anims::attack || a == anims::die ? 967 : 0; }
 
 // The golem's body: what its brain (scripts/golem/golem_brain.gd) sees and does, as
 // scripts/golem.gd's in Godot. It moves as a body in the player's world, and goes for the player
@@ -275,7 +276,7 @@ struct golem_body {
 	int yaw = 0; // 1024 to a turn, Q8
 	body physical;
 	bool target = false; // the player
-	sprites::anim anim = sprites::idle;
+	anims::anim anim = anims::idle;
 	uint32_t anim_ms = 0;
 	bool once = false; // anim plays once
 	golem::brain<golem_body> mind;
@@ -286,7 +287,7 @@ struct golem_body {
 	void hit() { target = true; }
 	void die() {
 		vel[0] = vel[1] = vel[2] = 0;
-		play(sprites::die, true);
+		play(anims::die, true);
 		mind.fall();
 	}
 
@@ -299,16 +300,16 @@ struct golem_body {
 	void face_target(real dt);
 	void walk_toward_target();
 	void animate(int32_t a) { // golem::Anim, looped
-		const sprites::anim want = a == golem::WALKING ? sprites::run : sprites::idle;
+		const anims::anim want = a == golem::WALKING ? anims::run : anims::idle;
 		if (anim != want || once)
 			play(want, false);
 	}
-	void play_once(int32_t a) { play(a == golem::ROARING ? sprites::roar : sprites::attack, true); }
+	void play_once(int32_t a) { play(a == golem::ROARING ? anims::roar : anims::attack, true); }
 	uint32_t speak_ms = 0; // its "ROAR!" captioned this much longer, as a soldier's line
-	void roar() { speak_ms = golem_once_ms(sprites::roar); }
+	void roar() { speak_ms = golem_once_ms(anims::roar); }
 	void throw_rock();
 
-	void play(sprites::anim a, bool play_once) {
+	void play(anims::anim a, bool play_once) {
 		anim = a;
 		once = play_once;
 		anim_ms = 0;
@@ -632,7 +633,7 @@ public:
 			if (!s.here || s.life.dead)
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
-			const sprites::anim was = s.anim;
+			const anims::anim was = s.anim;
 			int32_t speed = 0;
 			const int32_t * to = nullptr; // what to turn toward
 			s.vel[0] = s.vel[2] = 0;
@@ -654,7 +655,7 @@ public:
 				to = f.pos[s.facing];
 			if (to)
 				space::turn(s.yaw, yaw_of(int64_t(to[0]) - s.pos[0], int64_t(to[2]) - s.pos[2]), turn_rate, dt_ms);
-			s.anim = speed ? sprites::run : s.speak_ms ? sprites::talk : sprites::idle;
+			s.anim = speed ? anims::run : s.speak_ms ? anims::talk : anims::idle;
 			if (s.anim != was)
 				s.anim_ms = 0;
 			// Walking plays the run slower, as far as the feet go.
@@ -707,7 +708,7 @@ public:
 		}
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
-				list.add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
+				list.add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, anims::idle, clock_ms_ + 211 * i) : 0,
 				    props_[i].yaw, props_[i].pos);
 		int n = list.onto(out);
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
@@ -752,8 +753,8 @@ public:
 			sprites::item & o = out[n++];
 			o = sprites::item {};
 			o.sheet = static_cast<int16_t>(p.held_sheet);
-			o.column = static_cast<int16_t>(swing_ms_ ? sprites::column_through(p.held_sheet, sprites::attack, p.swing_ms - swing_ms_, p.swing_ms)
-			                                          : sprites::column_of(p.held_sheet, sprites::idle, 0));
+			o.column = static_cast<int16_t>(swing_ms_ ? sprites::column_through(p.held_sheet, anims::attack, p.swing_ms - swing_ms_, p.swing_ms)
+			                                          : sprites::column_of(p.held_sheet, anims::idle, 0));
 		}
 		return n;
 	}
@@ -1234,8 +1235,8 @@ inline void darkling_body::roll_toward_target() {
 	}
 	for (int i = 0; i < 3; i++)
 		vel[i] = static_cast<int32_t>(u[i] * 20 * metre >> 14);
-	if (anim != sprites::roll)
-		play(sprites::roll, false);
+	if (anim != anims::roll)
+		play(anims::roll, false);
 }
 
 // Gravity back, and a bounce back across the ground at two metres a second.
@@ -1271,7 +1272,7 @@ inline void darkling_body::walk_toward_target() {
 
 // Up at four metres a second, and at the target at three times its walk.
 inline void darkling_body::leap() {
-	play(sprites::leap, true);
+	play(anims::leap, true);
 	if (!has_target())
 		return;
 	int32_t t[3];

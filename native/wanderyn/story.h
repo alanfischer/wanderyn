@@ -1,4 +1,4 @@
-// Wanderyn's story for the native builds: the C++ that native/tools/gdsub.py makes of
+// Wanderyn's story for the native builds: the C++ that extern/lite-godot/tools/gdsub.py makes of
 // scripts/story/story.gd (story_gen.h, the one copy of the story's steps and what moves them),
 // and its host here, which is the twin of scripts/story/story_host.gd. The native game (game.cpp,
 // on the calculator and the GBA) and its cast (cast.h) run it; Godot runs story.gd itself.

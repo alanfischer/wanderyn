@@ -1,5 +1,5 @@
 # Wanderyn on the GBA: the game the fx-CG50 runs too (../native/wanderyn/game.cpp), on the GBA's side
-# of ../native/engine/platform.h (src/platform_gba.cpp).
+# of lite-godot's platform.h (src/platform_gba.cpp).
 #
 #   make           build/wanderyn.gba: the island and the cathedral and their hulls, in one ROM
 #   make check     the ROM in mGBA, headless (build/check.gba, its scripted twin): the walk's hash
@@ -27,12 +27,10 @@ HOSTCC   ?= gcc
 PYTHON   ?= python3
 GBAFIX   := $(shell command -v gbafix 2>/dev/null)
 
-# The code and tools the GBA shares with the fx-CG50 port: ../native (see its README.md).
+# What the GBA shares with the fx-CG50 port: the game (../native, see its README.md) and, through
+# maps.mk, the engine and its tools (../extern/lite-godot: NE, NT, NP).
 NATIVE   := ../native
-NE       := $(NATIVE)/engine
 NW       := $(NATIVE)/wanderyn
-NT       := $(NATIVE)/tools
-NP       := $(NATIVE)/pc
 include $(NW)/maps.mk
 
 # The walk's physics, header only: hop (hop::lite), hop-godot's BSP and heightfield traces, and
@@ -71,11 +69,11 @@ $(B)/tables.h: $(NT)/gen_tables.py | $(B)
 $(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(AXES) -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NE) $< -o $@
 
-$(B)/cathedral.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
+$(B)/cathedral.bin: $(NT)/convert.py $(THINGS) $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py --things $(THINGS) $(MAP_BSP) $(MAP_WAD) -o $@
 
-$(B)/island.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
-	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
+$(B)/island.bin: $(NT)/convert.py $(THINGS) $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py --things $(THINGS) $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
 
 $(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) -o $@
@@ -84,9 +82,9 @@ $(B)/island_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
 # The sprites (src/sprites_gba.h): native/wanderyn/maps.mk's SHEETS, little-endian, in a resource pack
-# (native/engine/resources.h) read in place; and the credits (CREDITS there), to fit the screen.
-$(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py | $(B)
-	$(PYTHON) $(NT)/sprites.py $< -o $@
+# (extern/lite-godot/src/resources.h) read in place; and the credits (CREDITS there), to fit the screen.
+$(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py $(NW)/maps.mk | $(B)
+	$(PYTHON) $(NT)/sprites.py $< --anims $(ANIMS) -o $@
 
 define credit_rule
 $(B)/credits$(1).bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)
@@ -123,7 +121,7 @@ $(B)/gamedata.o: src/gamedata.S $(DATA)
 HDRS := src/*.h $(NE)/*.h $(NW)/*.h $(B)/tables.h
 
 # The renderer's arrays with an entry for each face, node and leaf: as big as the ROM's maps need.
-$(B)/map_limits.h: tools/map_limits.py $(B)/island.bin $(B)/cathedral.bin
+$(B)/map_limits.h: $(NT)/map_limits.py $(B)/island.bin $(B)/cathedral.bin
 	$(PYTHON) $< $(B)/island.bin $(B)/cathedral.bin -o $@
 $(B)/render.o: $(B)/map_limits.h
 $(B)/render.o: CXXFLAGS += -DMAP_LIMITS='"map_limits.h"'
@@ -177,7 +175,7 @@ endif
 # a frame (GBA_CHECK in src/platform_gba.cpp, src/check_gba.h), run in mGBA by tools/mgba_run.c,
 # which saves the frames the scripts ask for: build/check.png (the walk), build/story.png and
 # build/props.png. The walk's hash on each map comes from the ROM's log and from the PC
-# (../native/pc/walk_hash.cpp), and must agree; the story's steps must be the simulator's
+# (../extern/lite-godot/pc/walk_hash.cpp), and must agree; the story's steps must be the simulator's
 # (tools/story_steps.txt: the lines `cg50_sim ... story` prints).
 $(B)/platform_gba_check.o: src/platform_gba.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -mthumb -DGBA_CHECK -c $< -o $@

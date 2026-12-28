@@ -4,7 +4,7 @@ extends Node
 ## Carries out the story for soldier NPCs: dialogue, voice playback and its captions, music ducking, waypoint
 ## navigation, and the title, controls and credits screens. The story's steps themselves, and
 ## what moves it from one to the next, are scripts/story/story.gd, which the calculator build
-## runs too, as the C++ native/tools/gdsub.py makes of it: each think this reports what it sees
+## runs too, as the C++ extern/lite-godot/tools/gdsub.py makes of it: each think this reports what it sees
 ## and does what the story says.
 
 const Story := preload("res://scripts/story/story.gd")

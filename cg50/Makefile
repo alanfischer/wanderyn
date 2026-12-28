@@ -16,14 +16,13 @@
 
 SHELL   := /bin/bash
 NATIVE  := ../native
-NE      := $(NATIVE)/engine
 NW      := $(NATIVE)/wanderyn
-NT      := $(NATIVE)/tools
 PYTHON  ?= python3
 HOSTCXX ?= g++
 BECXX   ?= powerpc-linux-gnu-g++
 QEMU    ?= qemu-ppc
-# The maps and the island's settings, shared with the GBA build (../native/wanderyn/maps.mk). The add-in's
+# The engine (../extern/lite-godot: NE, NT), the maps and the island's settings, shared with the GBA
+# build (../native/wanderyn/maps.mk). The add-in's
 # island has its ground trimmed to the island's own cells (--ground-trim): the GBA's margin of water
 # would take it past gint's 2 MB.
 include $(NW)/maps.mk
@@ -32,7 +31,7 @@ B := build
 EXT  := ../extern
 SRCS := src/cg50.cpp $(NW)/game.cpp $(NE)/loop.cpp $(NE)/walk.cpp $(NE)/render.cpp $(NE)/ground.cpp $(NE)/hud.cpp $(NE)/sprites.cpp sim/main.cpp
 HDRS := src/*.h $(NE)/*.h $(NW)/*.h $(B)/tables.h
-# PHYSICS=hop walks with full hop in place of hop::lite (native/engine/walk_player.h); the add-in takes
+# PHYSICS=hop walks with full hop in place of hop::lite (extern/lite-godot/src/walk_player.h); the add-in takes
 # it from CMake, `fxsdk build-cg -c -DPHYSICS=hop`. Rebuild from clean when switching.
 PHYSICS ?= lite
 WALK_PHYS := $(if $(filter hop,$(PHYSICS)),-DWALK_HOP)
@@ -41,7 +40,7 @@ FLAGS := $(AXES) $(WALK_PHYS) -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROU
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
 MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
-# The resource pack (native/engine/resources.h): what goes beside the add-in, not in it. Wanderyn.res
+# The resource pack (extern/lite-godot/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Its
 # sheets are native/wanderyn/maps.mk's SHEETS, and its pictures the credits (CREDITS there), at most 224 x 224.
 RES_LE := $(B)/resources_le.res
@@ -62,11 +61,11 @@ $(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
 BE_le :=
 BE_be := --big-endian
 
-$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
-	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) --lightmaps $(BE_$*) -o $@
+$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(NT)/convert.py $(THINGS) $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
+	$(PYTHON) $(NT)/convert.py --things $(THINGS) $(MAP_BSP) $(MAP_WAD) --lightmaps $(BE_$*) -o $@
 
-$(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
-	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim --lightmaps 2 $(BE_$*) -o $@
+$(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(NT)/convert.py $(THINGS) $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
+	$(PYTHON) $(NT)/convert.py --things $(THINGS) $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim --lightmaps 2 $(BE_$*) -o $@
 
 $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) $(BE_$*) -o $@
@@ -74,11 +73,11 @@ $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.
 $(B)/island_hulls_le.bin $(B)/island_hulls_be.bin: $(B)/island_hulls_%.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) $(BE_$*) -o $@
 
-$(B)/sheet_%_le.bin: %.png %.json $(NT)/sprites.py | $(B)
-	$(PYTHON) $(NT)/sprites.py $< -o $@
+$(B)/sheet_%_le.bin: %.png %.json $(NT)/sprites.py $(NW)/maps.mk | $(B)
+	$(PYTHON) $(NT)/sprites.py $< --anims $(ANIMS) -o $@
 
-$(B)/sheet_%_be.bin: %.png %.json $(NT)/sprites.py | $(B)
-	$(PYTHON) $(NT)/sprites.py $< --big-endian -o $@
+$(B)/sheet_%_be.bin: %.png %.json $(NT)/sprites.py $(NW)/maps.mk | $(B)
+	$(PYTHON) $(NT)/sprites.py $< --anims $(ANIMS) --big-endian -o $@
 
 define credit_rule
 $(B)/credits$(1)_le.bin: ../assets/textures/wanderynCredits$(word $(1),$(CREDITS)).bmp $(NT)/image.py | $(B)

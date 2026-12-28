@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A recording for the GBA's resource pack (native/engine/resources.h's sound): any file ffmpeg
+"""A recording for the GBA's resource pack (extern/lite-godot/src/resources.h's sound): any file ffmpeg
 reads, as signed 8-bit samples, one channel, at RATE a second (10512 by default: sound_gba.h's),
 then silence. The GBA plays them at its full volume, on a tiny speaker, so what is loud is up to
 the samples: the bass the speaker can't play goes, soft and loud are brought together, and the

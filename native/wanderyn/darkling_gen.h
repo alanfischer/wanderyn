@@ -1,9 +1,9 @@
-// Made by native/tools/gdsub.py from scripts/darkling/darkling_brain.gd, whose host is scripts/darkling/darkling_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/darkling/darkling_brain.gd, whose host is scripts/darkling/darkling_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a darkling does: wait unseen till someone comes near, fall from the sky as a meteor and
 // roll at them, stand up, then chase, strike and leap. One copy for every build: Godot runs this
-// file as it is (scripts/darkling.gd), and the calculator runs the C++ native/tools/gdsub.py makes
+// file as it is (scripts/darkling.gd), and the calculator runs the C++ extern/lite-godot/tools/gdsub.py makes
 // of it (native/wanderyn/darkling_gen.h), as with the story.
 //
 // It only decides. Its host (darkling_brain_host.gd, and the C++ gdsub writes from it) is the

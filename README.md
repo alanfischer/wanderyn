@@ -122,7 +122,7 @@ Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web`
   it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
   It is written in a small subset of GDScript, so the native builds (the GBA and the fx-CG50,
   which share one game: [native](native/README.md)) can run it too, as the C++ that
-  `native/tools/gdsub.py` makes of it ([gdsub](native/README.md#gdsub-gdscript-for-the-native-builds)).
+  `extern/lite-godot/tools/gdsub.py` makes of it ([gdsub](https://github.com/alanfischer/lite-godot#gdsub-gdscript-as-c)).
   Its host, `scripts/story/story_host.gd`, is what it can see and do; `scripts/story_manager.gd`,
   an autoload, tells the host what it sees each tenth of a second and carries out what the story
   says: it walks the soldiers between story points, plays their lines and the music, and shows the

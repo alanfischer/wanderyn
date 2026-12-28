@@ -13,7 +13,7 @@ extends SceneTree
 ## a sheet's "density" overrides it),
 ## and big enough for the thing seen from any side; its origin is on the cell's middle column,
 ## `below` rows above the bottom. The .json gives the cell's span (metres), `below` and the
-## animations' columns and ms a column. native/tools/sprites.py turns each sheet into sprite data.
+## animations' columns and ms a column. extern/lite-godot/tools/sprites.py turns each sheet into sprite data.
 
 const DENSITY := 2.2 / 80.0 # every sheet, the darklings' too, has to fit the calculator's RAM
 const SS := 4 # rendered SS times finer each way, then averaged down

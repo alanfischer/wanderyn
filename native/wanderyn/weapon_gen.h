@@ -1,5 +1,5 @@
-// Made by native/tools/gdsub.py from scripts/brains/weapon_brain.gd, whose host is scripts/brains/weapon_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/brains/weapon_brain.gd, whose host is scripts/brains/weapon_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a held weapon does when its holder uses it: a blow (or a shot) at a time, the next only
 // once the last has finished. One copy for every build, as pickup_brain.gd: Godot runs this

@@ -1,5 +1,5 @@
-// Made by native/tools/gdsub.py from scripts/brains/health_brain.gd, whose host is scripts/brains/health_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/brains/health_brain.gd, whose host is scripts/brains/health_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // A creature's health: a blow takes some, none can land again for half a second, and none at all
 // once it is dead. One copy for every build, as pickup_brain.gd: Godot runs this

@@ -10,3 +10,6 @@
 [submodule "extern/overcast-godot"]
 	path = extern/overcast-godot
 	url = https://github.com/alanfischer/overcast-godot.git
+[submodule "extern/lite-godot"]
+	path = extern/lite-godot
+	url = https://github.com/alanfischer/lite-godot.git
