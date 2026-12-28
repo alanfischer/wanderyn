@@ -41,7 +41,7 @@ build files. A change here, or in lite-godot, reaches both builds. `gba/Makefile
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Golem/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
 | `wanderyn/check_places.h` | where the checks' scripts put the camera, and the frames they save | `gba/`'s `make check`, the calculator's simulator |
 | `wanderyn/maps.mk` | the maps' sources, the island's sky, fog and convert options, the sprite sheets, and where the engine is | `gba/Makefile`, `cg50/Makefile` |
-| `wanderyn/things.json` | which of the maps' entities are the game's things (`convert.py --things`) | `wanderyn/maps.mk` |
+| `wanderyn/kind.h` | what a map's entity is to the game, by its classname | the cast |
 | `wanderyn/anims.h` | the animations its sprite sheets can have, in `maps.mk`'s order | the cast |
 | `tools/lines.py` | the soldiers' lines and the golem's roar, from `scripts/story/lines.gd`, as `wanderyn/lines_gen.h` | the cast |
 

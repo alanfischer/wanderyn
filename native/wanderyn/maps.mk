@@ -10,9 +10,7 @@ NT       := $(LITE)/tools
 NP       := $(LITE)/pc
 include $(LITE)/lite.mk
 
-# Which of a map's entities are the game's things (convert.py --things), and the animations its sheets
-# can have (sprites.py --anims), in anims.h's order.
-THINGS   := $(NW)/things.json
+# The animations its sheets can have (sprites.py --anims), in anims.h's order.
 ANIMS    := idle,run,talk,roll,stand,attack,leap,die,roar
 
 MAP_BSP  ?= ../assets/maps/cathedral.bsp

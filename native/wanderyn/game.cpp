@@ -31,18 +31,17 @@ second second_now; // the last whole second's
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
 
-// The map's story points (its wanderyn_story entities, by things.json: a name, and its number as
-// the body), for the story to see.
+// The map's story points (its wanderyn_story entities), for the story to see.
 void see_points(const uint8_t * blob) {
 	seen = story::facts<int32_t> {};
 	int n;
-	const map::thing * sp = map::things(blob, n);
+	const map::entity * e = map::entities(blob, n);
 	for (int i = 0; i < n; i++) {
-		if (strcmp(sp[i].kind, "Story") != 0)
+		if (!e[i].is("wanderyn_story"))
 			continue;
-		const story::Point p = story::point_of(sp[i].name, sp[i].body);
+		const story::Point p = story::point_of(e[i].get("targetname"), e[i].number("number"));
 		if (p != story::no_point) {
-			memcpy(seen.at[p], sp[i].pos, sizeof seen.at[p]);
+			memcpy(seen.at[p], e[i].pos, sizeof seen.at[p]);
 			seen.has[p] = true;
 		}
 	}
