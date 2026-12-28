@@ -3,7 +3,7 @@
 
     map_limits.py MAP.bin... -o OUT.h
 
-The renderer keeps a byte for each face, node and leaf in EWRAM. Its own limits fit the largest
+The renderer keeps a byte for each face, node, leaf and texture in EWRAM. Its own limits fit the largest
 maps the fx-CG50 loads, 36 KB of the GBA's 256; these are the most that any of the given maps has,
 rounded up to 32 (the renderer keeps a bit for each node and leaf too).
 """
@@ -11,20 +11,20 @@ import argparse
 import struct
 
 MAGIC, VERSION = 0x31424157, 7  # map.h: blob_magic, blob_version
-NODES, LEAVES, FACES = 1, 2, 4  # map.h: sec_nodes, sec_leaves, sec_faces
+NODES, LEAVES, FACES, TEXTURES = 1, 2, 4, 7  # map.h: sec_nodes, sec_leaves, sec_faces, sec_textures
 
 ap = argparse.ArgumentParser()
 ap.add_argument("maps", nargs="+")
 ap.add_argument("-o", required=True)
 args = ap.parse_args()
 
-most = {"faces": 0, "nodes": 0, "leaves": 0}
+most = {"faces": 0, "nodes": 0, "leaves": 0, "textures": 0}
 for path in args.maps:
     with open(path, "rb") as f:
-        head = struct.unpack("<12I", f.read(48))
+        head = struct.unpack("<18I", f.read(72))
     if head[:2] != (MAGIC, VERSION):
         raise SystemExit(f"{path}: not a version {VERSION} map")
-    for name, sec in ("faces", FACES), ("nodes", NODES), ("leaves", LEAVES):
+    for name, sec in ("faces", FACES), ("nodes", NODES), ("leaves", LEAVES), ("textures", TEXTURES):
         most[name] = max(most[name], head[2 + sec * 2 + 1])
 
 with open(args.o, "w") as f:

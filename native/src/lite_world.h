@@ -79,15 +79,35 @@ public:
 	// hulls: the map's four (hulls::load_hulls). ground: the island's, or null. mins, maxs: the
 	// level's bound in map units (bound_of), for the world's cull.
 	level(const hopbsp::hull<F> * hulls, const map::ground * ground, const F mins[3], const F maxs[3])
-	    : lite_level(&map_, ground ? &ground_ : nullptr, mins, maxs), map_(hulls, mins, maxs),
+	    : lite_level(&map_, ground ? &ground_ : nullptr, mins, maxs), grids_ { ground }, map_(hulls, mins, maxs),
 	      ground_(ground_grids { ground }, ground ? ground_trace::water_level(*ground) : F {}, mins, maxs) {
 		map_.user_id = hit_map;
 		ground_.user_id = hit_ground;
 	}
+
+	// Is a point's way from a to b (map units) clear of both? What a trace_segment would say, but
+	// the ground asked by sight_line, which is far quicker along a long line.
+	bool clear(const F a[3], const F b[3]) {
+		const F d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+		hop::segment<F> seg;
+		seg.origin = to_metres(a);
+		seg.direction = to_metres(d);
+		hop::lite::trace_hit<F> hit;
+		const ground_trace::sight s = grids_.g ? ground_trace::sight_line(grids_.grid(0), a, b) : ground_trace::sight::unsure;
+		if (s == ground_trace::sight::blocked)
+			return false;
+		if (s == ground_trace::sight::clear)
+			map_.trace_segment(hit, seg);
+		else
+			trace_segment(hit, seg);
+		return !hit.hit;
+	}
+
 	level(const level &) = delete; // it points at its own parts
 	level & operator=(const level &) = delete;
 
 private:
+	ground_grids grids_;
 	map_traceable map_;
 	ground_traceable ground_;
 };

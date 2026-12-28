@@ -115,13 +115,14 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 - **Lines of constant depth.** The ground marches front to back over lines of constant depth. A
   line at depth z crosses the 120 columns' rays at even steps, so each sample is two adds from
   the last.
-- **Step sizes.** The lines start at 16 units, and are z / 16 apart, at least 4. They stop at the
-  far plane: 71 lines a frame.
+- **Step sizes.** The lines start at 16 units, and are z / 12 apart (z / 6 from 256 units on), at
+  least 4. They stop at the far plane: 44 lines a frame.
 - **Drawing a column.** Each column keeps the highest row it has drawn so far. A sample that
   projects higher draws the column up to its row, in its colour through the colormap row of its
-  fog. Each pixel is drawn only if it is still 0. The ground hides itself this way, with no
-  depth test, and never draws over a building.
-- **Pairs of columns.** From 256 units on, one sample serves a pair of columns, written as one
+  fog. The ground hides itself this way, with no depth test. A pixel is drawn if it is still 0,
+  or a building's that is farther (`renderer::near_w`). Lines near the camera that are all below
+  the view, by the highest ground round it, are skipped.
+- **Pairs of columns.** From 128 units on, one sample serves a pair of columns, written as one
   16-bit store.
 - **Sky.** Above the ground's highest row, the remaining 0s become sky, filled by DMA a run at a
   time.
@@ -157,8 +158,9 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
 
 ## Limits
 
-- **Hills don't hide buildings.** The buildings always win, so a building behind a hill shows
-  through it. Only 14 of the BSP's faces go partly below the ground.
+- **Hills hide buildings by 4 x 4 pixels.** The ground draws over a building it is nearer than by
+  about a cell, by a byte of depth for each 4 x 4 pixels (`renderer::near_w`), the last face
+  drawn there. A building within 96 units always shows.
 - **No sprites yet.** The soldiers, items and trees aren't drawn.
 - **Steep shores.** A slope steeper than 45° is a wall to pmove, as in GoldSrc, and much of the
   island's shore is that steep at this grid's 32-unit spacing:

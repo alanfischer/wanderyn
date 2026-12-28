@@ -9,6 +9,8 @@
 #pragma once
 #include <stdint.h>
 
+#include "angle.h"
+
 namespace sprites {
 
 constexpr int dirs = 8;
@@ -89,16 +91,6 @@ bool place(const screen & to, int s, const int32_t feet[3], placed & out);
 // platform that draws spots its own way: its centre is the square's, its radius half its side.
 bool place_spot(const screen & to, const int32_t pos[3], int32_t radius, placed & out);
 
-// a * 2^16 / b, floored, for a >= 0 and b > 0. A platform with a faster fixed16 divide (the GBA's,
-// in ARM code in IWRAM: hop's HOP_FIXED16_DIV_RAW) gives it the cases that fit it, the same bits.
-inline int64_t div16(int64_t a, int64_t b) {
-#ifdef HOP_FIXED16_DIV_RAW
-	if (a < 0x80000000LL && b < 0x80000000LL && (a >> 16) < b)
-		return HOP_FIXED16_DIV_RAW(static_cast<int32_t>(a), static_cast<int32_t>(b));
-#endif
-	return (a << 16) / b;
-}
-
 // The pixels of frame f (frame_of's) of a cell cell pixels across, placed at at, inside screen
 // columns [vx0, vx1) and rows [vy0, vy1): for each screen column, plot.column(x), then for each
 // of its rows the frame covers, plot.pixel(y, i), i the sheet's colour (1 to 15). A screen pixel
@@ -146,10 +138,13 @@ void raster(const uint8_t * f, int cell, const placed & at, int vx0, int vx1, in
 				} while (v < to && y < yb);
 				continue;
 			}
-			const int k = r - run[0];
-			plot.pixel(y, (k & 1) ? run[2 + (k >> 1)] & 15 : run[2 + (k >> 1)] >> 4);
-			y++;
-			v += sv;
+			const int32_t first = run[0] << 16, past = (run[0] + run[1]) << 16;
+			do { // the run's rows
+				const int k = (v - first) >> 16;
+				plot.pixel(y, (k & 1) ? run[2 + (k >> 1)] & 15 : run[2 + (k >> 1)] >> 4);
+				y++;
+				v += sv;
+			} while (v < past && y < yb);
 		}
 	}
 }

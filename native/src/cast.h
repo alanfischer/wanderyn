@@ -680,7 +680,8 @@ public:
 
 	// The most sprites visible() gives: every soldier, darkling and prop, the golem, the bolts'
 	// spots (four to a flying bolt), and what the player holds.
-	static constexpr int max_visible = story::actors + max_props + max_darklings + 1 + 4 * max_bolts + 1;
+	static constexpr int max_bodies = story::actors + max_props + max_darklings + 1; // and the golem
+	static constexpr int max_visible = max_bodies + 4 * max_bolts + 1;
 
 	// Where to draw what was at was a tick ago and is at now: a (Q16) of the way between; or at now
 	// if it went further than anything goes in a tick (it was put there: it came, or a bolt flew
@@ -709,16 +710,21 @@ public:
 		struct item {
 			int sheet, column, yaw;
 			int32_t pos[3];
+		} items[max_bodies];
+		struct rank {
 			int64_t dist;
-		} items[story::actors + max_props + max_darklings + 1];
+			int item;
+		} order[max_bodies]; // sorted, where moving the items would be slow
 		int n = 0;
 		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
 			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
-			item it { sheet, column, yaw, { pos[0], pos[1], pos[2] }, (dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) };
-			int i = n++;
-			for (; i > 0 && items[i - 1].dist < it.dist; i--)
-				items[i] = items[i - 1];
-			items[i] = it;
+			const int32_t ax = static_cast<int32_t>(dx >> 8), ay = static_cast<int32_t>(dy >> 8);
+			const int64_t dist = int64_t(ax) * ax + int64_t(ay) * ay;
+			items[n] = item { sheet, column, yaw, { pos[0], pos[1], pos[2] } };
+			int i = n;
+			for (; i > 0 && order[i - 1].dist < dist; i--)
+				order[i] = order[i - 1];
+			order[i] = rank { dist, n++ };
 		};
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
@@ -755,11 +761,12 @@ public:
 				    props_[i].yaw, props_[i].pos);
 		for (int i = 0; i < n; i++) {
 			sprites::item & o = out[i];
+			const item & it = items[order[i].item];
 			o = sprites::item {};
-			o.sheet = static_cast<int16_t>(items[i].sheet);
-			o.column = static_cast<int16_t>(items[i].column);
-			o.dir = static_cast<uint8_t>(sprites::dir_of(items[i].yaw, items[i].pos, eye));
-			memcpy(o.feet, items[i].pos, sizeof o.feet);
+			o.sheet = static_cast<int16_t>(it.sheet);
+			o.column = static_cast<int16_t>(it.column);
+			o.dir = static_cast<uint8_t>(sprites::dir_of(it.yaw, it.pos, eye));
+			memcpy(o.feet, it.pos, sizeof o.feet);
 		}
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
 		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).
@@ -776,8 +783,19 @@ public:
 		for (const bolt & bt : bolts_) {
 			bolt b = bt;
 			between(bt.was, bt.pos, a, b.pos);
-			if (b.rock && b.flying) { // a grey rock, a fifth of a metre across
-				spot(b.pos, metre / 10, 0x7BCF);
+			if (b.rock && b.flying) {
+				// The game's is a fifth of a metre across, a grey pixel or two before a grey wall here, and
+				// across the room in a few frames: so three times that, pale stone lit from above in a dark
+				// rim, with a puff of dust a metre behind it (once it has flown so far).
+				const int32_t ago = b.age_ms < 40 ? static_cast<int32_t>(b.age_ms) : 40;
+				int32_t at[3];
+				for (int i = 0; i < 3; i++)
+					at[i] = b.pos[i] - b.vel[i] / 1000 * ago;
+				spot(at, metre / 4, 0x5ACB, true, 224);
+				spot(b.pos, metre * 3 / 10, 0x1082);
+				spot(b.pos, metre / 4, 0xA4F0);
+				const int32_t top[3] = { b.pos[0], b.pos[1], b.pos[2] + metre * 2 / 25 };
+				spot(top, metre * 3 / 20, 0xDE98);
 			} else if (b.rock && b.burst) { // its puff of smoke (the game's SmokeBallHL), growing and fading
 				const int32_t grown = static_cast<int32_t>(b.age_ms * 256 / smoke_ms);
 				spot(b.pos, metre * 2 / 5 + mul(metre * 4 / 5, grown << 6), 0x4208, true, 256 - grown);
@@ -1235,8 +1253,8 @@ private:
 		pmove::command c;
 		c.sprint = true;
 		if (across > (1 << 16)) { // over a unit a second
-			c.wish[0] = F::from_raw(static_cast<int32_t>((int64_t(vel[0]) << 16) / across));
-			c.wish[1] = F::from_raw(static_cast<int32_t>((int64_t(vel[1]) << 16) / across));
+			c.wish[0] = F::from_raw(ratio16(vel[0], across));
+			c.wish[1] = F::from_raw(ratio16(vel[1], across));
 		}
 		pmove::config k = walk_player::config;
 		k.max_speed = F::from_raw(static_cast<int32_t>(across));
@@ -1275,8 +1293,11 @@ private:
 		auto near = [&](const int32_t * p) {
 			if (p == feet)
 				return false;
-			const int64_t dx = int64_t(p[0]) - feet[0], dy = int64_t(p[1]) - feet[1], dz = int64_t(p[2]) - feet[2];
-			return dx < 2 * metre && dx > -2 * metre && dy < 2 * metre && dy > -2 * metre && dz < 3 * metre && dz > -3 * metre;
+			// In 32 bits: a map is under 2^15 units across.
+			auto within = [&](int i, int32_t r) {
+				return static_cast<uint32_t>(p[i]) - static_cast<uint32_t>(feet[i]) + static_cast<uint32_t>(r - 1) < static_cast<uint32_t>(2 * r - 1);
+			};
+			return within(0, 2 * metre) && within(1, 2 * metre) && within(2, 3 * metre);
 		};
 		if (facts_ && near(facts_->pos[story::PLAYER]))
 			return true;
@@ -1323,7 +1344,7 @@ private:
 			fa[i] = F::from_raw(a[i]);
 			fb[i] = F::from_raw(b[i]);
 		}
-		return !world_->probe_level(fa, fb).hit;
+		return world_->level->clear(fa, fb);
 	}
 	// A number from lo to hi, Q14 (the darklings' randf_range).
 	int32_t random_q14(int32_t lo, int32_t hi) {
@@ -1409,7 +1430,7 @@ private:
 		if (gap >= 0x20000)
 			gap -= 0x40000;
 		const int64_t k = turn_rate * dt_ms; // of 1000
-		yaw += k >= 1000 ? gap : static_cast<int>(gap * k / 1000);
+		yaw += k >= 1000 ? gap : gap * static_cast<int>(k) / 1000;
 		yaw &= 0x3FFFF;
 	}
 	// The square root of v, rounded down: v's top 32 bits' root, then the bits below it one by

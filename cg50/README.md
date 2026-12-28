@@ -44,10 +44,11 @@ Picking up, the swing and how a blow lands are the game's own rules too, shared 
 
 The cathedral ends as the game does, with its golem. It stands till you come within 10 m, roars
 (it can't be hurt till the roar is over), then walks at you and, from 10 m, throws a rock every
-two seconds; as in the game, the rocks can't hurt you. Ten bolts (or many more blows) bring it
+two seconds; as in the game, the rocks can't hurt you (they are drawn three times
+the game's size, or they'd be a grey pixel or two before the grey walls). Ten bolts (or many more blows) bring it
 down, its brain the game's own as the darklings' is (`scripts/golem/golem_brain.gd`, C++ here).
 It leaves the portal, and walking into it plays the credits: the game's six screens, each fading
-in, 5 for the next, and after the last a fade to black, where EXIT leaves.
+in, 5 for the next, and after the last a fade to black, where any key starts the game again and EXIT leaves.
 
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
@@ -75,8 +76,8 @@ island and cathedral walk as before; `build/cg50_sim ... OUTDIR story` (the simu
 script) flies along to watch the soldiers' scenes through to the cellar, `... OUTDIR props`
 flies round the props, `... OUTDIR darklings` picks up the oar and fights the darkling that
 waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
-and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal
-and pages through the credits. `make demo` (`sim/demo.sh [OUT.mp4]`) plays the whole game by
+and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal,
+pages through the credits, and starts the game again. `make demo` (`sim/demo.sh [OUT.mp4]`) plays the whole game by
 its keys, an autopilot steering for whatever the story wants next (`../native/src/autopilot.h`,
 the GBA's `make demo` too), and records it as a video (`build/demo.mp4`; it needs ffmpeg).
 
@@ -282,8 +283,8 @@ what that leaves. The second map adds none, because only one is loaded at a time
 
 ## Depth between buildings and terrain
 
-The renderer draws the BSP first, each pixel once, and the terrain fills what it left. On the
-GBA the BSP always wins, so a building behind a hill shows through it (`gba/ISLAND.md`, Limits).
+The renderer draws the BSP first, each pixel once, and the terrain fills what it left. The
+GBA keeps only a coarse depth, a byte for each 4 x 4 pixels (`gba/ISLAND.md`, Limits).
 This build compiles the renderer with `RENDER_DEPTH` (`native/src/render.h`): on a map with terrain,
 each BSP pixel also stores its depth (as 262,140 / z, 16 bits) in a 38 KB buffer, and the
 terrain draws over a BSP pixel where it is nearer. The cathedral has no terrain, so it skips the
@@ -294,8 +295,8 @@ there), and a depth check where the terrain meets a BSP pixel. The HUD's R shows
 on the calculator. The terrain's depth is its sample line's, and the lines are z / 16 apart, so
 where a wall meets the ground the edge can be a pixel or two off.
 
-Only the C loops have it. The GBA runs the ARM span and ground loops, without `RENDER_DEPTH`, and
-draws exactly as before.
+Only the C loops have it. The GBA runs the ARM span and ground loops, without `RENDER_DEPTH`, on
+its own coarser depth.
 
 ## Smoothing the terrain
 
@@ -345,8 +346,7 @@ story told, the HUD), the walk (`walk.cpp`), the renderer, ground and HUD, the s
 (`cast.h`, `sprites.h`), the free camera (`flight.h`), the player's world and its numbers
 (`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
 the PC tools. The renderer and ground differ here only by four calculator-only switches,
-`RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`, and the GBA draws exactly as
-before.
+`RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`.
 
 The game asks its machine for everything through `native/src/platform.h`. What stays here is the
 calculator's answer: its screen (`src/cg50.cpp`: scaling 120 or 240 columns to 396 × 224, RGB565,

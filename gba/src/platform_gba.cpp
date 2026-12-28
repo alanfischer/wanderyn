@@ -7,10 +7,10 @@
 // Keys:
 //   D-pad up/down     forward / back          L / R          strafe
 //   D-pad left/right  turn                    A              jump (flying: up)
-//   Select + up/down  look up / down          B (held)       walk, not run (flying: down)
+//   Select + up/down  look up / down          B              swing or fire what is held (flying: down)
 //   Select + L / R    change the view         Start          fly from here / walk from here
-//   Select + A        the map's next camera   Select + B     swing or fire what the player holds
-//   In the credits, A goes on.
+//   Select + A        the map's next camera
+//   In the credits, A or B goes on; on the black after them, any button starts the game again.
 #include <stdint.h>
 
 #include "game.h"
@@ -181,8 +181,6 @@ uint32_t actions() {
 			a |= act_view_next;
 		if (k & key_a)
 			a |= act_next_camera;
-		if (k & key_b)
-			a |= act_attack;
 		return a;
 	}
 	if (k & key_up)
@@ -200,15 +198,15 @@ uint32_t actions() {
 	if (k & key_a)
 		a |= act_rise;
 	if (k & key_b)
-		a |= act_walk | act_sink;
+		a |= act_attack | act_sink; // walking, the one; flying, the other
 	if (k & key_start)
 		a |= act_fly;
 	return a;
 }
 
 const char * help(int line, bool flying) {
-	static const char * const walking[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A JUMP  B WALK",
-		                                    "START FLY  SELECT L R VIEW", "SELECT B SWING" };
+	static const char * const walking[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A JUMP  B SWING",
+		                                    "START FLY  SELECT L R VIEW", nullptr };
 	static const char * const flight[] = { "PAD MOVE  SELECT UP DOWN LOOK", "L R STRAFE  A UP  B DOWN",
 		                                   "START WALK  SELECT L R VIEW", nullptr };
 	return line >= 0 && line < 4 ? (flying ? flight : walking)[line] : nullptr;
@@ -238,9 +236,10 @@ void fast_clock(bool) {}
 int clock_mhz() { return 0; }
 
 // The picture (packed to fit 240 x 160) on the whole screen at full rows, its 16 colours the
-// palette's first, black (17th) around it. The game draws nothing more once it shows one.
+// palette's first, black (17th) around it. With no picture the page is colour 0, black in the maps'
+// palettes too, so that it stays black while a map loads after it.
 void show_picture(const resources::image * im, int level) {
-	constexpr uint8_t black = 16;
+	const uint8_t black = im ? 16 : 0;
 	if (buffers != 2)
 		use_buffers(2); // a whole page
 	PALETTE[black] = 0;

@@ -13,6 +13,17 @@
 
 extern "C" int32_t gba_div16(int32_t a, int32_t b);
 
+// hop-godot's hull walk, declared before it is defined only to keep it from being inlined: it runs
+// from IWRAM (hull_walk.cpp).
+namespace hopbsp {
+template <typename S> struct hull;
+template <typename S> struct hull_trace;
+template <typename S> struct sweep_skin;
+template <bool Clip, bool Boxed, typename S>
+__attribute__((noinline)) bool recursive_hull_check_in(const hull<S> &, int, S, S, const S[3], const S[3], int,
+                                                       hull_trace<S> &, const sweep_skin<S> &);
+} // namespace hopbsp
+
 // The quotients that don't fit in 32 bits, hop's way (the low 32 bits kept). Rare.
 extern "C" int32_t gba_div16_slow(int32_t a, int32_t b);
 

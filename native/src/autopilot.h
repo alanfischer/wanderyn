@@ -170,7 +170,8 @@ uint32_t actions(int frame_no) {
 		if (credits_from < 0)
 			credits_from = frame_no;
 		const int t = frame_no - credits_from;
-		return t >= 360 ? act_quit : t > 0 && t / 45 > (t - dt) / 45 ? uint32_t(act_attack) : 0u;
+		constexpr int each = 45, screens = 6; // a press more, on the black after them, would start the game again
+		return t >= 360 ? act_quit : t > 0 && t / each <= screens && t / each > (t - dt) / each ? uint32_t(act_attack) : 0u;
 	}
 	if (v.flying)
 		return call % 2 ? uint32_t(act_fly) : 0u; // pressed every other frame till it walks

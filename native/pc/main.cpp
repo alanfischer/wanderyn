@@ -50,14 +50,13 @@ int main(int argc, char ** argv) {
 			cams.push_back(renderer::get_camera(i));
 	}
 	static uint16_t fb[renderer::width * renderer::max_rows];
-	printf("cam leaf leaves nodes occluded tried drawn affine spans segs pixels\n");
+	printf("cam leaf nodes occluded tried drawn affine spans segs pixels\n");
 	for (size_t i = 0; i < cams.size(); i++) {
 		renderer::render(cams[i], fb);
 		const renderer::frame_stats & s = renderer::stats;
-		printf("%zu %d %u %u %u %u %u %u %u %u %u\n",
+		printf("%zu %d %u %u %u %u %u %u %u %u\n",
 		       i,
 		       renderer::point_leaf(cams[i].pos),
-		       s.leaves_visible,
 		       s.nodes_walked,
 		       s.nodes_occluded,
 		       s.faces_tried,
