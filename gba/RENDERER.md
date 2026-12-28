@@ -106,7 +106,7 @@ pixels. On the GBA its hot code is ARM in IWRAM.
      in between. A floor or ceiling, whose depth is the same all along a row, takes one reciprocal a
      span.
    - Texel and light come through the colormap, and each pixel fills a 16-bit pair: on the
-     GBA by writing one byte, which video memory doubles. The GBA keeps the colormap's 12 rows that
+     GBA by writing one byte, which video memory doubles. The GBA keeps the colormap's 10 rows that
      light the most faces in IWRAM and reads the rest from ROM.
 6. With fog:
    - A far plane cuts the view.

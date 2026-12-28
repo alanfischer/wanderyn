@@ -103,7 +103,11 @@ So the fort's BSP, at about 720K cycles a frame, is the island's next bottleneck
 - **Undrawn.** Palette index 0 is kept for "undrawn": nothing in the textures or the ground maps
   to it, and on screen it is black.
 - **The seabed.** The true height under the water, for walking, is in the hulls' grids (below).
-- **Sky.** With ground, the map's sky faces are dropped. The sky is one colour, `--sky-rgb`.
+- **Sky.** With ground, the map's sky faces are dropped. The sky's colour, the fog's too, is
+  `--sky-rgb`. With `--panorama`, the sky is a picture all the way round, 512 × 128, 80 KB
+  (`../extern/lite-godot/tools/sky.py`): clouds, on that colour at the horizon and `--sky-top`
+  overhead. 24 of the palette's colours are kept for it, which costs the map's own
+  next to nothing.
 - **Cameras.** The benchmark's cameras go on land spots from the grid.
 
 The blob's ground section, with the hulls' grids, is 1.2 MB.
@@ -125,7 +129,9 @@ The blob's ground section, with the hulls' grids, is 1.2 MB.
 - **Pairs of columns.** From 128 units on, one sample serves a pair of columns, written as one
   16-bit store.
 - **Sky.** Above the ground's highest row, the remaining 0s become sky, filled by DMA a run at a
-  time.
+  time while it is one colour, as it is by the horizon. Above that each pixel is a lookup in the
+  picture, its row by the screen's row and its column by the screen's column and the way the camera
+  faces. Over 112 views of the island, that takes 2.2 ms a frame on average in the half-rows view. The picture turns with the world's clock (`--sky-drift`), so the clouds drift.
 - **Pitch.** On a map with ground, looking up and down is a shear: the horizon moves up and down
   the screen. Upright things stay upright, which a column renderer needs. The BSP renderer
   shears to match.
@@ -188,4 +194,5 @@ make island-shots                             # the same frames from the PC rend
 make walk-bench WALK_MAP=island               # walk in mGBA, then on the PC; compare
 ```
 
-`ISLAND_FOG="START END"` and `ISLAND_SKY="R G B"` override the fog and sky.
+`ISLAND_FOG="START END"` and `ISLAND_SKY="R G B"` override the fog and sky,
+and `ISLAND_SKY_ARGS=` makes the sky one flat colour.

@@ -61,10 +61,10 @@ $(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
 BE_le :=
 BE_be := --big-endian
 
-$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
+$(B)/cathedral_le.bin $(B)/cathedral_be.bin: $(B)/cathedral_%.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(NT)/sky.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) --lightmaps $(BE_$*) -o $@
 
-$(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
+$(B)/island_le.bin $(B)/island_be.bin: $(B)/island_%.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(NT)/sky.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD)
 	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) --ground-trim --lightmaps 2 $(BE_$*) -o $@
 
 $(B)/cathedral_hulls_le.bin $(B)/cathedral_hulls_be.bin: $(B)/cathedral_hulls_%.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
