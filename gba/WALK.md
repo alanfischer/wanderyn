@@ -270,7 +270,7 @@ the one before it, in the order they were made:
 | The texel row mask in a register, so ARM masks and shifts in one instruction | −0.9% | −0.4% | −0.1% | same |
 | The profiling checks compiled out (`make buckets` has them): each hot path tested a flag | −4.8% | −4.2% | −5.2% | same |
 | `tex_coord`'s shift is 32 to 41 in practice: the product's high word, shifted | −1.1% | −0.4% | −0.3% | same |
-| The perspective span in ARM (`src/span_arm.s`), with its C in ROM for the rare span it hands back | −3.6% | −1.1% | −0.7% | same |
+| The perspective span in ARM (`../extern/lite-godot/gba/span_arm.s`), with its C in ROM for the rare span it hands back | −3.6% | −1.1% | −0.7% | same |
 | The row loop in its own function, out of `draw_face`'s registers | −0.6% | 0.0% | 0.0% | same |
 | **All, with the per-node change above** | **−13.1%** | **−12.0%** | **−14.0%** | |
 

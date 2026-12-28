@@ -11,20 +11,20 @@ The GBA build ([../gba](../gba/README.md)) and the fx-CG50 port ([../cg50](../cg
 run this same game; neither includes the other's files. The machine is reached only through the
 engine's `platform.h`, which each build fills in:
 
-| Asks the platform for | fx-CG50 (`cg50/src/cg50.cpp`, on `platform_gint.cpp` or the simulator) | GBA (`gba/src/platform_gba.cpp`) |
+| Asks the platform for | fx-CG50 (`cg50/src/cg50.cpp`, on `platform_gint.cpp` or the simulator) | GBA (lite-godot's `gba/platform_gba.cpp`) |
 |---|---|---|
 | the frame the renderer draws into, and showing it (`frame`, `present`) | an array in RAM, scaled up onto the 396 × 224 RGB565 screen | mode 4's hidden page, flipped at the vertical blank |
 | the map's palette (`set_palette`) | an RGB565 table for the scaling | the GBA's palette registers |
 | the views (`num_views`, `view_of`, `show_view`) | BIG, GBA, FAST | HALF (rows shown twice), BAR, FULL |
-| the sprites (`sprites_ahead` before the render, `frame_drawn` after it) | drawn in software at the screen's resolution over the scaled-up frame, behind what is nearer (its depth) | drawn in software into the frame before the HUD, through masks of what the renderer's walk left open when it reached each sprite's leaf, matched to the map's palette (`gba/src/sprites_gba.h`) |
+| the sprites (`sprites_ahead` before the render, `frame_drawn` after it) | drawn in software at the screen's resolution over the scaled-up frame, behind what is nearer (its depth) | drawn in software into the frame before the HUD, through masks of what the renderer's walk left open when it reached each sprite's leaf, matched to the map's palette (lite-godot's `gba/sprites_gba.h`) |
 | the player's actions (`actions`) and the key help (`help`) | a key each | the D-pad, A, B, L, R, Start, and Select chords |
 | the clock (`ticks`, `ticks_to_us`) | a TMU through gint | timers 2 and 3, counting CPU cycles |
 | fast RAM for a map's textures (`texture_ram`) | none: the caches serve them in place | 80 KB of EWRAM |
 | the resource pack (`resource_index`, `load_resource`, `free_ram`) | `Wanderyn.res` beside the add-in, read into RAM | in the cartridge, read in place |
 
-Each build keeps what only its machine has: start-up, the screen, keys, clock, its ARM loops (the
-GBA's span, ground and fixed-point divide), where its memory goes (the GBA's linker script) and its
-build files. A change here, or in lite-godot, reaches both builds. `gba/Makefile` and `cg50/Makefile`
+What only a machine has is apart from the rest: start-up, the screen, keys, clock, fast loops and
+where its memory goes. The GBA's is lite-godot's `gba/`, which Wizard Wars uses too; the fx-CG50's is in
+`cg50/`. A change here, or in lite-godot, reaches both builds. `gba/Makefile` and `cg50/Makefile`
 (and through it `cg50/CMakeLists.txt`) compile it.
 
 | Path | What | Used by |

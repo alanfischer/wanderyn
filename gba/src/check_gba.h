@@ -1,6 +1,6 @@
 // The check ROM's side of platform_gba.cpp (GBA_CHECK, `make check`): the keys from a script, a
 // clock that moves 1/30 s a frame, and the frames the script marks logged as "SHOT name" for
-// tools/mgba_run.c to save. The scripts are cg50/sim/main.cpp's, on the GBA's buttons, its places
+// lite-godot's mgba_run.c to save. The scripts are cg50/sim/main.cpp's, on the GBA's buttons, its places
 // are the ones the simulator uses (check_places.h), and its clock is the simulator's, so they play out as they do there, one after the other:
 //   walk   from the island's start into the cathedral, which must be entered at the same frame
 //          (frame10NN); before it, the walk's check on each map (walk.h), logged as WALK_HASH for

@@ -100,7 +100,7 @@ same state.
 applied no impulse, since every later sweep would do the same. It helps most once bodies rest:
 grenades went from 161k to 127k at that step.
 
-**The divide**, `gba_div16` in `src/fixed16_gba.s`, takes about 110 cycles, down from 180. It
+**The divide**, `gba_div16` in `../extern/lite-godot/gba/fixed16_gba.s`, takes about 110 cycles, down from 180. It
 normalises the divisor, looks up a 9-bit reciprocal in a 512-byte table, refines it with two
 Newton steps, multiplies, and fixes the quotient up from the remainder. It gives hop's exact
 result (`a·2¹⁶/b` truncated, saturating on zero). A model of it was checked on every normalised
@@ -143,7 +143,7 @@ fixed8's and fixed12's are: a fourth step leaves the root or one over, which a m
 settles. That takes three divides, about 580 cycles here, and moved the bodies' paths, so
 the numbers from this step on are a new set: the table's 109k to 113k is both.
 
-`gba_sqrt16`, in `src/fixed16_gba.s`, is the same exact root digit by digit, with no divide: the
+`gba_sqrt16`, in `../extern/lite-godot/gba/fixed16_gba.s`, is the same exact root digit by digit, with no divide: the
 top 16 bits by Wilco Dijkstra's three instructions a bit, then 4 a bit for the last 8. It
 takes 129 cycles a call, through hop's new `HOP_FIXED16_SQRT_RAW` hook (fixed8 and fixed12 have
 the same hook). A tick of translate_50ms takes 20 roots, and the ARM root takes it from 113k
@@ -424,7 +424,7 @@ line, which shows where inside hop's large inlined functions the time goes.
 | `src/hf_bench.cpp` | hop's heightfield against `ground_trace.h`, for the GBA and the PC |
 | `../extern/lite-godot/src/lite_world.h` | the level (hulls and ground) as a `hop::lite::traceable`: hop-godot's traceables, given this map |
 | `src/lite_bench.cpp` | bodies and the player in a lite simulator, for the GBA and the PC |
-| `src/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
+| `../extern/lite-godot/gba/fixed16_gba.s`, `.h`, `.cpp` | ARM divide, root and multiply hooks for hop's fixed16, and their tests |
 | `src/fixed16_sqrt.h` | the exact fixed16 root in C, for the ARM root's test |
 | `src/gba.h` | registers, timers, mGBA's log and the stack check, shared with the renderer |
 | `tools/profile.py` | totals PC samples by function |
