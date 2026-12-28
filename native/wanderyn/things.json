@@ -1,6 +1,0 @@
-[
-  { "classes": ["wanderyn_monster_darkling"], "name": ["target"], "name_default": "Player", "body_default": -1 },
-  { "classes": ["wanderyn_story"], "body": ["number"] },
-  { "classes": ["wanderyn_monster_soldier", "wanderyn_monster_golem", "wanderyn_item_*", "wanderyn_weapon_*",
-                "wanderyn_effect"], "body": ["body", "type"] }
-]

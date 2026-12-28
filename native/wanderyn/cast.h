@@ -25,6 +25,7 @@
 #include "floor.h"
 #include "golem_gen.h"
 #include "health_gen.h"
+#include "kind.h"
 #include "lines_gen.h"
 #include "map.h"
 #include "mover.h"
@@ -346,22 +347,25 @@ public:
 		blow_.body = &blade_;
 		floor_.enter(blob);
 		int n;
-		const map::thing * t = map::things(blob, n);
+		const map::entity * entities = map::entities(blob, n);
 		for (int i = 0; i < n; i++) {
-			const int yaw = (t[i].yaw - model_facing) & 1023;
-			if (strcmp(t[i].kind, "Soldier") == 0) {
-				const story::Actor who = who_of(t[i].name);
+			const map::entity & e = entities[i];
+			const kind what(e);
+			const int yaw = (e.yaw - model_facing) & 1023;
+			if (what.is("Soldier")) {
+				const char * name = e.get("targetname");
+				const story::Actor who = who_of(name);
 				if (who == story::nobody)
 					continue;
 				soldier & s = cast_[who];
 				s.here = true;
 				s.life.body = &s;
 				s.life.health = 1000; // soldier.gd's 1
-				s.sheet = sprites::sheet_of(t[i].name);
-				memcpy(s.pos, t[i].pos, sizeof s.pos);
+				s.sheet = sprites::sheet_of(name);
+				memcpy(s.pos, e.pos, sizeof s.pos);
 				s.pos[1] = floor_.feet_at(s.pos);
 				s.yaw = yaw << 8;
-			} else if (strcmp(t[i].kind, "Darkling") == 0) {
+			} else if (what.is("Darkling")) {
 				if (num_darklings_ == max_darklings)
 					continue;
 				darkling_body & d = darklings_[num_darklings_++];
@@ -372,13 +376,14 @@ public:
 				d.life.health = 2000; // darkling.gd's 2
 				d.here = true;
 				d.sheet = sprites::sheet_of("Darkling");
-				memcpy(d.pos, t[i].pos, sizeof d.pos);
+				memcpy(d.pos, e.pos, sizeof d.pos);
 				d.pos[1] = floor_.feet_at(d.pos);
 				memcpy(d.spawn, d.pos, sizeof d.spawn);
 				d.yaw = yaw << 8;
-				d.named = static_cast<int8_t>(strcmp(t[i].name, "Player") == 0 ? story::PLAYER : who_of(t[i].name));
-				d.mind.start(t[i].body == 1); // only body 1 falls from the sky (darkling.gd's setup)
-			} else if (strcmp(t[i].kind, "Golem") == 0) {
+				const char * target = e.get("target", "Player");
+				d.named = static_cast<int8_t>(strcmp(target, "Player") == 0 ? story::PLAYER : who_of(target));
+				d.mind.start(e.number("body") == 1); // only body 1 falls from the sky (darkling.gd's setup)
+			} else if (what.is("Golem")) {
 				golem_body & g = golem_;
 				g.world = this;
 				g.mind.body = &g;
@@ -386,43 +391,44 @@ public:
 				g.life.health = 40000; // golem.gd's 40
 				g.here = true;
 				g.sheet = sprites::sheet_of("Golem");
-				memcpy(g.pos, t[i].pos, sizeof g.pos);
+				memcpy(g.pos, e.pos, sizeof g.pos);
 				g.pos[1] = floor_.feet_at(g.pos);
 				g.yaw = yaw << 8;
-			} else if (strcmp(t[i].kind, "Effect") == 0) {
+			} else if (what.is("Effect")) {
 				// A tall torch's fire or a campfire; a wall torch's comes with the torch. The
 				// portal's swirl (type 3) hangs over it (portal_sprite.gd's 1.8 m), hidden till the
 				// story shows it; where the effect is, is the story's portal point.
 				static const char * const fires[] = { nullptr, "Tallfire", "Campfire" };
-				if (t[i].body >= 1 && t[i].body <= 2)
-					add_fire(fires[t[i].body], t[i].pos);
-				if (t[i].body == 3) {
-					memcpy(swirl_, t[i].pos, sizeof swirl_);
+				const int32_t type = e.number("type");
+				if (type >= 1 && type <= 2)
+					add_fire(fires[type], e.pos);
+				if (type == 3) {
+					memcpy(swirl_, e.pos, sizeof swirl_);
 					has_swirl_ = true;
-					const int32_t at[3] = { t[i].pos[0], t[i].pos[1] + swirl_up, t[i].pos[2] };
+					const int32_t at[3] = { e.pos[0], e.pos[1] + swirl_up, e.pos[2] };
 					if (prop * p = add_fire("Swirl", at)) {
 						p->swirl = true;
 						p->shown = false;
 					}
 				}
-			} else if (num_props_ < max_props) {
+			} else if (what.word()[0] && num_props_ < max_props) {
 				prop & p = props_[num_props_];
 				p = prop {};
-				p.sheet = sprites::sheet_of(t[i].kind);
+				p.sheet = sprites::sheet_of(what.word());
 				if (p.sheet < 0)
 					continue;
 				num_props_++;
-				memcpy(p.pos, t[i].pos, sizeof p.pos);
+				memcpy(p.pos, e.pos, sizeof p.pos);
 				p.yaw = yaw;
-				arm(p, t[i].kind);
-				if (strcmp(t[i].kind, "Torch") == 0) {
+				arm(p, what.word());
+				if (what.is("Torch")) {
 					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, way_x(yaw)), p.pos[1] + torch_fire_up,
 					                        p.pos[2] + mul(torch_fire_out, way_z(yaw)) };
 					add_fire("Torchfire", at);
 				}
 				// What falls into place in the game (its RigidBody3D) falls here too, to the first
 				// floor under it: the map's solid, or the ground or the water.
-				if (p.weapon || strcmp(t[i].kind, "Lifeboat") == 0)
+				if (p.weapon || what.is("Lifeboat"))
 					floor_.drop(p.pos);
 			}
 		}
