@@ -53,12 +53,12 @@ inline void fly(renderer::camera & c, int32_t step, int forward, int side, int u
 	const int32_t cy = sin_q14[c.yaw + 256], sy = sin_q14[c.yaw];
 	const int32_t cp = sin_q14[(c.pitch & 1023) + 256], sp = sin_q14[c.pitch & 1023];
 	const int32_t fwd = forward * step, right = side * step;
-	// forward = (cy cp, sy cp, sp), right = (sy, -cy, 0)
+	// forward = (-sy cp, sp, -cy cp), right = (cy, 0, -sy)
 	c.pos[0] += static_cast<int32_t>(
+	    (static_cast<int64_t>(right) * cy - static_cast<int64_t>(fwd) * ((sy * cp) >> 14)) >> 14);
+	c.pos[1] += static_cast<int32_t>((static_cast<int64_t>(fwd) * sp) >> 14) + up * step;
+	c.pos[2] -= static_cast<int32_t>(
 	    (static_cast<int64_t>(fwd) * ((cy * cp) >> 14) + static_cast<int64_t>(right) * sy) >> 14);
-	c.pos[1] += static_cast<int32_t>(
-	    (static_cast<int64_t>(fwd) * ((sy * cp) >> 14) - static_cast<int64_t>(right) * cy) >> 14);
-	c.pos[2] += static_cast<int32_t>((static_cast<int64_t>(fwd) * sp) >> 14) + up * step;
 }
 
 // -1, 0 or 1 from a pair of keys.

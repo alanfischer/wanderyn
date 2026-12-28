@@ -1,4 +1,5 @@
 // The map blob written by native/tools/convert.py, read in place from ROM. Keep in step with it.
+// Everything in it is in Godot's axes (x, y up, z: the BSP's -x, z, y), in map units.
 #pragma once
 #include <stdint.h>
 
@@ -28,7 +29,7 @@ enum section_id {
 };
 
 constexpr uint32_t blob_magic = 0x31424157; // 'WAB1'
-constexpr uint32_t blob_version = 7;
+constexpr uint32_t blob_version = 8;
 constexpr int light_levels = 32;
 
 struct section {
@@ -108,7 +109,7 @@ struct fog {
 // a cell's height is the water's surface (base: the lowest height); after the cells, size x size
 // bytes of the floor, which has the seabed there, for walking and swimming (floor()).
 struct ground {
-	int32_t corner[2]; // Q16 map units
+	int32_t corner[2]; // Q16 map units: x and z. Its columns run along -x, its rows along +z
 	int32_t cell; // Q16 map units a cell
 	int32_t inv_cell; // cells a map unit, Q24
 	int32_t base, step; // Q16 map units: the height of height 0, and of each step up
@@ -135,7 +136,7 @@ struct ground {
 // base outside.
 inline constexpr int ground_hull_count = 3;
 struct ground_hull {
-	int32_t origin[2]; // Q16 map units: point (0, 0)
+	int32_t origin[2]; // Q16 map units: point (0, 0)'s x and z
 	int32_t cell; // Q16 map units between points
 	int32_t base, step; // Q16 map units
 	int32_t top; // Q16 map units: the highest point

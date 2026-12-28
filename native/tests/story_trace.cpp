@@ -5,7 +5,7 @@
 //   story_trace float|q16 scenario.scenario
 //
 // float runs it in Godot's space (metres, y up), as the game would; q16 in the calculator's
-// (Q16 map units, z up), each position turned the way native/tools/convert.py turns the map's.
+// (Q16 map units), in the same axes.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,10 +30,10 @@ void put(float (&p)[3], double x, double y, double z) {
 	p[1] = static_cast<float>(y);
 	p[2] = static_cast<float>(z);
 }
-// Godot's x, y, z in metres to the map's, as convert.py: x is -x, y is z, z is y; 40 units to
+// Metres to Q16 map units, 40 units to
 // the metre, Q16.
 void put(int32_t (&p)[3], double x, double y, double z) {
-	const double g[3] = { -x, z, y };
+	const double g[3] = { x, y, z };
 	for (int i = 0; i < 3; ++i)
 		p[i] = static_cast<int32_t>(lround(g[i] * 40.0 * 65536.0));
 }

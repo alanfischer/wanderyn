@@ -54,14 +54,14 @@ inline field field_of(const map::ground & g, int hull) {
 	f.depth = h.depth;
 	for (int k = 0; k < 2; ++k) {
 		f.origin[k] = F::from_raw(h.origin[k]);
-		f.cell[k] = F::from_raw(h.cell);
+		f.cell[k] = F::from_raw(k == 0 ? -h.cell : h.cell); // its columns run along -x
 	}
 	f.top = F::from_raw(h.top);
 	return f;
 }
 
-// Q16 map units: the surface's height under (x, y), and its slope (rise per unit, Q16) along x
-// and y. Off the grid, the nearest edge cell's plane.
+// Q16 map units: the surface's height under x and z (y here), and its slope (rise per unit,
+// Q16) along each. Off the grid, the nearest edge cell's plane.
 inline int32_t height(const field & f, int32_t x, int32_t y, int32_t * dx = nullptr, int32_t * dy = nullptr) {
 	const F u = f.cells(0, F::from_raw(x)), v = f.cells(1, F::from_raw(y));
 	const hopbsp::field_plane<F> p = hopbsp::field_plane_at(f, u, v);
@@ -72,7 +72,7 @@ inline int32_t height(const field & f, int32_t x, int32_t y, int32_t * dx = null
 	return p.at(u, v).raw;
 }
 
-// The surface's normal at (x, y), Q16 map units: up, unit length.
+// The surface's normal at x and z (y here), Q16 map units: up, unit length.
 inline void normal(const field & f, int32_t x, int32_t y, F n[3]) {
 	hopbsp::field_normal(f, hopbsp::field_plane_at(f, f.cells(0, F::from_raw(x)), f.cells(1, F::from_raw(y))), n);
 }
@@ -156,7 +156,7 @@ struct line {
 
 inline sight sight_line(const field & f, const F a[3], const F b[3]) {
 	using namespace sight_detail;
-	const F u0 = f.cells(0, a[0]), v0 = f.cells(1, a[1]), u1 = f.cells(0, b[0]), v1 = f.cells(1, b[1]);
+	const F u0 = f.cells(0, a[0]), v0 = f.cells(1, a[2]), u1 = f.cells(0, b[0]), v1 = f.cells(1, b[2]);
 	const int32_t w = (f.width - 1) << 16, d = (f.depth - 1) << 16;
 	for (int32_t c : { u0.raw, u1.raw })
 		if (c <= 0 || c >= w)
@@ -164,7 +164,7 @@ inline sight sight_line(const field & f, const F a[3], const F b[3]) {
 	for (int32_t c : { v0.raw, v1.raw })
 		if (c <= 0 || c >= d)
 			return sight::unsure;
-	const line l { f, u0.raw, v0.raw, a[2].raw, u1.raw - u0.raw, v1.raw - v0.raw, b[2].raw - a[2].raw };
+	const line l { f, u0.raw, v0.raw, a[1].raw, u1.raw - u0.raw, v1.raw - v0.raw, b[1].raw - a[1].raw };
 	if (l.over(0, 0) < margin)
 		return sight::unsure;
 	for (int k = 1; k <= 1 << first_bits; ++k)

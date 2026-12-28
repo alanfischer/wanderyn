@@ -14,7 +14,7 @@
 //
 // Plain C++17 for every target, the GBA and the calculator included: no heap, no exceptions,
 // no library beyond <stdint.h>, <string.h> and <type_traits>. Templated on the game's scalar:
-// float in metres, y up, as Godot; the native builds' Q16 map units (40 to the metre), z up.
+// float in metres, y up, as Godot; the native builds' Q16 map units (40 to the metre), y up too.
 // The story's own distances (its floats) are whole millimetres here, so it is integer on both.
 #pragma once
 #include <stdint.h>
@@ -78,14 +78,14 @@ template <typename T> struct facts {
 	bool sword = false; // the player holds a sword
 };
 
-// The game's space: how long a metre is in T, and which axis is up (Godot y, maps z).
+// The game's space: how long a metre is in T, and which axis is up (y; a BSP's own is z).
 template <typename T> struct space {
 	T metre;
 	int up;
 };
 
 constexpr space<float> godot_space { 1.0f, 1 };
-constexpr space<int32_t> map_space { 40 << 16, 2 }; // Q16 map units, z up
+constexpr space<int32_t> map_space { 40 << 16, 1 }; // Q16 map units
 
 namespace detail {
 

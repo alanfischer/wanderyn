@@ -104,8 +104,8 @@ python3 native/tools/gdsub.py scripts/story/story.gd native/wanderyn/story_gen.h
 Godot runs `story.gd` as it is: no extension to build, and an edit shows at the next run. The
 script keeps to a subset of GDScript that C++ can say the same way: enums, constants, typed
 variables and functions, `if`, `match`, `while`, `for` over a `range()`, and arithmetic on ints
-and floats, and `Vector3`s its host hands it (added, scaled and measured, but not taken apart: the
-native builds have z up). `gdsub.py`'s own docstring lists it; anything else (arrays, strings,
+and floats, and `Vector3`s, whose `x`, `y` and `z` can
+be read but not written. `gdsub.py`'s own docstring lists it; anything else (arrays, strings,
 signals, `await`, nodes) is refused with the file and line, so the script can't quietly step
 outside it.
 
@@ -136,6 +136,11 @@ back after its respawn time if it has one), a weapon's one blow at a time, and a
 health. What taking a pickup means stays the game's (a weapon held, a spell learnt, mana
 poured), so another game's pickups can use the same brain with a body of their own. The subset grows as a script needs it. A real times a real is refused for now,
 because a host's real may be a plain integer; a fixed-point real type would allow it.
+
+The native builds use Godot's axes, x, y up and z, and its yaws (`rotation.y`: 0 faces -z), so a
+script's `v.y` or `Vector3.UP` means the same everywhere. The tools turn each BSP as they convert
+it: its x, y, z become -x, z, y, as in goldsrc-godot, still in map units, 40 to the metre. hop's and
+pmove's headers, which default to a BSP's z up, are built with `HOPBSP_UP=1` and `PMOVE_UP=1`.
 
 The crossbow's bolt is the first with vectors (`scripts/brains/crossbow_brain.gd`): where it starts,
 how fast it goes, whom it hurts and when it is gone are the script's; its body, `scripts/bolt.gd` in

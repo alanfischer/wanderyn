@@ -91,7 +91,7 @@ MAGIC = 0x31424157    # 'WAB1'
 # The blob's byte order: "<" for the GBA and the PC, ">" (--big-endian) for the fx-CG50's SH4, which
 # runs add-ins big-endian. The renderer reads the blob in place, so it must be in the CPU's order.
 OUT = "<"
-VERSION = 7
+VERSION = 8
 FOG_LEVELS = 16       # colormap blocks from a little fog to all fog
 FOG_BINS = 64         # steps of 1/z between the fog's far and near ends
 FOG_BIN_BITS = 12     # the renderer's fog value is bin * 2^12
@@ -440,6 +440,23 @@ def point_leaf(nodes, planes, p):
     return -1 - n
 
 
+def turned(v):
+    """A place, or a way, in the map's axes (x, y, z up), in Godot's, which the native builds use:
+    x, y up, z, still in map units."""
+    x, y, z = v
+    return -x, z, y
+
+
+def turned_box(b):
+    """The same for a box: its mins, then its maxs."""
+    return -b[3], b[2], b[1], -b[0], b[5], b[4]
+
+
+def turned_yaw(a):
+    """A yaw (ANGLES to a turn) from the map's, 0 along its +x, to Godot's, 0 along -z."""
+    return (a + ANGLES // 4) % ANGLES
+
+
 def read_waypoints(path):
     """Floor positions from a Wizard Wars baked waypoint file (maps/waypoints/<map>.gen_wpt),
     in map units. The file has them in Godot's space: metres, y up."""
@@ -707,8 +724,8 @@ def main():
         level = LIGHT_LEVELS - 1 if light is None else light_level(light)
         flags = 1 if tex_names[miptex].lower() == "sky" else 0  # bit 0: sky, always affine
         face_rows.append((pl, side, level, len(facevert_rows), len(vlist), miptex, flags,
-                          [round(c * ks * (1 << 24)) for c in (sx, sy, sz)], q16(so * ks),
-                          [round(c * kt * (1 << 24)) for c in (tx, ty, tz)], q16(to * kt)))
+                          [round(c * ks * (1 << 24)) for c in turned((sx, sy, sz))], q16(so * ks),
+                          [round(c * kt * (1 << 24)) for c in turned((tx, ty, tz))], q16(to * kt)))
         facevert_rows.extend(vlist)
     # Lightmaps (--lightmaps): see the docstring. In the face's own texel coordinates, as soff
     # and toff have them (the texture as stored, ks of the WAD's size), luxel 0 is at texel
@@ -774,13 +791,13 @@ def main():
     # --- pack ---------------------------------------------------------------------------------
     sections = {}
     sections["planes"] = b"".join(
-        struct.pack(OUT + "4i", *(round(c * (1 << 30)) for c in (nx, ny, nz)), q16(d))
+        struct.pack(OUT + "4i", *(round(c * (1 << 30)) for c in turned((nx, ny, nz))), q16(d))
         for nx, ny, nz, d, _ in planes)
     sections["nodes"] = b"".join(
-        struct.pack(OUT + "H2h6h3H", n[0], n[1], n[2], *n[3:9], *node_faces[i], node_parent[i] & 0xFFFF)
+        struct.pack(OUT + "H2h6h3H", n[0], n[1], n[2], *turned_box(n[3:9]), *node_faces[i], node_parent[i] & 0xFFFF)
         for i, n in enumerate(nodes))
     sections["leaves"] = b"".join(
-        struct.pack(OUT + "hh6hHHi", l[0], leaf_parent[i], *l[2:8], *leaf_marks[i],
+        struct.pack(OUT + "hh6hHHi", l[0], leaf_parent[i], *turned_box(l[2:8]), *leaf_marks[i],
                     (i - 1) * visrow if i else -1)
         for i, l in enumerate(leafs))
     sections["marks"] = struct.pack(OUT + f"{len(marks)}H", *marks)
@@ -791,7 +808,7 @@ def main():
     sections["faceverts"] = struct.pack(OUT + f"{len(facevert_rows)}H", *facevert_rows)
     if max(abs(c) for v in verts for c in v) > 4096:
         sys.exit("a vertex is beyond 4,096 units: the renderer's transform takes no more")
-    sections["verts"] = b"".join(struct.pack(OUT + "3i", *(q16(c) for c in v)) for v in verts)
+    sections["verts"] = b"".join(struct.pack(OUT + "3i", *(q16(c) for c in turned(v))) for v in verts)
     texheads, texbytes = b"", b""
     for idx in tex_idx:
         th, tw = idx.shape
@@ -807,11 +824,11 @@ def main():
     sections["palette"] = bgr555(out_palette).astype(OUT + "u2").tobytes()
     sections["colormap"] = cmap.tobytes()
     sections["cameras"] = b"".join(
-        struct.pack(OUT + "3ihh", q16(x), q16(y), q16(z), yaw, pitch) for x, y, z, yaw, pitch in cams)
+        struct.pack(OUT + "3ihh", *(q16(c) for c in turned((x, y, z))), turned_yaw(yaw), pitch) for x, y, z, yaw, pitch in cams)
     story = [e for e in ents if e.get("classname") == "wanderyn_story"]
     sections["story"] = b"".join(
         struct.pack(OUT + "12shh3i", e.get("targetname", "").encode("latin1")[:11],
-                    int(e.get("number", "0")), 0, *(q16(float(c)) for c in e["origin"].split()))
+                    int(e.get("number", "0")), 0, *(q16(c) for c in turned(map(float, e["origin"].split()))))
         for e in story)
     things = [e for e in ents if e.get("classname") in ("wanderyn_monster_soldier", "wanderyn_monster_darkling",
                                                           "wanderyn_monster_golem", "wanderyn_effect")
@@ -828,8 +845,8 @@ def main():
     sections["things"] = b"".join(
         struct.pack(OUT + "12s12shh3i", e["classname"].rsplit("_", 1)[1].capitalize().encode("latin1")[:11],
                     name.encode("latin1")[:11], body,
-                    round(float(e.get("angles", "0 0 0").split()[1]) / 360 * 1024) % 1024,
-                    *(q16(float(c)) for c in e["origin"].split()))
+                    turned_yaw(round(float(e.get("angles", "0 0 0").split()[1]) / 360 * ANGLES)),
+                    *(q16(c) for c in turned(map(float, e["origin"].split()))))
         for e in things for name, body in [thing_name_body(e)])
     sections["fog"] = fog[0] if fog else b""
     sections["fogmaps"] = fog[1].tobytes() if fog else b""

@@ -107,7 +107,7 @@ int column_through(int s, anim a, uint32_t done, uint32_t whole) {
 }
 
 int dir_of(int yaw, const int32_t pos[3], const int32_t eye[3]) {
-	const int to_eye = angle_of(static_cast<int64_t>(eye[0]) - pos[0], static_cast<int64_t>(eye[1]) - pos[1]);
+	const int to_eye = yaw_of(static_cast<int64_t>(eye[0]) - pos[0], static_cast<int64_t>(eye[2]) - pos[2]);
 	return ((to_eye - yaw + 64) & 1023) >> 7; // the nearest of 8, row k from k eighths round
 }
 

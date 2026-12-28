@@ -41,15 +41,15 @@ inline start_pose start_of(const uint8_t * blob) {
 	return camera_pose(blob, h.sec[map::sec_ground].count ? 1 : 0);
 }
 
-// Facing and turning, 1024 to a turn as the renderer has it: forward is (cos, sin, 0).
+// Facing and turning, 1024 to a turn as the renderer has it: forward is (-sin, 0, -cos), as Godot's.
 inline F cos_of(int yaw) { return F::from_raw(sin_q14[(yaw & 1023) + 256] * 4); }
 inline F sin_of(int yaw) { return F::from_raw(sin_q14[yaw & 1023] * 4); }
 
 // The input: move forward, back, or strafe in the facing, normalised on the diagonals.
 inline pmove::command make_command(int yaw, int forward, int side, bool jump, bool sprint) {
 	pmove::command c;
-	const F fx = cos_of(yaw), fy = sin_of(yaw); // forward
-	const F rx = fy, ry = -fx; // right
+	const F fx = -sin_of(yaw), fy = -cos_of(yaw); // forward: along x, and along z
+	const F rx = -fy, ry = fx; // right
 	F x = fx * forward + rx * side, y = fy * forward + ry * side;
 	if (forward && side) {
 		const F half_root2 = pmove::lit(0.70710678);
@@ -76,7 +76,7 @@ struct wanderer {
 
 	// The sea 64 units ahead, where the ground dips below the water's level.
 	bool sea_ahead(const pmove::player & p) const {
-		const F x = p.origin[0] + cos_of(yaw) * 64, y = p.origin[1] + sin_of(yaw) * 64;
+		const F x = p.origin[0] - sin_of(yaw) * 64, y = p.origin[2] - cos_of(yaw) * 64;
 		return ground_trace::height(ground_trace::field_of(*ground, 0), x.raw, y.raw) < ground->base;
 	}
 
@@ -87,9 +87,9 @@ struct wanderer {
 
 	pmove::command step(const pmove::player & p) {
 		const bool keep_dry = ground != nullptr;
-		const F dx = p.origin[0] - last[0], dy = p.origin[1] - last[1];
+		const F dx = p.origin[0] - last[0], dy = p.origin[2] - last[1];
 		last[0] = p.origin[0];
-		last[1] = p.origin[1];
+		last[1] = p.origin[2];
 		// Stopped by something, once up to speed, walking or swimming (or, on the island, wedged
 		// in a gully too steep to stand in): turn away from it, a quarter turn or more.
 		const bool stalled =
@@ -129,7 +129,7 @@ inline pmove::player player_at(const int32_t eye[3]) {
 	pmove::player p;
 	for (int i = 0; i < 3; ++i)
 		p.origin[i] = F::from_raw(eye[i]);
-	p.origin[2] = p.origin[2] - F::from_int(pmove::eye_above_origin);
+	p.origin[1] = p.origin[1] - F::from_int(pmove::eye_above_origin);
 	return p;
 }
 
@@ -140,7 +140,7 @@ inline walk_state start_at(const start_pose & s, const map::ground * ground) {
 	w.bot.yaw = w.bot.target = s.yaw & 1023;
 	w.bot.ground = ground;
 	w.bot.last[0] = w.player.origin[0];
-	w.bot.last[1] = w.player.origin[1];
+	w.bot.last[1] = w.player.origin[2];
 	return w;
 }
 

@@ -26,6 +26,8 @@ namespace lite_world {
 using F = hop::fixed16;
 using vec = hop::vec3<F>;
 
+static_assert(hopbsp::up_axis == 1, "the native builds use Godot's axes, y up: build with -DHOPBSP_UP=1 -DPMOVE_UP=1");
+
 inline constexpr int32_t units_per_metre = 40;
 using units = hopbsp::lite_units<units_per_metre>;
 
@@ -49,14 +51,16 @@ inline void bound_of(const uint8_t * blob, const map::ground * g, F mins[3], F m
 	}
 	if (g) {
 		const int32_t span = g->cell * g->size;
-		for (int i = 0; i < 2; ++i) {
-			if (F::from_raw(g->corner[i]) < mins[i])
-				mins[i] = F::from_raw(g->corner[i]);
-			if (F::from_raw(g->corner[i] + span) > maxs[i])
-				maxs[i] = F::from_raw(g->corner[i] + span);
+		const int32_t lo[2] = { g->corner[0] - span, g->corner[1] }; // its columns run along -x
+		for (int k = 0; k < 2; ++k) {
+			const int i = 2 * k; // x, z
+			if (F::from_raw(lo[k]) < mins[i])
+				mins[i] = F::from_raw(lo[k]);
+			if (F::from_raw(lo[k] + span) > maxs[i])
+				maxs[i] = F::from_raw(lo[k] + span);
 		}
-		if (F::from_raw(g->floor_base - (64 << 16)) < mins[2])
-			mins[2] = F::from_raw(g->floor_base - (64 << 16));
+		if (F::from_raw(g->floor_base - (64 << 16)) < mins[1])
+			mins[1] = F::from_raw(g->floor_base - (64 << 16));
 	}
 }
 

@@ -133,7 +133,7 @@ struct put {
 	int yaw;
 };
 const put puts_[] = {
-	{ 96, { 1000, 3260, 150 }, 768 },
+	{ 96, { -1000, 150, 3260 }, 0 },
 };
 const int saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
 
@@ -143,17 +143,17 @@ const step story_script[] = {
 	{ 3600, 3601, key_exit },
 };
 const put story_puts[] = {
-	{ 2, { 40, -2768, 60 }, 512 }, // east of Bob, facing Bob: the talk, then the run past
-	{ 560, { 330, -2600, 60 }, 700 }, // by Bob's first point
-	{ 1300, { -2230, -420, 60 }, 279 }, // by Jeff and Fred: they take turns
-	{ 2360, { -2672, 272, 60 }, 768 }, // over the sword in the shack, which Jeff told of: it is the player's
-	{ 2380, { -2170, -830, 60 }, 500 }, // by their first points, near enough to send them off
+	{ 2, { -40, 60, -2768 }, 768 }, // east of Bob, facing Bob: the talk, then the run past
+	{ 560, { -330, 60, -2600 }, 956 }, // by Bob's first point
+	{ 1300, { 2230, 60, -420 }, 535 }, // by Jeff and Fred: they take turns
+	{ 2360, { 2672, 60, 272 }, 0 }, // over the sword in the shack, which Jeff told of: it is the player's
+	{ 2380, { 2170, 60, -830 }, 756 }, // by their first points, near enough to send them off
 };
 const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 bool story_mode = false;
 
 // The darklings' script, walking: to the oar by the lifeboat, then east of the darkling at
-// (-1920, -1024) that goes for the player, facing it; then swings as it comes.
+// x 1920, z -1024 that goes for the player, facing it; then swings as it comes.
 const step darkling_script[] = {
 	{ 200, 201, key_attack }, { 220, 221, key_attack }, { 240, 241, key_attack }, { 260, 261, key_attack },
 	{ 280, 281, key_attack }, { 300, 301, key_attack }, { 320, 321, key_attack }, { 340, 341, key_attack },
@@ -161,9 +161,9 @@ const step darkling_script[] = {
 	{ 600, 601, key_exit },
 };
 const put darkling_puts[] = {
-	{ 20, { 512, -3264, 120 }, 0 }, // on the oar
-	{ 60, { -1760, -1024, 200 }, 512 }, // four metres east of the darkling, facing it
-	{ 75, { -1767, -960, 140 }, 768 }, // back a step, facing south: where it landed
+	{ 20, { -512, 120, -3264 }, 256 }, // on the oar
+	{ 60, { 1760, 200, -1024 }, 768 }, // four metres east of the darkling, facing it
+	{ 75, { 1767, 140, -960 }, 0 }, // back a step, facing south: where it landed
 };
 const int darkling_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 bool darkling_mode = false;
@@ -174,7 +174,7 @@ const step crossbow_script[] = {
 	{ 20, 21, key_attack }, { 40, 52, key_left }, { 60, 61, key_attack }, { 100, 101, key_exit },
 };
 const put crossbow_puts[] = {
-	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
+	{ 5, { -608, 40, 48 }, 256 }, // on the crossbow
 };
 const int crossbow_saves[] = { 15, 21, 23, 25, 27, 30, 34, 38, 61, 62, 63, 64, 66, 70 };
 bool crossbow_mode = false;
@@ -194,10 +194,10 @@ const step golem_script[] = {
 	{ 800, 801, key_exit },
 };
 const put golem_puts[] = {
-	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
-	{ 20, { 1424, 480, 530 }, 256 }, // 14 m south of the golem, facing it
-	{ 60, { 1424, 680, 530 }, 256 }, // 9 m: it roars
-	{ 420, { 1040, 960, 530 }, 256 }, // into the portal it left
+	{ 5, { -608, 40, 48 }, 256 }, // on the crossbow
+	{ 20, { -1424, 530, 480 }, 512 }, // 14 m south of the golem, facing it
+	{ 60, { -1424, 530, 680 }, 512 }, // 9 m: it roars
+	{ 420, { -1040, 530, 960 }, 512 }, // into the portal it left
 };
 const int golem_saves[] = { 30, 70, 100, 130, 160, 172, 176, 200, 240, 300, 380, 410, 430, 468, 500, 540, 580,
 	                        620, 660, 690, 735, 745, 795 };
@@ -226,46 +226,46 @@ struct look {
 	int yaw;
 };
 const look prop_looks[] = {
-	{ 0, { -2542, 272, 104 }, 512 }, // sword
-	{ 0, { -2672, 402, 104 }, 768 }, // sword
-	{ 0, { -2802, 272, 104 }, 0 }, // sword
-	{ 0, { -2672, 142, 104 }, 256 }, // sword
-	{ 0, { 882, 2208, 40 }, 512 }, // talltorch
-	{ 0, { 752, 2338, 40 }, 768 }, // talltorch
-	{ 0, { 622, 2208, 40 }, 0 }, // talltorch
-	{ 0, { 752, 2078, 40 }, 256 }, // talltorch
-	{ 0, { 868, -3424, -66 }, 512 }, // lifeboat
-	{ 0, { 608, -3164, -66 }, 768 }, // lifeboat
-	{ 0, { 348, -3424, -66 }, 0 }, // lifeboat
-	{ 0, { 608, -3684, -66 }, 256 }, // lifeboat
-	{ 0, { 642, -3264, -6 }, 512 }, // oar
-	{ 0, { 512, -3134, -6 }, 768 }, // oar
-	{ 0, { 382, -3264, -6 }, 0 }, // oar
-	{ 0, { 512, -3394, -6 }, 256 }, // oar
-	{ 0, { 18, -2800, 88 }, 512 }, // candle
-	{ 0, { -112, -2670, 88 }, 768 }, // candle
-	{ 0, { -242, -2800, 88 }, 0 }, // candle
-	{ 0, { -112, -2930, 88 }, 256 }, // candle
-	{ 0, { -2030, 64, 72 }, 512 }, // book
-	{ 0, { -2160, 194, 72 }, 768 }, // book
-	{ 0, { -2290, 64, 72 }, 0 }, // book
-	{ 0, { -2160, -66, 72 }, 256 }, // book
-	{ 0, { 930, 3056, 88 }, 512 }, // torch
-	{ 0, { 800, 3186, 88 }, 768 }, // torch
-	{ 0, { 670, 3056, 88 }, 0 }, // torch
-	{ 0, { 800, 2926, 88 }, 256 }, // torch
-	{ 1, { 1154, 512, 104 }, 512 }, // torch
-	{ 1, { 1024, 642, 104 }, 768 }, // torch
-	{ 1, { 894, 512, 104 }, 0 }, // torch
-	{ 1, { 1024, 382, 104 }, 256 }, // torch
-	{ 1, { 802, 48, -24 }, 512 }, // talltorch
-	{ 1, { 672, 178, -24 }, 768 }, // talltorch
-	{ 1, { 542, 48, -24 }, 0 }, // talltorch
-	{ 1, { 672, -82, -24 }, 256 }, // talltorch
-	{ 1, { 738, 48, -8 }, 512 }, // crossbow
-	{ 1, { 608, 178, -8 }, 768 }, // crossbow
-	{ 1, { 478, 48, -8 }, 0 }, // crossbow
-	{ 1, { 608, -82, -8 }, 256 }, // crossbow
+	{ 0, { 2542, 104, 272 }, 768 }, // sword
+	{ 0, { 2672, 104, 402 }, 0 }, // sword
+	{ 0, { 2802, 104, 272 }, 256 }, // sword
+	{ 0, { 2672, 104, 142 }, 512 }, // sword
+	{ 0, { -882, 40, 2208 }, 768 }, // talltorch
+	{ 0, { -752, 40, 2338 }, 0 }, // talltorch
+	{ 0, { -622, 40, 2208 }, 256 }, // talltorch
+	{ 0, { -752, 40, 2078 }, 512 }, // talltorch
+	{ 0, { -868, -66, -3424 }, 768 }, // lifeboat
+	{ 0, { -608, -66, -3164 }, 0 }, // lifeboat
+	{ 0, { -348, -66, -3424 }, 256 }, // lifeboat
+	{ 0, { -608, -66, -3684 }, 512 }, // lifeboat
+	{ 0, { -642, -6, -3264 }, 768 }, // oar
+	{ 0, { -512, -6, -3134 }, 0 }, // oar
+	{ 0, { -382, -6, -3264 }, 256 }, // oar
+	{ 0, { -512, -6, -3394 }, 512 }, // oar
+	{ 0, { -18, 88, -2800 }, 768 }, // candle
+	{ 0, { 112, 88, -2670 }, 0 }, // candle
+	{ 0, { 242, 88, -2800 }, 256 }, // candle
+	{ 0, { 112, 88, -2930 }, 512 }, // candle
+	{ 0, { 2030, 72, 64 }, 768 }, // book
+	{ 0, { 2160, 72, 194 }, 0 }, // book
+	{ 0, { 2290, 72, 64 }, 256 }, // book
+	{ 0, { 2160, 72, -66 }, 512 }, // book
+	{ 0, { -930, 88, 3056 }, 768 }, // torch
+	{ 0, { -800, 88, 3186 }, 0 }, // torch
+	{ 0, { -670, 88, 3056 }, 256 }, // torch
+	{ 0, { -800, 88, 2926 }, 512 }, // torch
+	{ 1, { -1154, 104, 512 }, 768 }, // torch
+	{ 1, { -1024, 104, 642 }, 0 }, // torch
+	{ 1, { -894, 104, 512 }, 256 }, // torch
+	{ 1, { -1024, 104, 382 }, 512 }, // torch
+	{ 1, { -802, -24, 48 }, 768 }, // talltorch
+	{ 1, { -672, -24, 178 }, 0 }, // talltorch
+	{ 1, { -542, -24, 48 }, 256 }, // talltorch
+	{ 1, { -672, -24, -82 }, 512 }, // talltorch
+	{ 1, { -738, -8, 48 }, 768 }, // crossbow
+	{ 1, { -608, -8, 178 }, 0 }, // crossbow
+	{ 1, { -478, -8, 48 }, 256 }, // crossbow
+	{ 1, { -608, -8, -82 }, 512 }, // crossbow
 };
 constexpr int look_frames = 8; // a look's frames: the map, fly, place, then save the last
 bool props_mode = false;
@@ -274,8 +274,8 @@ std::vector<uint8_t> pack; // the resource pack, read whole
 
 
 // The `ticks` mode: put at frame 0, before the first tick, then no keys.
-const put ticks_darkling_puts[] = { { 0, { -1760, -1024, 200 }, 512 } };
-const put ticks_golem_puts[] = { { 0, { 1424, 680, 530 }, 256 } };
+const put ticks_darkling_puts[] = { { 0, { 1760, 200, -1024 }, 768 } };
+const put ticks_golem_puts[] = { { 0, { -1424, 530, 680 }, 512 } };
 bool ticks_mode = false, ticks_golem = false;
 uint32_t frame_len_us = 33333, jitter_seed = 0;
 uint32_t last_tick_logged = 0;

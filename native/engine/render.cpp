@@ -1,7 +1,7 @@
 // See render.h. On the GBA this whole file is ARM code in IWRAM (see gba.ld and the Makefile).
 //
 // Fixed-point conventions:
-//   world positions        Q16 map units (int32)
+//   world positions        Q16 map units (int32), y up, as Godot
 //   plane normals          Q30
 //   camera basis           Q14 (from the sine table)
 //   view-space positions   Q16, x right, y down, z forward
@@ -1782,15 +1782,15 @@ COLD void render(const camera & c, pixel * target) {
 #endif
 	}
 	cb = vh - cy;
-	cF[0] = (cyaw * cp) >> 14;
-	cF[1] = (sy * cp) >> 14;
-	cF[2] = sp;
-	cR[0] = sy;
-	cR[1] = -cyaw;
-	cR[2] = 0;
-	cD[0] = (cyaw * sp) >> 14;
-	cD[1] = (sy * sp) >> 14;
-	cD[2] = -cp;
+	cF[0] = -((sy * cp) >> 14);
+	cF[1] = sp;
+	cF[2] = -((cyaw * cp) >> 14);
+	cR[0] = cyaw;
+	cR[1] = 0;
+	cR[2] = -sy;
+	cD[0] = -((sy * sp) >> 14);
+	cD[1] = -cp;
+	cD[2] = -((cyaw * sp) >> 14);
 	int32_t frustum[5][3]; // world-space inward normals of the side planes, then the far plane
 	for (int i = 0; i < 3; i++) {
 		frustum[0][i] = cF[i] + cR[i]; // left:   z + x >= 0

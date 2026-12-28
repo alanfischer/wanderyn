@@ -46,7 +46,7 @@ constexpr int spots = 64;
 spot spot_of[spots];
 
 int leaf_at(const int32_t feet[3], int32_t up) {
-	const int32_t p[3] = { feet[0], feet[1], feet[2] + up };
+	const int32_t p[3] = { feet[0], feet[1] + up, feet[2] };
 	return renderer::point_leaf(p);
 }
 

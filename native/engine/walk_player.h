@@ -92,7 +92,7 @@ inline void eye_between(const pmove::player & p, const pmove::player & q, int32_
 		const int32_t d = q.origin[i].raw - p.origin[i].raw;
 		eye[i] = p.origin[i].raw + static_cast<int32_t>((static_cast<int64_t>(d) * a) >> 16);
 	}
-	eye[2] += pmove::eye_above_origin << 16;
+	eye[1] += pmove::eye_above_origin << 16;
 }
 
 // The player's ticks due in a frame: ticks every period, at most max_ticks in one frame (past that

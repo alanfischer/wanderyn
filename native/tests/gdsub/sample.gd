@@ -70,6 +70,12 @@ func run() -> void:
 	out_real((place - moved).length())
 	out_real((-place).distance_to(corner(2) + moved))
 	out_vec(Vector3.ZERO)
+	out_vec(Vector3.UP * 2.5 + Vector3.RIGHT - Vector3.FORWARD * 0.5)
+	out_vec(Vector3.DOWN + Vector3.LEFT + Vector3.BACK)
+	out_vec(Vector3(place.z, -moved.x, total))
+	out_real((place + moved).y)
+	if corner(2).y > place.x:
+		out_real(corner(3).z)
 	if count < 0:
 		out(1)
 	elif count == 21:

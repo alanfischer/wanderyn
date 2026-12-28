@@ -1,5 +1,5 @@
-// The direction of a vector across the map, 1024 to a turn as the renderer's yaw is: 0 along +x,
-// 256 along +y. Integer only: an octant, then atan t within it as 128 t + 44.5 t (1 - t) (in
+// The angle of a vector, 1024 to a turn: 0 along its first part, 256 along its second; and the yaw
+// that faces a way across the map (yaw_of). Integer only: an octant, then atan t within it as 128 t + 44.5 t (1 - t) (in
 // 1024ths of a turn), which is within a unit: plenty to pick a sprite's direction or turn
 // a soldier.
 #pragma once
@@ -46,3 +46,6 @@ inline int angle_of(int64_t dx, int64_t dy) {
 		a = 1024 - a;
 	return a & 1023;
 }
+
+// The yaw, as Godot's rotation.y, that faces (dx, dz): 0 along -z, 256 along -x.
+inline int yaw_of(int64_t dx, int64_t dz) { return angle_of(-dz, -dx); }

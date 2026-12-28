@@ -58,7 +58,7 @@ bool passed(int now, int was, int n) {
 }
 
 int64_t dist_units(const int32_t a[3], const int32_t b[3]) { // across the ground, map units, rounded down
-	const int64_t dx = (int64_t(a[0]) - b[0]) >> 16, dy = (int64_t(a[1]) - b[1]) >> 16;
+	const int64_t dx = (int64_t(a[0]) - b[0]) >> 16, dy = (int64_t(a[2]) - b[2]) >> 16;
 	const uint64_t n = uint64_t(dx * dx + dy * dy);
 	if (n >> 32) { // farther than 65536 units: not on these maps
 		uint64_t r = 0;
@@ -75,7 +75,7 @@ int64_t dist_units(const int32_t a[3], const int32_t b[3]) { // across the groun
 }
 // Actions that turn toward to and, if run, run at it once facing it.
 uint32_t steer(const game::autopilot & v, const int32_t to[3], bool run) {
-	const int want = angle_of(int64_t(to[0]) - v.eye[0], int64_t(to[1]) - v.eye[1]);
+	const int want = yaw_of(int64_t(to[0]) - v.eye[0], int64_t(to[2]) - v.eye[2]);
 	const int d = ((want - v.yaw + 512) & 1023) - 512; // -512 to 511
 	uint32_t a = 0;
 	if (d > near_yaw)
@@ -91,22 +91,22 @@ uint32_t steer(const game::autopilot & v, const int32_t to[3], bool run) {
 // the upper floor to the golem's hall, and across it to the portal. Map units; the autopilot runs
 // from one to the next.
 struct waypoint {
-	int16_t x, y;
+	int16_t x, z;
 };
-const waypoint to_crossbow[] = { { 68, -68 }, { -60, 60 }, { -12, 116 }, { -12, 468 }, { 84, 564 }, { 244, 692 },
-	                             { 588, 692 }, { 628, 660 }, { 908, 692 }, { 916, -364 }, { 796, -484 }, { 636, -484 },
-	                             { 340, -212 }, { 340, -140 }, { 468, -12 }, { 548, -12 }, { 612, 52 } };
-const waypoint to_golem[] = { { 548, -12 }, { 468, -12 }, { 340, -140 }, { 340, -1460 }, { 588, -1708 }, { 980, -1708 },
-	                          { 1108, -1580 }, { 1108, -996 }, { 1332, -772 }, { 1332, -724 }, { 1284, -676 },
-	                          { 1396, -556 }, { 1396, -308 }, { 1116, -28 }, { 1276, 132 }, { 1292, 268 },
-	                          { 1300, 340 }, { 1396, 436 }, { 1396, 500 }, { 1444, 548 }, { 1424, 680 } };
-const waypoint to_portal[] = { { 996, 996 }, { 1040, 1040 } };
+const waypoint to_crossbow[] = { { -68, -68 }, { 60, 60 }, { 12, 116 }, { 12, 468 }, { -84, 564 }, { -244, 692 },
+	                             { -588, 692 }, { -628, 660 }, { -908, 692 }, { -916, -364 }, { -796, -484 }, { -636, -484 },
+	                             { -340, -212 }, { -340, -140 }, { -468, -12 }, { -548, -12 }, { -612, 52 } };
+const waypoint to_golem[] = { { -548, -12 }, { -468, -12 }, { -340, -140 }, { -340, -1460 }, { -588, -1708 }, { -980, -1708 },
+	                          { -1108, -1580 }, { -1108, -996 }, { -1332, -772 }, { -1332, -724 }, { -1284, -676 },
+	                          { -1396, -556 }, { -1396, -308 }, { -1116, -28 }, { -1276, 132 }, { -1292, 268 },
+	                          { -1300, 340 }, { -1396, 436 }, { -1396, 500 }, { -1444, 548 }, { -1424, 680 } };
+const waypoint to_portal[] = { { -996, 996 }, { -1040, 1040 } };
 // The island's shack, from outside: in at its doorway on the south side, to the sword by its west
 // wall (the island BSP's standing hull, sliced at a walking height).
-const waypoint to_sword[] = { { -2560, 120 }, { -2580, 272 }, { -2672, 272 } };
-// The island's outpost, from the south: through the gap in its south wall (y -528, open for the
-// standing hull from x -2336 to -2212), not into the wall on the way to Jeff and Fred inside.
-const waypoint to_outpost[] = { { -2274, -620 }, { -2274, -470 } };
+const waypoint to_sword[] = { { 2560, 120 }, { 2580, 272 }, { 2672, 272 } };
+// The island's outpost, from the south: through the gap in its south wall (z -528, open for the
+// standing hull from x 2212 to 2336), not into the wall on the way to Jeff and Fred inside.
+const waypoint to_outpost[] = { { 2274, -620 }, { 2274, -470 } };
 const waypoint * route = nullptr;
 constexpr int max_taken = 8;
 const waypoint * taken[max_taken]; // the routes taken so far
@@ -124,14 +124,14 @@ const int32_t * along(const waypoint * r, int n, const int32_t eye[3]) {
 		route = r, route_len = n, route_at = 0;
 		int64_t best = INT64_MAX;
 		for (int i = 0; again && i < n; i++) {
-			const int64_t dx = r[i].x - (eye[0] >> 16), dy = r[i].y - (eye[1] >> 16);
+			const int64_t dx = r[i].x - (eye[0] >> 16), dy = r[i].z - (eye[2] >> 16);
 			if (dx * dx + dy * dy < best)
 				best = dx * dx + dy * dy, route_at = i;
 		}
 	}
 	for (;;) {
-		route_goal[0] = route[route_at].x << 16, route_goal[1] = route[route_at].y << 16, route_goal[2] = eye[2];
-		const int64_t dx = (int64_t(route_goal[0]) - eye[0]) >> 16, dy = (int64_t(route_goal[1]) - eye[1]) >> 16;
+		route_goal[0] = route[route_at].x << 16, route_goal[1] = eye[1], route_goal[2] = route[route_at].z << 16;
+		const int64_t dx = (int64_t(route_goal[0]) - eye[0]) >> 16, dy = (int64_t(route_goal[2]) - eye[2]) >> 16;
 		if (dx * dx + dy * dy > near_waypoint * near_waypoint || route_at == route_len - 1)
 			return route_goal;
 		route_at++;
@@ -142,7 +142,7 @@ const int32_t * along(const waypoint * r, int n, const int32_t eye[3]) {
 uint32_t tilt(const game::autopilot & v, const int32_t * to, int64_t d) {
 	int want = 0;
 	if (to) {
-		const int64_t up = (int64_t(to[0 + 2]) - v.eye[2]) >> 16;
+		const int64_t up = (int64_t(to[1]) - v.eye[1]) >> 16;
 		want = angle_of(d < 1 ? 1 : d, up);
 		want = ((want + 512) & 1023) - 512;
 	}
@@ -193,7 +193,7 @@ uint32_t actions(int frame_no) {
 	if (v.has_foe && v.held && !following_bob) {
 		const int64_t d = dist_units(v.eye, v.foe);
 		const bool bow = strcmp(v.held, "Crossbow") == 0;
-		const int64_t up = (int64_t(v.foe[2]) - v.eye[2]) >> 16;
+		const int64_t up = (int64_t(v.foe[1]) - v.eye[1]) >> 16;
 		// The golem can't be hurt till it has seen the player and roared: walk on till then.
 		const bool asleep = v.foe_golem && v.step < story::GOLEM_ROAR;
 		// A blow reaches 1.5 m from the player's chest (4 units under the eye) to the foe's.
@@ -206,7 +206,7 @@ uint32_t actions(int frame_no) {
 			// Up to it, but near it only once facing it: running while still turning, close in, went
 			// round and round it. Bodies touch at about 32 apart.
 			stop = bow ? 360 : 40;
-			const int want = angle_of(int64_t(v.foe[0]) - v.eye[0], int64_t(v.foe[1]) - v.eye[1]);
+			const int want = yaw_of(int64_t(v.foe[0]) - v.eye[0], int64_t(v.foe[2]) - v.eye[2]);
 			const int dd = ((want - v.yaw + 512) & 1023) - 512;
 			const bool close_in = !bow && d > stop && (d > 120 || (dd < 0 ? -dd : dd) < facing); // the crossbow: stand and shoot
 			uint32_t a = steer(v, v.foe, close_in);
@@ -245,8 +245,8 @@ uint32_t actions(int frame_no) {
 		}
 	}
 	fight_frames = 0;
-	if (!cathedral && goal && v.eye[1] < -540 * 65536 && goal[1] > -520 * 65536 && goal[0] > -2700 * 65536 &&
-	    goal[0] < -1900 * 65536) {
+	if (!cathedral && goal && v.eye[2] < -540 * 65536 && goal[2] > -520 * 65536 && goal[0] < 2700 * 65536 &&
+	    goal[0] > 1900 * 65536) {
 		goal = along(to_outpost, std::size(to_outpost), v.eye), stop = 0; // into the outpost by its gate
 	}
 	goal_name = name;

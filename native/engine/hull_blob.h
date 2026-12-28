@@ -19,7 +19,7 @@ using F = hop::fixed16;
 inline bool load_hulls(const uint8_t * blob, hopbsp::hull<F> out[4]) {
 	int32_t h[16];
 	memcpy(h, blob, sizeof h);
-	if (memcmp(blob, "HUL1", 4) != 0)
+	if (memcmp(blob, "HUL2", 4) != 0)
 		return false;
 	static_assert(sizeof(hopbsp::fixed_plane) == 20 && sizeof(hopbsp::aligned_clipnode) == 8, "the blob's record sizes");
 	for (int i = 0; i < 4; ++i) {

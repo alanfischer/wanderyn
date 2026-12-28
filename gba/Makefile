@@ -41,7 +41,9 @@ EXT       := ../extern
 HOP_GODOT ?= $(EXT)/hop-godot
 HOP       ?= $(HOP_GODOT)/extern/hop
 PMOVE     ?= $(EXT)/pmove-godot
-INC := -Isrc -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src
+# Godot's axes, y up, in hop's and pmove's headers too (their default is a BSP's, z up).
+AXES := -DHOPBSP_UP=1 -DPMOVE_UP=1
+INC := $(AXES) -Isrc -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
 # hop's fixed16 divide goes to the ARM routine in IWRAM (src/fixed16_gba.s), the same bits as
@@ -69,7 +71,7 @@ $(B)/tables.h: $(NT)/gen_tables.py | $(B)
 # The maps and their hulls, little-endian. The island keeps its margin of sea:
 # the ARM ground loop reads past the island's cells.
 $(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NE) $< -o $@
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(AXES) -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NE) $< -o $@
 
 $(B)/cathedral.bin: $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
@@ -196,7 +198,7 @@ $(B)/mgba_run: tools/mgba_run.c | $(B)
 	$(HOSTCC) -O2 -Wall $(MGBA_FLAGS) $< -o $@ -lmgba
 
 $(B)/walk_hash: $(NP)/walk_hash.cpp $(NE)/walk.cpp $(NE)/*.h $(NW)/player_config.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src \
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter $(AXES) -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src \
 		-I$(PMOVE)/src $(NP)/walk_hash.cpp $(NE)/walk.cpp -o $@
 
 check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash

@@ -26,7 +26,7 @@ constexpr int32_t body_feet = pmove::feet_below_origin << 16;
 
 inline void place(body & b, const int32_t feet[3]) {
 	for (int i = 0; i < 3; i++)
-		b.mover.origin[i] = pmove::F::from_raw(feet[i] + (i == 2 ? body_feet : 0));
+		b.mover.origin[i] = pmove::F::from_raw(feet[i] + (i == 1 ? body_feet : 0));
 }
 // Into world, standing at feet: again each time the world is made anew (walk::generation).
 inline void add(body & b, const walk_player::player_world & world, const int32_t feet[3]) {
@@ -42,7 +42,7 @@ inline void park(body & b) {
 	if (!b.in)
 		return;
 	pmove::player away = b.mover;
-	away.origin[2] = pmove::F::from_int(-30000);
+	away.origin[1] = pmove::F::from_int(-30000);
 	for (pmove::F & v : away.velocity)
 		v = pmove::F {};
 	b.world.place(away);
@@ -56,7 +56,7 @@ inline bool near(const int32_t p[3], const int32_t feet[3]) {
 	auto within = [&](int i, int32_t r) {
 		return static_cast<uint32_t>(p[i]) - static_cast<uint32_t>(feet[i]) + static_cast<uint32_t>(r - 1) < static_cast<uint32_t>(2 * r - 1);
 	};
-	return within(0, 2 * space::metre) && within(1, 2 * space::metre) && within(2, 3 * space::metre);
+	return within(0, 2 * space::metre) && within(2, 2 * space::metre) && within(1, 3 * space::metre);
 }
 
 // A tick of a body: pmove's ticks, 50 ms at most each, from feet with vel, wishing across
@@ -73,8 +73,8 @@ void move(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls,
 	if (!b.in)
 		return;
 	const bool still = !vel[0] && !vel[1] && !vel[2];
-	if (still && b.settled && b.mover.origin[0].raw == feet[0] && b.mover.origin[1].raw == feet[1] &&
-	    b.mover.origin[2].raw == feet[2] + body_feet && !crowded()) {
+	if (still && b.settled && b.mover.origin[0].raw == feet[0] && b.mover.origin[2].raw == feet[2] &&
+	    b.mover.origin[1].raw == feet[1] + body_feet && !crowded()) {
 		if (floor) // where its last tick left it, as that tick did
 			*floor = true;
 		if (wall)
@@ -85,12 +85,12 @@ void move(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls,
 	place(b, feet);
 	for (int i = 0; i < 3; i++)
 		b.mover.velocity[i] = F::from_raw(vel[i]);
-	const int64_t across = space::length(vel[0], vel[1]);
+	const int64_t across = space::length(vel[0], vel[2]);
 	pmove::command c;
 	c.sprint = true;
 	if (across > (1 << 16)) { // over a unit a second
 		c.wish[0] = F::from_raw(ratio16(vel[0], across));
-		c.wish[1] = F::from_raw(ratio16(vel[1], across));
+		c.wish[1] = F::from_raw(ratio16(vel[2], across));
 	}
 	pmove::config k = walk_player::config;
 	k.max_speed = F::from_raw(static_cast<int32_t>(across));
@@ -98,9 +98,9 @@ void move(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls,
 		k.gravity = F {};
 	// Up off the ground (a darkling's leap) is a jump: pmove keeps on the ground what rises
 	// slower than 180 units a second, as GoldSrc does, where Godot's floor lets it go.
-	if (vel[2] > space::metre && b.mover.on_ground) {
+	if (vel[1] > space::metre && b.mover.on_ground) {
 		c.jump = true;
-		k.jump_speed = F::from_raw(vel[2]);
+		k.jump_speed = F::from_raw(vel[1]);
 		b.mover.jump_held = false;
 	}
 	while (dt_ms) {
@@ -113,14 +113,14 @@ void move(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls,
 	}
 	for (int i = 0; i < 3; i++) {
 		vel[i] = b.mover.velocity[i].raw;
-		feet[i] = b.mover.origin[i].raw - (i == 2 ? body_feet : 0);
+		feet[i] = b.mover.origin[i].raw - (i == 1 ? body_feet : 0);
 	}
 	b.settled = still && b.mover.on_ground && !b.mover.in_water && !b.mover.waterjump_ticks && !vel[0] && !vel[1] &&
 	            !vel[2] && feet[0] == was[0] && feet[1] == was[1] && feet[2] == was[2];
 	if (floor)
 		*floor = b.mover.on_ground;
 	if (wall)
-		*wall = across > space::metre / 10 && 2 * space::length(vel[0], vel[1]) < across;
+		*wall = across > space::metre / 10 && 2 * space::length(vel[0], vel[2]) < across;
 }
 
 // Whether the line from a to b meets nothing of the level, the map or the ground: a ray at the

@@ -12,6 +12,10 @@ struct vec3 { // single precision, as Godot's Vector3 is
 		const float f = static_cast<float>(k);
 		return { x * f, y * f, z * f };
 	}
+	static vec3 make(double x, double y, double z) { return { float(x), float(y), float(z) }; }
+	double get_x() const { return x; }
+	double get_y() const { return y; }
+	double get_z() const { return z; }
 	double length() const { return __builtin_sqrtf(x * x + y * y + z * z); }
 	double distance_to(const vec3 & b) const { return (*this - b).length(); }
 };

@@ -132,7 +132,8 @@ def pack(index, heights, x0, y0, spacing, sky_index, seabed, grow_tool=None):
     sea_colour = int(index[heights <= lo + 0.5].flat[0]) if (heights <= lo + 0.5).any() else int(index[0, 0])
     cells = np.full((GRID, GRID), sea_colour | (water << 8), np.uint16)
     cells[MARGIN:MARGIN + size, MARGIN:MARGIN + size] = index.astype(np.uint16) | (hb << 8)
-    # The grid's corner: cell (0, 0) spans half a spacing either side of its sample.
+    # The grid's corner: cell (0, 0) spans half a spacing either side of its sample. In Godot's
+    # axes, as the rest of the blob: its columns run along -x, its rows along +z.
     cx = x0 - (MARGIN + 0.5) * spacing
     cy = y0 - (MARGIN + 0.5) * spacing
     q16 = lambda v: int(round(v * 65536))
@@ -141,7 +142,7 @@ def pack(index, heights, x0, y0, spacing, sky_index, seabed, grow_tool=None):
     fb = np.clip(np.round((seabed - floor_lo) / floor_step), 0, 255).astype(np.uint8)
     floor = np.zeros((GRID, GRID), np.uint8)  # the margin: the deepest water
     floor[MARGIN:MARGIN + size, MARGIN:MARGIN + size] = fb
-    head = struct.pack("<2iiiiiiiHBB", q16(cx), q16(cy), q16(spacing), round((1 << 24) / spacing),
+    head = struct.pack("<2iiiiiiiHBB", q16(-cx), q16(cy), q16(spacing), round((1 << 24) / spacing),
                        q16(lo), q16(step), q16(floor_lo), q16(floor_step), GRID, GRID.bit_length() - 1,
                        sky_index)
     section = head + cells.astype("<u2").tobytes() + floor.tobytes()
@@ -179,7 +180,7 @@ def finish(section, trim=False, order="<"):
         cells, floor = cells[keep].reshape(ISLAND, ISLAND), floor[keep].reshape(ISLAND, ISLAND)
         if (np.concatenate([cells[0], cells[-1], cells[:, 0], cells[:, -1]]) != sea).any():
             raise SystemExit("ground: the island's own rim is not all sea: off the grid can't be the sea")
-        head[0] += MARGIN * head[2]
+        head[0] -= MARGIN * head[2]
         head[1] += MARGIN * head[2]
         head[8] = ISLAND
         head[9] = ISLAND.bit_length() - 1

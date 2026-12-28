@@ -248,7 +248,7 @@ BSP's hulls a lite traceable, `src/hop_heightfield_lite_traceable.h` the ground,
 `src/hop_lite_level.h` the two as one. They moved there from here so Wizard Wars can have them.
 `../native/engine/lite_world.h` is only Wanderyn's wiring: the map's hulls, its ground's grids for each hull
 (`ground_trace::field_of`) and its water level, and the bound. What the level does:
-- **Units.** The simulator works in metres, z up, as the game does. In map units lite's rounded-edge
+- **Units.** The simulator works in metres, y up, as the game does. In map units lite's rounded-edge
   solve overflows fixed16: it squares a body's offset times its move, about 10⁶ for a body
   moving 20 units a tick. Metres to map units is a multiply by 40, exact.
 - **The BSP.** A mover is its box, and the hull is GoldSrc's pick by size, as hop-godot's
