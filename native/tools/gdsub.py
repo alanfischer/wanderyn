@@ -34,7 +34,13 @@ The subset, and its C++:
     in the subset; a real times or over a real isn't yet, because a host's real may be a plain
     integer with no idea where its point is.
 
-Anything outside the subset is an error, with the script's file and line: Vector3, arrays,
+    Vector3 is Host::vec, a type the host gives, as it gives real: Vector3.ZERO, + and - and
+    unary -, times a float, a.distance_to(b), a.length(). A host's vectors may have another scale
+    or another way up than Godot's, so a script can't reach one's x, y or z, nor make one from
+    three numbers: it works with those its host hands it. Host::vec needs those operators (vec *
+    real) and functions, and to start at zero.
+
+Anything outside the subset is an error, with the script's file and line: arrays,
 dictionaries, strings, signals, await, nodes. A host may take or give them later, as types of
 its own; the subset grows when a script needs it to.
 
@@ -48,7 +54,9 @@ the same name (`func f(x: float) -> bool: return body.f(x)`), as a game object's
 
 Its reals are thousandths (Host::lit(1.5) is 1500), so the brain is integer on every target, and
 the body is any type with the host's functions; a host function the script defines itself is
-left to the script.
+left to the script. Where there are Vector3s, the build says what they are too:
+
+    template <typename Body, typename Vec> using brain = Script<host<Body, Vec>>;
 """
 import argparse
 import os
@@ -667,7 +675,9 @@ def statement_of(c, path, number, lines):
 
 # --- types and C++ ----------------------------------------------------------------------------
 
-INT, BOOL, REAL, VOID = "int", "bool", "float", "void"
+INT, BOOL, REAL, VOID, VEC = "int", "bool", "float", "void", "Vector3"
+# What a Vector3 can be asked: its parameters' types and its result's.
+VEC_FUNCS = {"distance_to": ([VEC], REAL), "length": ([], REAL)}
 
 
 class Writer:
@@ -689,6 +699,8 @@ class Writer:
         self.scopes = []
         self.ret = None
         self.cls = class_name(script, path)
+        # Whether the C++ names Host::vec: the script does (ctype), or the host --forward writes.
+        self.vecs = forward and any(VEC in [f.ret] + [p for _, p in f.params] for f in self.host_funcs.values())
 
     def fail(self, node, msg):
         raise Error(f"{self.path}:{node.line}: {msg}")
@@ -705,12 +717,15 @@ class Writer:
             return "real"
         if t == VOID:
             return "void"
+        if t == VEC:
+            self.vecs = True
+            return "vec"
         if t in self.enums:
             return t
         self.fail(node, f"{t} is not a type in the subset")
 
     def type_of_name(self, t, node):
-        if t in (INT, BOOL, REAL, VOID) or t in self.enums:
+        if t in (INT, BOOL, REAL, VOID, VEC) or t in self.enums:
             return t
         if t == "Variant" or t is None:
             return None
@@ -747,16 +762,24 @@ class Writer:
                 if e.name not in [v for v, _ in en.values]:
                     self.fail(e, f"{en.name} has no {e.name}")
                 return f"{en.name}::{e.name}", en.name
-            if e.obj.kind == "name":
-                self.expr(e.obj)  # not declared: says so
+            if e.obj.kind == "name" and e.obj.name == VEC:
+                if e.name != "ZERO":
+                    self.fail(e, f"Vector3.{e.name} is not in the subset: its host may have another way up")
+                self.vecs = True
+                return "vec {}", VEC
+            if e.obj.kind != "name" or e.obj.name not in self.enums:
+                if self.expr(e.obj)[1] == VEC:  # not declared: says so
+                    if e.name in VEC_FUNCS:
+                        self.fail(e, f"call {e.name}()")
+                    self.fail(e, f"a Vector3's {e.name} is not in the subset: its host may have another way up")
             self.fail(e, "only an enum's values are reached with a dot")
         if k == "call":
             return self.call(e)
         if k == "neg":
             a, t = self.expr(e.a)
-            if t not in (INT, REAL):
+            if t not in (INT, REAL, VEC):
                 self.fail(e, "minus what?")
-            return f"-{a}", t
+            return f"-{self.paren(e.a, a)}", t
         if k == "not":
             a, t = self.expr(e.a)
             self.need_bool(e, t)
@@ -804,11 +827,21 @@ class Writer:
             return f"{pa} {op} {pb}", BOOL
         if op in ("==", "!=", "<", "<=", ">", ">="):
             ok = at == bt or {at, bt} <= {INT, REAL} or (at in self.enums and bt == INT) or (bt in self.enums and at == INT)
-            if not ok:
+            if not ok or at == VEC:
                 self.fail(e, f"can't compare {at} with {bt}")
             if {at, bt} == {INT, REAL}:
                 self.fail(e, "compare a float with a float: write the int as a float")
             return f"{pa} {op} {pb}", BOOL
+        if VEC in (at, bt):
+            if op in ("+", "-") and at == bt:
+                return f"{pa} {op} {pb}", VEC
+            if op == "*" and REAL in (at, bt):  # the vector first, for Host::vec's one operator
+                if at == VEC:
+                    return f"{pa} * {pb}", VEC
+                return f"{self.paren(e.b, b, op)} * {self.paren(e.a, a, op, right=True)}", VEC
+            if op == "*" and INT in (at, bt):
+                self.fail(e, "a Vector3 times a float: write the int as a float")
+            self.fail(e, f"no {op} for {at} and {bt} in the subset")
         if at in self.enums or bt in self.enums or BOOL in (at, bt):
             self.fail(e, f"no {op} for {at} and {bt}")
         if at == INT and bt == INT:
@@ -830,6 +863,10 @@ class Writer:
             if e.args:
                 self.fail(e, "size() takes nothing")
             return f"{e.fn.obj.name}_size", INT
+        if e.fn.kind == "attr" and not (e.fn.obj.kind == "name" and (e.fn.obj.name in self.enums or e.fn.obj.name == VEC)):
+            return self.vec_call(e)
+        if e.fn.kind == "name" and e.fn.name == VEC:
+            self.fail(e, "making a Vector3 of numbers is not in the subset: its host may have another way up")
         if e.fn.kind != "name":
             self.fail(e, "call a function of the script or its host")
         n = e.fn.name
@@ -852,6 +889,25 @@ class Writer:
         if ret is None:
             self.fail(e, f"{n}() gives a {f.ret}, which is not in the subset")
         return f"{prefix}{self.cname(n)}({', '.join(args)})", ret
+
+    def vec_call(self, e):
+        """a.distance_to(b): a function of a Vector3's."""
+        n = e.fn.name
+        obj, t = self.expr(e.fn.obj)
+        if t != VEC or n not in VEC_FUNCS:
+            self.fail(e, f"a {t}'s {n}() is not in the subset")
+        want, ret = VEC_FUNCS[n]
+        if len(e.args) != len(want):
+            self.fail(e, f"{n}() takes {len(want)} argument(s)")
+        args = []
+        for arg, w in zip(e.args, want):
+            text, at = self.expr(arg)
+            if at != w:
+                self.fail(e, f"{n}() takes a {w}, not {at}")
+            args.append(text)
+        if e.fn.obj.kind in ("bin", "neg"):
+            obj = f"({obj})"
+        return f"{obj}.{n}({', '.join(args)})", ret
 
     # Statements, as lines of C++.
     def block(self, body, depth, out, locals_=None):
@@ -914,9 +970,12 @@ class Writer:
                     self.fail(st, f"{n} is {t}, not {vt}")
             else:
                 fake = Node("bin", st.line, op=st.op[0], a=Node("name", st.line, name=n), b=st.value)
-                _, rt = self.binary(fake)
+                whole, rt = self.binary(fake)
                 if rt != t:
                     self.fail(st, f"{n} {st.op} gives a {rt}")
+                if t == VEC:  # Host::vec needs no operators of its own for these
+                    out.append(f"{pad}{self.cname(n)} = {whole};{self.tail(st)}")
+                    return
             out.append(f"{pad}{self.cname(n)} {st.op} {v};{self.tail(st)}")
         elif k == "expr":
             v, _ = self.expr(st.value)
@@ -1042,7 +1101,7 @@ class Writer:
                 if vdecl.type is None:
                     self.fail(vdecl, f"give {vdecl.name} a type or a value")
                 t = self.type_of_name(vdecl.type, vdecl)
-                v = {INT: "0", BOOL: "false", REAL: "Host::lit(0.0)"}.get(t, f"static_cast<{t}>(0)")
+                v = {INT: "0", BOOL: "false", REAL: "Host::lit(0.0)", VEC: "vec {}"}.get(t, f"static_cast<{t}>(0)")
             else:
                 v, t = self.expr(vdecl.value)
                 if vdecl.type:
@@ -1091,7 +1150,8 @@ class Writer:
             "",
         ]
         body = top + [f"template <typename Host> struct {self.cls} : Host {{",
-                      "\tusing real = typename Host::real;",
+                      "\tusing real = typename Host::real;"] + (
+                          ["\tusing vec = typename Host::vec;"] if self.vecs else []) + [
                       "\tusing Host::Host;",
                       ""] + members + ["};", ""] + (self.forwarder(host_rel) if self.forward else []) + [
                           f"}} // namespace {self.ns}", ""]
@@ -1102,9 +1162,11 @@ class Writer:
         same name. Its floats are thousandths (metres as millimetres, seconds as milliseconds)."""
         out = [f"// The host, as {host_rel}: each function hands on to the body",
                "// by the same name. The script's floats are thousandths here: metres as millimetres,",
-               "// seconds as milliseconds.",
-               "template <typename Body> struct host {",
-               "\tusing real = int32_t;",
+               "// seconds as milliseconds."]
+        if self.vecs:
+            out += ["// Its Vector3s are Vec, whose real is this one."]
+        out += [f"template <typename Body{', typename Vec' if self.vecs else ''}> struct host {{",
+               "\tusing real = int32_t;"] + (["\tusing vec = Vec;"] if self.vecs else []) + [
                "\tstatic constexpr real lit(double v) { return static_cast<real>(v * 1000 + (v < 0 ? -0.5 : 0.5)); }",
                "",
                "\tBody * body = nullptr;",
@@ -1126,15 +1188,16 @@ class Writer:
             call = f"body->{self.cname(f.name)}({', '.join(args)})"
             out.append(f"\t{self.ctype(ret, f)} {self.cname(f.name)}({', '.join(params)}) {{ "
                        f"{'return ' if ret != VOID else ''}{call}; }}")
-        out += ["};", "", f"// The script on a body: {self.cls}<host<Body>>.",
-                f"template <typename Body> using brain = {self.cls}<host<Body>>;", ""]
+        of = "Body, Vec" if self.vecs else "Body"
+        out += ["};", "", f"// The script on a body: {self.cls}<host<{of}>>.",
+                f"template <{', '.join('typename ' + t for t in of.split(', '))}> using brain = {self.cls}<host<{of}>>;", ""]
         return out
 
 
 def host_type(t):
     """A host function's parameter or result, as the subset sees it: the host may take an int
     where the script passes an enum."""
-    return {"int": INT, "bool": BOOL, "float": REAL, "void": VOID}.get(t)
+    return {"int": INT, "bool": BOOL, "float": REAL, "void": VOID, "Vector3": VEC}.get(t)
 
 
 def compatible(want, got, enums):

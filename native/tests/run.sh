@@ -14,7 +14,7 @@
 #     must say the same as the C++;
 #   - the game objects' brains the same way (the darkling's, scripts/darkling/darkling_brain.gd,
 #     the golem's, scripts/golem/golem_brain.gd,
-#     and scripts/brains/' pickup, weapon and health): their C++ (native/wanderyn/*_gen.h) up to date,
+#     and scripts/brains/' pickup, weapon, health and crossbow): their C++ (native/wanderyn/*_gen.h) up to date,
 #     and each scenario in brains/ and FUZZ random ones (brain_fuzz.py) through it and, with
 #     Godot, through the GDScript, on a body that does as each scenario says it senses;
 #   - the engine (native/engine) compiles with nothing of a game's but a player_config.h, so that
@@ -69,7 +69,7 @@ gdsub_brain() { # script namespace
 }
 gdsub_brain scripts/darkling/darkling_brain.gd darkling
 gdsub_brain scripts/golem/golem_brain.gd golem
-for b in pickup weapon health; do
+for b in pickup weapon health crossbow; do
     gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
 done
 "$cxx" "${flags[@]}" -I"$root/native/wanderyn" "$here/brain_trace.cpp" -o "$out/brain_trace"
@@ -148,4 +148,4 @@ if [ "$fails" -gt 0 ]; then
     exit 1
 fi
 echo "story: ${#scenarios[@]} scenarios and $fuzz random ones say the same, through $played"
-echo "brains (darkling, golem, pickup, weapon, health): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"
+echo "brains (darkling, golem, pickup, weapon, health, crossbow): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"

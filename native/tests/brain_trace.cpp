@@ -8,7 +8,7 @@
 //   brain_trace out_dir scenario.scenario...
 //
 // A scenario names its brain first ("brain darkling", "brain golem", "brain pickup", "brain
-// weapon", "brain health"). The brains' floats are thousandths here, as on the calculator.
+// weapon", "brain health", "brain crossbow"). The brains' floats are thousandths here, as on the calculator.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +16,9 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
+#include "crossbow_gen.h"
 #include "darkling_gen.h"
 #include "golem_gen.h"
 #include "health_gen.h"
@@ -31,6 +33,21 @@ std::string text_of(int32_t v) {
 	snprintf(buf, sizeof buf, "%.3f", v / 1000.0);
 	return buf;
 }
+
+// A Vector3, in thousandths.
+struct vec {
+	int32_t x = 0, y = 0, z = 0;
+	vec operator+(const vec & b) const { return { x + b.x, y + b.y, z + b.z }; }
+	vec operator-(const vec & b) const { return { x - b.x, y - b.y, z - b.z }; }
+	vec operator-() const { return { -x, -y, -z }; }
+	vec operator*(int32_t k) const {
+		return { static_cast<int32_t>(int64_t(x) * k / 1000), static_cast<int32_t>(int64_t(y) * k / 1000),
+			     static_cast<int32_t>(int64_t(z) * k / 1000) };
+	}
+	int32_t length() const { return static_cast<int32_t>(sqrt(double(x) * x + double(y) * y + double(z) * z)); }
+	int32_t distance_to(const vec & b) const { return (*this - b).length(); }
+};
+std::string text_of(const vec & v) { return text_of(v.x) + " " + text_of(v.y) + " " + text_of(v.z); }
 
 // Every brain's body at once: what it senses, as the scenario sets it (thousandths: a flag set
 // to 1 is 1000), and what it did, written down.
@@ -87,6 +104,20 @@ struct body {
 	void reappear() { note("reappear"); }
 	// The weapon's (and strike, above).
 	void swing() { note("swing"); }
+	// The crossbow's: who there is (struck: 1 for the one it met).
+	struct target {
+		vec at;
+		bool here, struck;
+	};
+	std::vector<target> targets_;
+	void launch(const vec & from, const vec & velocity) { note("launch " + text_of(from) + " at " + text_of(velocity)); }
+	int32_t targets() { return static_cast<int32_t>(targets_.size()); }
+	bool target_here(int32_t i) { return targets_[i].here; }
+	vec target_at(int32_t i) { return targets_[i].at; }
+	bool struck(int32_t i) { return targets_[i].struck; }
+	void hurt(int32_t i, real damage) { note("hurt " + std::to_string(i) + " " + text_of(damage)); }
+	void vanish() { note("vanish"); }
+	void explode(const vec & at) { note("explode " + text_of(at)); }
 	// The health's.
 	void hit() { note("hit"); }
 	void die() { note("die"); }
@@ -105,13 +136,15 @@ bool play(const char * path, FILE * out) {
 	pickup::brain<body> grab;
 	weapon::brain<body> blow;
 	health::brain<body> life;
-	mind.body = boss.body = grab.body = blow.body = life.body = &b;
+	crossbow::brain<body, vec> shot;
+	mind.body = boss.body = grab.body = blow.body = life.body = shot.body = &b;
 	std::string kind;
 	char line[256];
 	bool ok = true;
 	while (ok && fgets(line, sizeof line, f)) {
-		char w[3][64] = {};
-		const int n = sscanf(line, "%63s %63s %63s", w[0], w[1], w[2]);
+		char w[7][64] = {};
+		const int n = sscanf(line, "%63s %63s %63s %63s %63s %63s %63s", w[0], w[1], w[2], w[3], w[4], w[5], w[6]);
+		auto vec_at = [&](int i) { return vec { thousandths(w[i]), thousandths(w[i + 1]), thousandths(w[i + 2]) }; };
 		if (n <= 0 || w[0][0] == '#')
 			continue;
 		const std::string c = w[0];
@@ -124,6 +157,10 @@ bool play(const char * path, FILE * out) {
 				life.health = v;
 			else
 				b.sense[w[1]] = v;
+		} else if (c == "nobody") {
+			b.targets_.clear();
+		} else if (c == "target" && n == 6) { // where, whether it's there, whether it's the one struck
+			b.targets_.push_back({ vec_at(1), w[4][0] == '1', w[5][0] == '1' });
 		} else if (kind == "darkling") {
 			if (c == "start") {
 				mind.start(strcmp(w[1], "sky") == 0);
@@ -158,6 +195,12 @@ bool play(const char * path, FILE * out) {
 				grab.think(thousandths(w[1]));
 			else if (c == "think" && kind == "health")
 				life.think(thousandths(w[1]));
+			else if (c == "think" && kind == "crossbow")
+				shot.think(thousandths(w[1]));
+			else if (c == "fire" && n == 7)
+				shot.fire(vec_at(1), vec_at(4));
+			else if (c == "met" && n == 4)
+				shot.met(vec_at(1));
 			else if (c == "touched")
 				said = grab.touched() ? " -> 1" : " -> 0";
 			else if (c == "taken")
@@ -178,6 +221,8 @@ bool play(const char * path, FILE * out) {
 				        " respawn " + text_of(grab.respawn_wait);
 			else if (kind == "weapon")
 				state = std::string("busy ") + (blow.busy ? "1" : "0");
+			else if (kind == "crossbow")
+				state = std::string("flying ") + (shot.flying ? "1" : "0") + " age " + text_of(shot.age);
 			else
 				state = "health " + text_of(life.health) + " dead " + (life.dead ? "1" : "0") + " cooldown " + text_of(life.cooldown);
 			if (ok)

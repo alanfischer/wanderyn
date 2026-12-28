@@ -18,6 +18,7 @@
 
 #include "angle.h"
 #include "caption.h"
+#include "crossbow_gen.h"
 #include "darkling_gen.h"
 #include "draw_list.h"
 #include "floor.h"
@@ -29,6 +30,7 @@
 #include "pickup_gen.h"
 #include "shots.h"
 #include "space.h"
+#include "vec.h"
 #include "sprites.h"
 #include "story.h"
 #include "walk_player.h"
@@ -72,7 +74,7 @@ struct prop {
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
 	const char * weapon = nullptr; // "Oar", "Sword" or "Crossbow": the player picks it up
-	int32_t damage = 0; // a weapon's blow or bolt, thousandths (sword.tscn's 2, oar.tscn's 1, crossbow.gd's 4)
+	int32_t damage = 0; // a weapon's blow, thousandths (sword.tscn's 2, oar.tscn's 1)
 	uint32_t swing_ms = 0; // how long a use lasts
 	bool shoots = false; // the crossbow: its blow is a bolt (troupe::fire)
 	int held_sheet = -1; // a weapon's, as the player holds it: on the screen
@@ -98,7 +100,7 @@ constexpr int max_props = 48;
 // And its sheet as the player holds it (render_sprites.gd's held weapons, drawn on the screen).
 struct weapon_kind {
 	const char * kind;
-	int32_t damage; // thousandths
+	int32_t damage; // a blow's, thousandths; a shooter's is its shot's own (crossbow_brain.gd)
 	uint32_t swing_ms;
 	bool shoots;
 	const char * held;
@@ -106,20 +108,36 @@ struct weapon_kind {
 constexpr weapon_kind weapon_kinds[] = {
 	{ "Oar", 1000, 500, false, "Heldoar" },
 	{ "Sword", 2000, 500, false, "Heldsword" },
-	{ "Crossbow", 4000, 483, true, "Heldbow" },
+	{ "Crossbow", 0, 483, true, "Heldbow" },
 };
 
-// A crossbow bolt (crossbow.gd's arrow), or a rock the golem throws (golem.gd's): straight, with
-// no gravity, until it meets the level or a body, or five seconds pass; then its burst (a bolt's)
-// or puff of smoke (a rock's) shows a while.
+// A crossbow bolt (scripts/bolt.gd's body here), or a rock the golem throws (golem.gd's): straight,
+// with no gravity, until it meets the level or a body, or five seconds pass; then its burst (a
+// bolt's) or puff of smoke (a rock's) shows a while. What a bolt does is its brain's
+// (scripts/brains/crossbow_brain.gd); whom it can hurt, a number each, are the darklings, then the
+// soldiers, then the golem (troupe::target).
 struct bolt : shots::shot {
-	int32_t damage = 0; // thousandths, the crossbow's
+	using real = int32_t; // the brain's: thousandths
 	bool rock = false; // the golem's: it hurts nobody here (the game's player has no health)
+	bool golem_struck = false; // it met the golem's height, taller than its body (troupe::step_bolts)
+	troupe * world = nullptr;
+	crossbow::brain<bolt, space::vec> mind; // a bolt's
+
+	void launch(const space::vec & from, const space::vec & velocity) {
+		from.onto(pos);
+		velocity.onto(vel);
+	}
+	int32_t targets() const;
+	bool target_here(int32_t i) const;
+	space::vec target_at(int32_t i) const;
+	bool struck(int32_t i) const;
+	void hurt(int32_t i, real damage);
+	void vanish() { flying = false; }
+	void explode(const space::vec &) {} // shots.h shows its burst
 };
 constexpr int max_bolts = 8;
-constexpr int32_t bolt_speed = 25 * metre; // crossbow.gd's 25 m/s
-constexpr int32_t bolt_splash = metre * 4 / 5; // crossbow.gd's 0.8 m: the original's 32 unit box
-constexpr uint32_t bolt_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
+constexpr int32_t rock_speed = 25 * metre; // golem.gd's 25 m/s
+constexpr uint32_t rock_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
 
 // A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
 // along the torch's +Z (its sprite's row 0), in Q16 map units.
@@ -771,6 +789,7 @@ public:
 private:
 	friend struct darkling_body;
 	friend struct golem_body;
+	friend struct bolt;
 	soldier cast_[story::actors];
 	prop props_[max_props];
 	int num_props_ = 0;
@@ -861,18 +880,15 @@ private:
 			hits_++;
 	}
 
-	// The crossbow's shot (crossbow.gd's _fire_arrow): a bolt from a tenth of a metre ahead of the
-	// eye, along the look, at 25 m/s.
+	// The crossbow's shot: a bolt from the eye, along the look.
 	void fire() {
 		const int32_t across = cos1024(aim_pitch_);
-		const int32_t dir[3] = { mul(across, cos1024(aim_yaw_)), mul(across, sin1024(aim_yaw_)), sin1024(aim_pitch_) };
 		bolt & b = shots::free_of(bolts_);
-		b.damage = props_[held_].damage;
-		for (int i = 0; i < 3; i++) {
-			b.pos[i] = aim_eye_[i] + mul(metre / 10, dir[i]);
-			b.vel[i] = mul(bolt_speed, dir[i]);
-		}
+		b.world = this;
+		b.mind.body = &b;
 		hits_ = 0;
+		b.mind.fire(space::vec::of(aim_eye_), { mul(metre, mul(across, cos1024(aim_yaw_))),
+		                                        mul(metre, mul(across, sin1024(aim_yaw_))), mul(metre, sin1024(aim_pitch_)) });
 	}
 
 	// The golem's throw (golem.gd's _spawn_rock): a rock from its hand (2.5 m up, a metre behind
@@ -897,7 +913,7 @@ private:
 		b.pos[1] = g.pos[1] - mul(metre, fy) - mul(metre / 2, fx);
 		b.pos[2] = g.pos[2] + metre * 5 / 2;
 		for (int i = 0; i < 3; i++)
-			b.vel[i] = static_cast<int32_t>(d[i] * bolt_speed / l);
+			b.vel[i] = static_cast<int32_t>(d[i] * rock_speed / l);
 	}
 
 	// Each bolt or rock flies on, stopped by the first thing it meets, the level or a body: a
@@ -905,46 +921,43 @@ private:
 	// bolt meets the golem's whole height, taller than its body's box.
 	void step_bolts(uint32_t dt_ms) {
 		for (bolt & b : bolts_) {
-			walk_player::player_world * through = b.rock ? (golem_.physical.in ? &golem_.physical.world : nullptr) : world_;
-			bool golem_struck = false;
+			if (b.rock) {
+				walk_player::player_world * const through = golem_.physical.in ? &golem_.physical.world : nullptr;
+				shots::step(b, dt_ms, rock_life_ms, smoke_ms, through, [](const int32_t *, int32_t *) { return false; });
+				continue;
+			}
+			b.golem_struck = false;
 			auto meets_golem = [&](const int32_t from[3], int32_t to[3]) {
-				if (b.rock || !golem_.here || golem_.life.dead)
+				if (!golem_.here || golem_.life.dead)
 					return false;
 				constexpr int32_t slack = 2 << 16; // a little wider than its body, which may have stopped the trace
 				const int32_t lo[3] = { golem_.pos[0] - golem_half - slack, golem_.pos[1] - golem_half - slack, golem_.pos[2] - slack };
 				const int32_t hi[3] = { golem_.pos[0] + golem_half + slack, golem_.pos[1] + golem_half + slack,
 					                    golem_.pos[2] + golem_height + slack };
-				return golem_struck = space::segment_box(from, to, lo, hi, to);
+				return b.golem_struck = space::segment_box(from, to, lo, hi, to);
 			};
-			if (shots::step(b, dt_ms, bolt_life_ms, b.rock ? smoke_ms : burst_ms, through, meets_golem) && !b.rock)
-				burst(b.pos, b.damage, golem_struck);
+			if (shots::step(b, dt_ms, UINT32_MAX, burst_ms, world_, meets_golem)) // its life is its brain's
+				b.mind.met(space::vec::of(b.pos));
+			else if (b.flying)
+				b.mind.think(static_cast<int32_t>(dt_ms));
 		}
 	}
 
-	// Where a bolt stopped (crossbow.gd's _on_arrow_hit): whoever it struck is hurt, and every
-	// other darkling and soldier whose feet are within the splash too. Each body a box over its
-	// feet (place_mover's), so the one whose box the bolt is at is the one it struck; the golem,
-	// struck when the bolt met its height (step_bolts).
-	void burst(const int32_t at[3], int32_t damage, bool golem_struck) {
-		auto struck = [&](const int32_t feet[3]) {
-			constexpr int32_t half = 16 << 16, height = 72 << 16, slack = 2 << 16; // hull 1's box
-			return at[0] - feet[0] < half + slack && feet[0] - at[0] < half + slack && at[1] - feet[1] < half + slack &&
-			       feet[1] - at[1] < half + slack && at[2] > feet[2] - slack && at[2] < feet[2] + height + slack;
-		};
-		auto hurt = [&](const int32_t feet[3], auto & life) {
-			if (!life.dead && (struck(feet) || distance(feet, at, false) <= bolt_splash) && life.hurt(damage))
-				hits_++;
-		};
-		for (int i = 0; i < num_darklings_; i++) {
+	// Whom a bolt can hurt (bolt::targets): target i, as with(feet, life, here), or for the golem,
+	// whose roar may turn a blow, golem().
+	template <class With, class Golem>
+	auto target(int i, With with, Golem golem) {
+		if (i < num_darklings_) {
 			darkling_body & d = darklings_[i];
-			if (d.here && !d.hidden)
-				hurt(d.pos, d.life);
+			return with(d.pos, d.life, d.here && !d.hidden);
 		}
-		for (int a = story::BOB; a < story::actors; a++)
-			if (cast_[a].here)
-				hurt(cast_[a].pos, cast_[a].life);
-		if (golem_.here && (golem_struck || distance(golem_.pos, at, false) <= bolt_splash) && hurt_golem(damage))
-			hits_++;
+		i -= num_darklings_;
+		constexpr int soldiers = story::actors - story::BOB;
+		if (i < soldiers) {
+			soldier & s = cast_[story::BOB + i];
+			return with(s.pos, s.life, s.here);
+		}
+		return golem();
 	}
 
 	// A blow or bolt on the golem: none lands till its roar is over (golem.gd's take_damage).
@@ -1276,6 +1289,36 @@ inline void darkling_body::hurt_target(real reach) {
 	world->feet_of(target, t);
 	if (distance(pos, t, false) * 1000 < int64_t(reach) * metre)
 		world->hurt(target);
+}
+
+// A bolt's body, as scripts/bolt.gd's functions of the same names.
+
+inline int32_t bolt::targets() const { return world->num_darklings_ + (story::actors - story::BOB) + 1; }
+
+inline bool bolt::target_here(int32_t i) const {
+	return world->target(i, [](const int32_t *, auto & life, bool here) { return here && !life.dead; },
+	                     [&] { return world->golem_.here && !world->golem_.life.dead; });
+}
+
+inline space::vec bolt::target_at(int32_t i) const {
+	return world->target(i, [](const int32_t * feet, auto &, bool) { return space::vec::of(feet); },
+	                     [&] { return space::vec::of(world->golem_.pos); });
+}
+
+// Each body is a box over its feet (mover.h's), so the one whose box the bolt stopped at is the
+// one it struck; the golem, struck when the bolt met its height.
+inline bool bolt::struck(int32_t i) const {
+	return world->target(i, [&](const int32_t * feet, auto &, bool) {
+		constexpr int32_t half = 16 << 16, height = 72 << 16, slack = 2 << 16; // hull 1's box
+		return pos[0] - feet[0] < half + slack && feet[0] - pos[0] < half + slack && pos[1] - feet[1] < half + slack &&
+		       feet[1] - pos[1] < half + slack && pos[2] > feet[2] - slack && pos[2] < feet[2] + height + slack;
+	}, [&] { return golem_struck; });
+}
+
+inline void bolt::hurt(int32_t i, real damage) {
+	if (world->target(i, [&](const int32_t *, auto & life, bool) { return life.hurt(damage); },
+	                  [&] { return world->hurt_golem(damage); }))
+		world->hits_++;
 }
 
 // The golem's body, as scripts/golem.gd's functions of the same names.

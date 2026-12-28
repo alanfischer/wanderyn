@@ -3,12 +3,28 @@
 #include <stdint.h>
 #include <stdio.h>
 
+struct vec3 { // single precision, as Godot's Vector3 is
+	float x = 0, y = 0, z = 0;
+	vec3 operator+(const vec3 & b) const { return { x + b.x, y + b.y, z + b.z }; }
+	vec3 operator-(const vec3 & b) const { return { x - b.x, y - b.y, z - b.z }; }
+	vec3 operator-() const { return { -x, -y, -z }; }
+	vec3 operator*(double k) const {
+		const float f = static_cast<float>(k);
+		return { x * f, y * f, z * f };
+	}
+	double length() const { return __builtin_sqrtf(x * x + y * y + z * z); }
+	double distance_to(const vec3 & b) const { return (*this - b).length(); }
+};
+
 struct host {
 	using real = double;
+	using vec = vec3;
 	static constexpr real lit(double x) { return x; }
 
 	void out(int32_t x) { printf("%d\n", x); }
 	void out_real(real x) { printf("%.4f\n", x); }
+	void out_vec(vec v) { printf("%.4f %.4f %.4f\n", v.x, v.y, v.z); }
+	vec corner(int32_t k) { return { k * 0.5f, 4.0f - k, k * k * 0.25f }; }
 	void out_bool(bool b) { printf("%s\n", b ? "true" : "false"); }
 };
 
