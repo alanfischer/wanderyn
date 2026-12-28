@@ -2,7 +2,7 @@
 
 The game the fx-CG50 runs ([../cg50](../cg50/README.md)), on the GBA: the same code
 ([../native](../native/README.md)'s `game.cpp`), on the GBA's side of `platform.h`
-(`src/platform_gba.cpp`). It starts on the island at the lifeboat, as the Godot game does; Bob,
+(`../extern/lite-godot/gba/platform_gba.cpp`). It starts on the island at the lifeboat, as the Godot game does; Bob,
 Jeff and Fred play their part of the story there, and at the island's north end, down the hole at
 the foot of the stone tower, the story takes the player into the cathedral. Walk (pmove's
 movement, hop::lite's collision against the maps' hulls and the island's ground) or fly.
@@ -40,7 +40,7 @@ make demo     # the whole game played by the autopilot in mGBA, recorded with it
 
 `make demo` (`tools/demo.sh [OUT.mp4]`) builds `build/demo.gba`, the ROM played by the autopilot
 the calculator simulator's `make demo` plays by (`../native/wanderyn/autopilot.h`), on the GBA's own
-clock (`src/demo_gba.h`), and `tools/mgba_run.c` records it as a capture card would: every screen
+clock (`src/demo_gba.h`), and `../extern/lite-godot/gba/mgba_run.c` records it as a capture card would: every screen
 mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
 GBA plays it, at the frame rate it shows (about 11 fps on average), music and voices and all: some
 three and a quarter minutes, made in under a minute. The autopilot gives the keys of each of the
@@ -52,7 +52,7 @@ logs, and how much of the run the autopilot took (about 2%).
 `make check` builds `build/check.gba`, the same ROM with its keys from a script and a clock that
 moves 1/30 s a frame (`src/check_gba.h`): the calculator simulator's scripts and clock
 (`cg50/sim/main.cpp`: the walk, the story, the props, the darklings and the golem, one after the other), on the GBA's
-buttons, so the game plays out the same. `tools/mgba_run.c` runs it in libmgba and saves the frames
+buttons, so the game plays out the same. `../extern/lite-godot/gba/mgba_run.c` runs it in libmgba and saves the frames
 it marks: `build/check.png` (the walk), `build/story.png`, `build/props.png`, `build/fight.png` and `build/end.png`. It checks that the
 walk's hash on each map, which the ROM logs, is the PC's (`../extern/lite-godot/pc/walk_hash.cpp`), that the
 story took the player into the cathedral, and that the story's steps are the simulator's
@@ -66,7 +66,7 @@ in emulators. Copy `build/wanderyn.gba` to the flash cart.
 ## Sound
 
 The music and the soldiers' lines are the game's own recordings, played from the cartridge
-(`src/sound_gba.h`). `tools/sound.py` turns each into 8-bit samples, 10,512 a second, one channel,
+(`../extern/lite-godot/gba/sound_gba.h`). `../extern/lite-godot/gba/sound.py` turns each into 8-bit samples, 10,512 a second, one channel,
 by ffmpeg, made loud for the GBA's small speaker: without the bass it can't play, compressed, and
 turned up into a limiter to −9 dB on average. They go into the resource pack as `music_island`, `music_cathedral`,
 `music_battle`, `music_fallen` and `bobLine1` to `jeffLine7`. Each map starts its music (as
@@ -107,7 +107,7 @@ FULL a frame fills a page, so it waits for its page to be shown before drawing o
 
 The game hands its sprites to the platform before it renders the frame (`sprites_ahead`), as on
 the calculator, and the GBA draws them into the frame once the renderer is done (`frame_drawn`),
-before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
+before the HUD, so the HUD's text is on top (`../extern/lite-godot/gba/sprites_gba.h`).
 
 - **Hidden by walls.** The renderer walks the map front to back and keeps, for each row, the runs
   nothing has covered yet. The GBA asks it to call back when the walk reaches the leaf a sprite
@@ -140,7 +140,7 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
 IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 225 KB of its 256 KB (31 KB free; each link prints what is used). The
+(`../extern/lite-godot/gba/gba.ld`): about 225 KB of its 256 KB (31 KB free; each link prints what is used). The
 renderer's arrays with an entry for each face, node and leaf are as big as the ROM's maps need
 (lite-godot's `tools/map_limits.py`), so they grow with the maps and no more. 80 KB of it is for the textures, which
 are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
@@ -156,18 +156,18 @@ here is the GBA's own:
 
 | Path | What |
 |---|---|
-| `src/platform_gba.cpp` | the GBA's side of `platform.h` (mode 4's pages and palette, the views, the buttons, the clock, the texture RAM, the resource pack), and `main()` |
-| `src/sprites_gba.*` | the sprites: their masks from the renderer's walk, their colours matched to the map's, drawn into the frame |
+| `../extern/lite-godot/gba/platform_gba.cpp` | the GBA's side of `platform.h` (mode 4's pages and palette, the views, the buttons, the clock, the texture RAM, the resource pack), and `main()` |
+| `../extern/lite-godot/gba/sprites_gba.*` | the sprites: their masks from the renderer's walk, their colours matched to the map's, drawn into the frame |
 | `src/check_gba.h` | the check's scripts, clock and walk hashes (`make check`) |
 | `src/demo_gba.h`, `tools/demo.sh` | the demo: the autopilot's game, every frame saved, as a video (`make demo`) |
 | `src/gamedata.S` | the maps, their hulls and the resource pack with the sprites, in the cartridge |
-| `src/crt0.s`, `gba.ld`, `gba.h` | start-up, memory map, registers, timers, mGBA's log and the stack check |
-| `src/span_arm.s` | the perspective span in ARM (the C in `render.cpp` draws the same, on the PC) |
-| `src/ground_arm.s` | the island's ground columns in ARM: see [ISLAND.md](ISLAND.md) |
-| `src/fixed16_gba.*`, `fixed16_sqrt.h` | hop's fixed-point divide (and square root and multiply) in ARM, in IWRAM, the same bits as hop's own |
-| `tools/mgba_run.c` | runs a ROM in libmgba: prints its log, saves the frames it marks |
+| `../extern/lite-godot/gba/crt0.s`, `gba.ld`, `gba.h` | start-up, memory map, registers, timers, mGBA's log and the stack check |
+| `../extern/lite-godot/gba/span_arm.s` | the perspective span in ARM (the C in `render.cpp` draws the same, on the PC) |
+| `../extern/lite-godot/gba/ground_arm.s` | the island's ground columns in ARM: see [ISLAND.md](ISLAND.md) |
+| `../extern/lite-godot/gba/fixed16_gba.*`, `fixed16_sqrt.h` | hop's fixed-point divide (and square root and multiply) in ARM, in IWRAM, the same bits as hop's own |
+| `../extern/lite-godot/gba/mgba_run.c` | runs a ROM in libmgba: prints its log, saves the frames it marks |
 | `tools/story_steps.txt` | the story's steps in the simulator's run, for the check |
-| `tools/gbaheader.py` | header title and checksum, for emulators |
+| `../extern/lite-godot/gba/gbaheader.py` | header title and checksum, for emulators |
 | `.clang-format` | hop's, unchanged |
 
 How the pieces were built and measured, with the benchmark ROMs since removed for this one:

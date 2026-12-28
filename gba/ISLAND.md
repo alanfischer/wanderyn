@@ -102,13 +102,13 @@ So the fort's BSP, at about 720K cycles a frame, is the island's next bottleneck
   cell is a 16-bit word: colour index, and height in 8-bit steps.
 - **Undrawn.** Palette index 0 is kept for "undrawn": nothing in the textures or the ground maps
   to it, and on screen it is black.
-- **The seabed.** A second, byte-a-cell grid keeps the true height under the water, for walking.
+- **The seabed.** The true height under the water, for walking, is in the hulls' grids (below).
 - **Sky.** With ground, the map's sky faces are dropped. The sky is one colour, `--sky-rgb`.
 - **Cameras.** The benchmark's cameras go on land spots from the grid.
 
-The blob's ground section is 768 KB. The island ROM is 1.3 MB.
+The blob's ground section, with the hulls' grids, is 1.2 MB.
 
-### The renderer (`../extern/lite-godot/src/ground.cpp`, `src/ground_arm.s`)
+### The renderer (`../extern/lite-godot/src/ground.cpp`, `../extern/lite-godot/gba/ground_arm.s`)
 
 - **BSP first.** The BSP renderer runs as before, except that it leaves its gaps at 0 rather
   than filling them with fog.
@@ -144,7 +144,7 @@ The blob's ground section is 768 KB. The island ROM is 1.3 MB.
   and never sinks into a slope. `../extern/lite-godot/tools/grow_ground.cpp` bakes a grid for each hull into the blob,
   with the same header: hull 0's is the floor itself, for points; hull 1's (and 3's), a player's
   16-unit half width, two points a cell; hull 2's, 32 units, one point a cell. Heights are exact
-  whole steps of the floor's step over the points a cell, 622 KB of ROM for the three.
+  whole steps of the floor's step over the points a cell, 719 KB of ROM for the three.
 - **What it costs.** About what the old point sweep did: 6,538 cycles a sweep on average (6,603
   median, 10,604 worst), against hop's triangle box at 399,867 (`make hf-bench`). The two agree on
   hit or miss in 399 of 400 moves, with the same fractions.

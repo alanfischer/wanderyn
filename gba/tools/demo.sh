@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A video of the whole game played on the GBA, in mGBA, with its sound: the demo ROM
 # (build/demo.gba, GBA_DEMO) plays it by the autopilot the PC simulator's `play` mode plays it by
-# (../native/wanderyn/autopilot.h), on the GBA's own clock (src/demo_gba.h), and tools/mgba_run.c
+# (../native/wanderyn/autopilot.h), on the GBA's own clock (src/demo_gba.h), and lite-godot's mgba_run.c
 # records every screen at the GBA's 59.73 a second and all the sound, as a capture card would.
 #
 #   tools/demo.sh [OUT.mp4]        (from gba; `make demo` runs it)
