@@ -140,7 +140,7 @@ bool place(const screen & to, int s, const int32_t feet[3], placed & out) {
 	// The feet and the cell's size, in Q16 screen pixels: the renderer's projection, then the
 	// frame's scaling onto the screen. One division, 1/z (2^48 / z, under 2^28), the rest by it:
 	// a 64-bit division is slow on these CPUs (1400 cycles on the GBA's). It is div16's 2^46 / z
-	// and then the last two bits by hand, which div16's fast case (sprites.h) can do.
+	// and then the last two bits by hand, which div16's fast case (angle.h) can do.
 	const int fy = renderer::focal_rows();
 	int64_t r = div16(int64_t(1) << 30, z) * 4;
 	for (int64_t rest = ((int64_t(1) << 46) - r / 4 * z) * 4; rest >= z; rest -= z)

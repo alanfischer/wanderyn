@@ -1,5 +1,5 @@
-/* GBA memory map. IWRAM (32 KB, 32-bit, no wait states) is the renderer's: its hot code (render.o,
-   ARM, and every .iwram section) and the variables of render.o and ground.o that they don't put in
+/* GBA memory map. IWRAM (32 KB, 32-bit, no wait states) is the renderer's: its hot code (render.o
+   and hull_walk.o, ARM, and every .iwram section) and the variables of render.o and ground.o that they don't put in
    EWRAM themselves. Every other variable (the game's, the walk's, the sprites', the libraries')
    goes to EWRAM (256 KB, 16-bit), and the rest of the code and data stays in the cartridge. */
 OUTPUT_FORMAT("elf32-littlearm")
@@ -16,7 +16,7 @@ SECTIONS {
     .text : {
         KEEP(*(.crt0))
         *(.rom_text .rom_text.*)
-        *(EXCLUDE_FILE(*render.o) .text EXCLUDE_FILE(*render.o) .text.*)
+        *(EXCLUDE_FILE(*render.o *hull_walk.o) .text EXCLUDE_FILE(*render.o *hull_walk.o) .text.*)
         *(.glue_7 .glue_7t .v4_bx .vfp11_veneer)
         . = ALIGN(4);
     } > rom
@@ -34,6 +34,7 @@ SECTIONS {
     .iwram : AT(__iwram_lma) {
         __iwram_start = .;
         *render.o(.text .text.*)
+        *hull_walk.o(.text .text.*)
         *(.iwram .iwram.* .iwram_data)
         *render.o(.data .data.*)
         *ground.o(.data .data.*)

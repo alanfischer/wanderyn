@@ -60,6 +60,10 @@ int width = 120;
 uint16_t zbuf[max_cells];
 static bool depth_on; // this frame: the map has ground or sprites are wanted, so the BSP keeps depth
 static bool depth_wanted; // keep_depth()
+#else
+alignas(4) uint8_t near_w[(max_rows + 3) / 4 * near_stride] EWRAM_BSS;
+uint8_t far_w EWRAM_BSS;
+static bool near_on; // this frame: the map has ground
 #endif
 
 frame_stats stats;
@@ -80,13 +84,14 @@ static uint32_t prof_last;
 
 namespace {
 
-#ifdef MAP_LIMITS // max_faces, max_nodes and max_leaves, for a build with its maps in it (the GBA's)
+#ifdef MAP_LIMITS // max_faces, max_nodes, max_leaves and max_textures, for a build with its maps in it (the GBA's)
 #include MAP_LIMITS
 #else
 // Sized for every Wizard Wars map (the largest, ww_varrock, has 10,174 nodes and 6,616 leaves).
 constexpr int max_faces = 16384;
 constexpr int max_nodes = 10240;
 constexpr int max_leaves = 8192;
+constexpr int max_textures = 1024;
 #endif
 constexpr int vcache_size = 4096; // transformed vertices, by index modulo this: a power of two
 constexpr int max_gaps = 12; // undrawn runs a scanline can hold
@@ -139,17 +144,27 @@ uint8_t fog_bin_level[max_fog_bins + 1];
 int32_t recip_tab[257] IWRAM_DATA;
 int32_t inv_len[seg_len] IWRAM_DATA; // 65536 / n
 
-// Per frame. A byte a stamp keeps big maps' stamps small; every 255 frames they are all cleared.
+// Per frame. A byte a stamp keeps big maps' stamps small; each is cleared when its count comes round.
 uint8_t frame;
 uint8_t leaf_frame[max_leaves] EWRAM_BSS;
 uint8_t node_frame[max_nodes] EWRAM_BSS;
+uint8_t vis_frame; // leaf_frame's and node_frame's stamp: a new one when the camera's leaf changes
+int vis_leaf EWRAM_BSS; // the leaf they are marked for, -1 none
 uint8_t face_frame[max_faces] EWRAM_BSS;
+#ifndef RENDER_DEPTH
+// The depth past which each face is not drawn, in 16 map units, 255 never: where its longest side
+// is under speck_halves half pixels, or its next longest (sides along the axes) under hair_halves.
+// Far off, a wooden tower is a hundred such faces, each most of a face's work for a pixel or none.
+constexpr int speck_halves = 8, hair_halves = 2, gone_bits = 4;
+uint8_t face_gone[max_faces] EWRAM_BSS;
+#endif
 // Bit n: node n is worth an occlusion test. A test costs a few hundred cycles and nearly always
 // fails, so only nodes with enough faces below them to repay it are tested.
 #ifndef OCC_MIN_FACES
 #define OCC_MIN_FACES 32
 #endif
 uint8_t occ_worth[max_nodes / 8] EWRAM_BSS;
+uint8_t occ_wait EWRAM_BSS; // frames left without occlusion tests (box_occluded)
 uint8_t leaf_watch[max_leaves / 8] EWRAM_BSS; // bit l: call leaf_reached when the walk reaches leaf l
 
 // A vertex transformed this frame. A map can have more vertices than the cache has room for
@@ -165,8 +180,6 @@ view_vert vcache[vcache_size] EWRAM_BSS;
 
 int32_t cam[3]; // Q16
 int32_t cR[3], cD[3], cF[3]; // Q14 right, down, forward
-int32_t frustum[5][3]; // world-space inward normals of the side planes, then the far plane
-int64_t far_d; // the far plane's distance from the camera, in frustum's units
 int32_t cam_view[3]; // the camera in view space, Q16
 int32_t aR[3], aD[3], aF[3]; // |basis|, to bound a box's extent in view space
 
@@ -178,7 +191,7 @@ struct scanline {
 };
 scanline lines[max_rows] IWRAM_DATA;
 int lines_left;
-bool drew; // anything drawn yet this frame
+bool occ_on; // something is drawn this frame, and occlusion tests are on (occ_wait)
 
 // A face's edges per row: the first pixel column at or right of the edge. 16 bits, for EWRAM's
 // 16-bit bus.
@@ -295,6 +308,9 @@ struct active_face {
 	// The depth (see render.h) at (x, y), times 256: wa x + wb y + wc.
 	int32_t wa, wb;
 	int64_t wc;
+#else
+	bool flat; // flat_size or less: setup_flat
+	int near_row; // from this row on, there can be ground nearer than some of it
 #endif
 #ifdef RENDER_LIGHT
 	const map::light_map * lm; // its lightmap, or null: cmap is its one row
@@ -321,7 +337,7 @@ inline int32_t mul_hi(int32_t a, int32_t b) { return static_cast<int32_t>((stati
 
 // The fog level at view depth z (Q16, at least near_z, so sh >= 48): g 2^16 / z - c, with
 // 1 / z = r / 2^sh.
-NOINLINE int fog_level_z(int32_t z) {
+COLD int fog_level_z(int32_t z) {
 	int sh;
 	int32_t r = recip_call(static_cast<uint32_t>(z), &sh);
 	return fog_level((mul_hi(fog_g, r) >> (sh - 48)) - fog_c);
@@ -365,18 +381,31 @@ inline int32_t face_plane(active_face & F, int32_t * np) {
 // r / 2^sh, k / dp is m / 2^(sh - 17) with m = k r >> 17, under 2^31. With sh - 17 under 32 (dp
 // under 4 units: the camera all but in the face's plane, so seeing it edge on), the face takes
 // its far end's fog throughout instead.
-COLD void setup_fog(active_face & F, int32_t dp) {
+//
+// over_z: 7680 k / z (k under 2^17) over the plane of F at dp, as out[0] x + out[1] y + out[2];
+// false if edge on.
+NOINLINE bool over_z(const active_face & F, int32_t dp, uint32_t k, int32_t (&out)[3]) {
 	int sh;
-	int32_t r = recip_call(static_cast<uint32_t>(dp), &sh);
-	int32_t m = static_cast<int32_t>((static_cast<uint64_t>(fog_k) * static_cast<uint32_t>(r)) >> 17);
-	int s = sh - 17 - 32;
-	if (s < 0) {
+	const int32_t r = recip_call(static_cast<uint32_t>(dp), &sh);
+	const int32_t m = static_cast<int32_t>((static_cast<uint64_t>(k) * static_cast<uint32_t>(r)) >> 17);
+	const int s = sh - 17 - 32;
+	if (s < 0)
+		return false;
+	out[0] = mul_hi(F.qa, m) >> s;
+	out[1] = mul_hi(F.qb, m) >> s;
+	out[2] = mul_hi(F.qc, m) >> s;
+	return true;
+}
+
+COLD void setup_fog(active_face & F, int32_t dp) {
+	int32_t p[3];
+	if (!over_z(F, dp, fog_k, p)) {
 		F.mode &= ~mode_fog;
 		return;
 	}
-	F.fa = mul_hi(F.qa, m) >> s;
-	F.fb = mul_hi(F.qb, m) >> s;
-	F.fc = (mul_hi(F.qc, m) >> s) - fog_c;
+	F.fa = p[0];
+	F.fb = p[1];
+	F.fc = p[2] - fog_c;
 }
 
 // The same for an affine face, which has no use for its plane otherwise.
@@ -422,9 +451,44 @@ NOINLINE void write_depth(const active_face & F, int y, int x0, int x1) {
 		*d++ = static_cast<uint16_t>(v < 0 ? 0 : v > 65535 ? 65535 : v);
 	}
 }
+#else
+// The face write_near last wrote: near_k / z at (x, y) is p[0] x + p[1] y + p[2], Q12; edge on, it
+// counts as near.
+struct near_face_of {
+	const map::face * f; // null: none yet this frame
+	int32_t p[3];
+} near_face;
+
+NOINLINE void setup_near(const map::face * f) {
+	active_face T;
+	T.f = near_face.f = f;
+	int32_t np[3];
+	const int32_t dp = face_plane(T, np);
+	if (!over_z(T, dp, (near_k << 12) / 7680, near_face.p)) {
+		near_face.p[0] = near_face.p[1] = 0;
+		near_face.p[2] = 255 << 12;
+	}
+}
+
+// near_w's cells for [x0, x1) of row y, which the ground can reach (active_face::near_row).
+NOINLINE void write_near(const map::face * f, int y, int x0, int x1) {
+	if (near_face.f != f)
+		setup_near(f);
+	const int32_t a = near_face.p[0];
+	int32_t w = lin(a, x0, near_face.p[1], y, near_face.p[2]) + (1 << 12);
+	uint8_t * d = near_w + (y >> 2) * near_stride + (x0 >> 2);
+	uint8_t * const end = near_w + (y >> 2) * near_stride + ((x1 - 1) >> 2) + 1;
+	int low = far_w;
+	for (; d < end; d++, w += 4 * a) {
+		const int v = w < 1 << 12 ? 1 : w >= 255 << 12 ? 255 : w >> 12;
+		*d = static_cast<uint8_t>(v);
+		low = v < low ? v : low;
+	}
+	far_w = static_cast<uint8_t>(low);
+}
 #endif
 
-NOINLINE void setup_face(active_face & F) {
+COLD void setup_face(active_face & F) {
 	const map::face & f = *F.f;
 	int32_t np[3];
 	int32_t dp = face_plane(F, np);
@@ -751,7 +815,7 @@ COLD void draw_span_fog_runs(active_face & F, int y, int x0, int x1, int last) {
 
 // The fog value is linear along the span, so if the first and last segments' fog is the same,
 // so is every segment's. Mostly it is.
-NOINLINE void draw_span_fog(active_face & F, int y, int x0, int x1) {
+COLD void draw_span_fog(active_face & F, int y, int x0, int x1) {
 	const int last = x0 + ((x1 - x0 - 1) & ~(seg_len - 1)); // the last segment's start
 	int level = seg_fog(F, y, x0, x1);
 	if (seg_fog(F, y, last, x1) == level)
@@ -809,6 +873,74 @@ bool fit_plane(const screen_pos * p, const int32_t * val, int32_t * A, int32_t *
 	                 (static_cast<int64_t>(*A) * (p[0].x - 32768) + static_cast<int64_t>(*B) * (p[0].y - 32768)) >> 16);
 	return true;
 }
+
+#ifndef RENDER_DEPTH
+// A face this few pixels across, each way, is drawn in its texture's average colour: near enough at
+// that size, and most of what a small face costs is setting its texture up.
+constexpr int flat_size = 8;
+uint8_t flat_texel[max_textures] EWRAM_BSS; // by texture: a palette index
+
+COLD void find_flat_texels(int count) {
+	for (int t = 0; t < count; t++) {
+		const uint8_t * p = texdata + textures[t].offset;
+		uint32_t sum[3] = {};
+		for (int i = 0; i < 64 * 64; i += 3) {
+			const uint16_t c = pal[p[i]];
+			for (int k = 0; k < 3; k++)
+				sum[k] += (c >> (5 * k)) & 31;
+		}
+		int32_t mean[3]; // times 8
+		for (int k = 0; k < 3; k++)
+			mean[k] = static_cast<int32_t>(sum[k] / 171);
+		uint32_t best = ~0u;
+		for (int i = 1; i < 256; i++) { // not 0: undrawn
+			uint32_t d = 0;
+			for (int k = 0; k < 3; k++) {
+				const int32_t e = mean[k] - ((pal[i] >> (5 * k)) & 31) * 8;
+				d += static_cast<uint32_t>(e * e);
+			}
+			if (d < best) {
+				best = d;
+				flat_texel[t] = static_cast<uint8_t>(i);
+			}
+		}
+	}
+}
+
+COLD void find_gone_depths() {
+	for (int i = 0; i < num_faces; i++) {
+		const uint16_t * fv = faceverts + faces[i].firstvert;
+		int32_t most = 0, next = 0;
+		for (int a = 0; a < 3; a++) {
+			int32_t lo = INT32_MAX, hi = INT32_MIN;
+			for (int k = 0; k < faces[i].numverts; k++) {
+				const int32_t c = verts[fv[k] * 3 + a] >> 16;
+				lo = c < lo ? c : lo;
+				hi = c > hi ? c : hi;
+			}
+			const int32_t side = hi - lo + 1;
+			next = side > most ? most : side > next ? side : next;
+			most = side > most ? side : most;
+		}
+		const int32_t speck = most * 2 * focal_x() / speck_halves, hair = next * 2 * focal_x() / hair_halves;
+		int32_t z = speck < hair ? speck : hair;
+		z >>= gone_bits;
+		face_gone[i] = static_cast<uint8_t>(z < 254 ? z : 255);
+	}
+}
+
+COLD void setup_flat(active_face & F) {
+	const map::face & f = *F.f;
+	F.mode = mode_affine;
+	F.au = F.bu = F.cu = F.av = F.bv = F.cv = 0;
+	F.duv = 0;
+	F.tex = &flat_texel[f.tex];
+	F.cmap = cmap_for(F.level, f.light);
+	F.ready = true;
+	stats.faces_drawn++;
+	stats.faces_affine++;
+}
+#endif
 
 NOINLINE bool setup_affine(active_face & F, int n) {
 	const map::face & f = *F.f;
@@ -871,6 +1003,11 @@ inline void cover(active_face & F, int y, int a, int b) {
 		int s = a > gs ? a : gs, e = b < ge ? b : ge;
 		TICK(prof_cover);
 		if (!F.ready) {
+#ifndef RENDER_DEPTH
+			if (F.flat)
+				setup_flat(F);
+			else
+#endif
 			if (!(F.mode & mode_affine) || !setup_affine(F, F.n)) {
 				F.mode &= ~mode_affine;
 				setup_face(F);
@@ -880,7 +1017,7 @@ inline void cover(active_face & F, int y, int a, int b) {
 				setup_depth(F);
 #endif
 			TICK(prof_setup);
-			drew = true;
+			occ_on = !occ_wait;
 		}
 #ifdef RENDER_LIGHT
 		if (F.lm && !(F.mode & mode_fog))
@@ -896,6 +1033,9 @@ inline void cover(active_face & F, int y, int a, int b) {
 #ifdef RENDER_DEPTH
 		if (depth_on)
 			write_depth(F, y, s, e);
+#else
+		if (y >= F.near_row)
+			write_near(F.f, y, s, e);
 #endif
 		if (profile_built && profile) { // counted only when profiling: this is hot
 			stats.spans++;
@@ -1027,8 +1167,8 @@ void transform(int vi, view_vert & out) {
 	out.z = ((q[0] * cF[0] + q[1] * cF[1] + q[2] * cF[2]) >> 2) - cam_view[2];
 	// Outside which clip planes (bit k: plane_dist(k) < 0), written out: as a loop over
 	// plane_dist the compiler keeps the switch.
-	int64_t z = out.z, zy = static_cast<int64_t>(cy) * out.z, zb = static_cast<int64_t>(cb) * out.z,
-	        yy = static_cast<int64_t>(fy) * out.y;
+	// In 32 bits, the rows' planes less 8 bits of the depths: |z| and |y| are under 2^14 units.
+	const int32_t z = out.z, zy = cy * (out.z >> 8), zb = cb * (out.z >> 8), yy = fy * (out.y >> 8);
 	uint8_t o = (out.z < near_z) | (z + out.x < 0) << 1 | (z - out.x < 0) << 2 | (zy + yy < 0) << 3 | (zb < yy) << 4 |
 	            (out.z > far_z) << 5;
 	out.out = o;
@@ -1099,23 +1239,23 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 		n = max_poly;
 	uint8_t all = 0xFF, any = 0;
 	const uint16_t * fv = faceverts + f.firstvert;
+#ifndef RENDER_DEPTH
+	if (view_vertex(fv[0]).z >> (16 + gone_bits) > face_gone[fi]) // a speck or a hair, by its first vertex's depth
+		return;
+#endif
 	for (int k = 0; k < n; k++) {
 		const view_vert & v = view_vertex(fv[k]);
-		all &= v.out;
-		any |= v.out;
+		const uint8_t out = v.out;
+		all &= out;
+		any |= out;
+		sv[k].x = v.sx; // valid if no vertex is out
+		sv[k].y = v.sy;
 	}
 	if (all) {
 		TICK(prof_face);
 		return;
 	} // wholly outside one plane
-	if (!any) {
-		for (int k = 0; k < n; k++) {
-			const view_vert & v = view_vertex(fv[k]);
-			sv[k].x = v.sx;
-			sv[k].y = v.sy;
-			pv[k] = { v.x, v.y, v.z };
-		}
-	} else {
+	if (any) {
 		view_pos(&buf)[2][max_poly] = clipbuf;
 		for (int k = 0; k < n; k++) {
 			const view_vert & v = view_vertex(fv[k]);
@@ -1138,23 +1278,17 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 			pv[k] = c;
 		}
 	}
-	int32_t zmin = pv[0].z, zmax = pv[0].z;
+	int32_t ymin = sv[0].y, ymax = ymin, xmin = sv[0].x, xmax = xmin;
 	for (int k = 1; k < n; k++) {
-		if (pv[k].z < zmin)
-			zmin = pv[k].z;
-		if (pv[k].z > zmax)
-			zmax = pv[k].z;
-	}
-	int32_t ymin = sv[0].y, ymax = sv[0].y, xmin = sv[0].x, xmax = sv[0].x;
-	for (int k = 1; k < n; k++) {
-		if (sv[k].y < ymin)
-			ymin = sv[k].y;
-		if (sv[k].y > ymax)
-			ymax = sv[k].y;
-		if (sv[k].x < xmin)
-			xmin = sv[k].x;
-		if (sv[k].x > xmax)
-			xmax = sv[k].x;
+		const int32_t x = sv[k].x, y = sv[k].y;
+		if (y < ymin)
+			ymin = y;
+		if (y > ymax)
+			ymax = y;
+		if (x < xmin)
+			xmin = x;
+		if (x > xmax)
+			xmax = x;
 	}
 	int ys = (ymin + 32767) >> 16, ye = (ymax + 32767) >> 16;
 	if (ys < 0)
@@ -1162,13 +1296,25 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 	if (ye > vh)
 		ye = vh;
 	TICK(prof_face);
-	if (ys >= ye)
+	if (ys >= ye || (xmin + 32767) >> 16 >= (xmax + 32767) >> 16) // between rows, or columns: no pixel's centre
 		return;
 	// Skip the edge walk if every row it touches is already drawn under its bounds.
 	int y = first_open_row(ys, ye, (xmin >> 16) - 1, (xmax >> 16) + 2);
 	if (y == ye) {
 		TICK(prof_cover);
 		return;
+	}
+	if (!any) // it may draw: its view positions, which most faces never need
+		for (int k = 0; k < n; k++) {
+			const view_vert & v = vcache[fv[k] & (vcache_size - 1)];
+			pv[k] = { v.x, v.y, v.z };
+		}
+	int32_t zmin = pv[0].z, zmax = zmin;
+	for (int k = 1; k < n; k++) {
+		if (pv[k].z < zmin)
+			zmin = pv[k].z;
+		if (pv[k].z > zmax)
+			zmax = pv[k].z;
 	}
 	for (int k = 0; k < n; k++)
 		edge(sv[k], sv[k + 1 == n ? 0 : k + 1]);
@@ -1199,74 +1345,115 @@ NOINLINE void draw_face(int fi) { // not inlined: walk recurses
 		if ((zmin > fog_start_z ? fog_level_z(zmin) : 0) != F.level)
 			F.mode |= mode_fog;
 	}
+#ifndef RENDER_DEPTH
+	F.flat = xmax - xmin <= flat_size << 16 && ymax - ymin <= flat_size << 16;
+	F.near_row = near_on ? ground::reach(zmax) : max_rows;
+#endif
 	cover_rows(F, y, ye);
 	TICK(prof_cover);
 }
 
 // --- the tree -------------------------------------------------------------------------------
 
-COLD int leaf_at(const int32_t pos[3]) {
+// The side of plane p that pos (Q16) is on: 0 in front.
+COLD int side_exactly(const map::plane & p, const int32_t pos[3]) {
+	const int64_t d = ((static_cast<int64_t>(p.n[0]) * pos[0] + static_cast<int64_t>(p.n[1]) * pos[1] +
+	                    static_cast<int64_t>(p.n[2]) * pos[2]) >>
+	                   30) -
+	                  p.dist;
+	return d >= 0 ? 0 : 1;
+}
+
+// In 32 bits (n Q12, pos Q4: good to 6 units on a map 8,192 across), and exactly if it is close.
+inline int side_of(const map::plane & p, const int32_t pos[3]) {
+	const int32_t d =
+	    (p.n[0] >> 18) * (pos[0] >> 12) + (p.n[1] >> 18) * (pos[1] >> 12) + (p.n[2] >> 18) * (pos[2] >> 12) - p.dist;
+	return d > 8 << 16 ? 0 : d < -(8 << 16) ? 1 : side_exactly(p, pos);
+}
+
+NOINLINE int leaf_at(const int32_t pos[3]) {
 	int n = 0;
 	while (n >= 0) {
 		const map::node & nd = nodes[n];
-		const map::plane & p = planes[nd.plane];
-		int64_t d = ((static_cast<int64_t>(p.n[0]) * pos[0] + static_cast<int64_t>(p.n[1]) * pos[1] +
-		              static_cast<int64_t>(p.n[2]) * pos[2]) >>
-		             30) -
-		            p.dist;
-		n = nd.children[d >= 0 ? 0 : 1];
+		n = nd.children[side_of(planes[nd.plane], pos)];
 	}
 	return ~n;
 }
 
-void mark_leaf(int l) {
-	leaf_frame[l] = frame;
+COLD void mark_leaf(int l) {
+	leaf_frame[l] = vis_frame;
 	int p = static_cast<uint16_t>(leaves[l].parent);
-	while (p != 0xFFFF && p < num_nodes && node_frame[p] != frame) {
-		node_frame[p] = frame;
+	while (p != 0xFFFF && p < num_nodes && node_frame[p] != vis_frame) {
+		node_frame[p] = vis_frame;
 		p = nodes[p].parent;
 	}
 }
 
-NOINLINE void mark_visible(int camleaf) {
+// Marks what the camera's leaf can see, if it isn't marked already.
+COLD void mark_visible(int camleaf) {
+	if (camleaf == vis_leaf)
+		return;
+	vis_leaf = camleaf;
+	if (++vis_frame == 0) {
+		memset(leaf_frame, 0, num_leaves);
+		memset(node_frame, 0, num_nodes);
+		vis_frame = 1;
+	}
 	if (camleaf == 0 || leaves[camleaf].visofs < 0) {
 		for (int l = 1; l < num_leaves; l++)
 			mark_leaf(l);
-		stats.leaves_visible = num_leaves - 1;
 		return;
 	}
 	const uint8_t * row = vis + leaves[camleaf].visofs;
-	int count = 0;
-	for (int l = 1; l < num_leaves; l++) {
-		if (row[(l - 1) >> 3] & (1 << ((l - 1) & 7))) {
+	for (int l = 1; l < num_leaves; l++)
+		if (row[(l - 1) >> 3] & (1 << ((l - 1) & 7)))
 			mark_leaf(l);
-			count++;
-		}
-	}
-	if (leaf_frame[camleaf] != frame) {
+	if (leaf_frame[camleaf] != vis_frame)
 		mark_leaf(camleaf);
-		count++;
-	}
-	stats.leaves_visible = count;
 }
 
-// Test the box against the frustum's planes in mask (bit k: plane k; 4 is the far plane).
-// Returns -1 if it is wholly outside one of them, else mask without the planes it is wholly
-// inside: those need no test for anything inside the box.
-int box_culled(const int16_t * mins, const int16_t * maxs, int mask) {
-	for (int k = 0; mask >> k; k++) {
+// The frustum's planes for boxes, whose corners are whole map units within 4,096: normals to 16
+// bits, so that a corner's distance fits in 32, in units of 2^-14 or so. Rounding a normal moves
+// a distance by under a unit: slack, which the tests allow for.
+struct box_plane {
+	int32_t n[3], d;
+	uint8_t far[3], near[3]; // the box's corners farthest in and farthest out, as indices into mins, maxs
+};
+box_plane box_planes[5];
+constexpr int32_t box_slack = 1 << 15;
+
+COLD void set_box_planes(const int32_t (&frustum)[5][3]) {
+	for (int k = 0; k < 5; k++) {
+		box_plane & b = box_planes[k];
+		int s = 0;
+		for (int i = 0; i < 3; i++)
+			while ((frustum[k][i] < 0 ? -frustum[k][i] : frustum[k][i]) >> s > 0x7FFF)
+				s++;
+		int64_t d = k == 4 ? static_cast<int64_t>(far_z) << 14 : 0; // times 2^30
+		for (int i = 0; i < 3; i++) {
+			b.n[i] = frustum[k][i] >> s;
+			d -= static_cast<int64_t>(b.n[i]) * cam[i];
+			b.far[i] = static_cast<uint8_t>(b.n[i] > 0 ? 3 + i : i);
+			b.near[i] = static_cast<uint8_t>(b.n[i] > 0 ? i : 3 + i);
+		}
+		d >>= 16;
+		constexpr int32_t most = 1 << 30; // no far plane: always inside
+		b.d = d > most ? most : static_cast<int32_t>(d);
+	}
+}
+
+// Test the box (mins, then maxs) against the frustum's planes in mask (bit k: plane k; 4 is the
+// far plane). Returns -1 if it is wholly outside one of them, else mask without the planes it is
+// wholly inside: those need no test for anything inside the box.
+int box_culled(const int16_t * box, int mask) {
+	const box_plane * b = box_planes;
+	for (int k = 0; mask >> k; k++, b++) {
 		if (!(mask & (1 << k)))
 			continue;
-		const int32_t * n = frustum[k];
-		int64_t d = k == 4 ? far_d : 0, span = 0;
-		for (int i = 0; i < 3; i++) {
-			int32_t c = (static_cast<int32_t>(n[i] > 0 ? maxs[i] : mins[i]) << 16) - cam[i];
-			d += static_cast<int64_t>(n[i]) * c;
-			span += static_cast<int64_t>(n[i] > 0 ? n[i] : -n[i]) * ((static_cast<int32_t>(maxs[i]) - mins[i]) << 16);
-		}
-		if (d < 0)
+		const int32_t n0 = b->n[0], n1 = b->n[1], n2 = b->n[2], d = b->d;
+		if (d + n0 * box[b->far[0]] + n1 * box[b->far[1]] + n2 * box[b->far[2]] < -box_slack)
 			return -1;
-		if (d >= span)
+		if (d + n0 * box[b->near[0]] + n1 * box[b->near[1]] + n2 * box[b->near[2]] >= box_slack)
 			mask &= ~(1 << k);
 	}
 	return mask;
@@ -1277,7 +1464,12 @@ int box_culled(const int16_t * mins, const int16_t * maxs, int mask) {
 // no row in that rectangle has an undrawn run in its columns. Front to back, everything drawn
 // so far is nearer than anything in the box, so a hidden box can be skipped whole. Not inlined:
 // in walk it would nearly double the stack each level of the tree takes.
+// When a frame's tests find nothing hidden, the next occ_rest frames make none.
+constexpr int occ_rest = 7, occ_enough = 4;
+uint8_t occ_tests EWRAM_BSS;
 NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
+	occ_tests++;
+
 	int32_t c[3], e[3];
 	for (int i = 0; i < 3; i++) {
 		c[i] = ((static_cast<int32_t>(mins[i]) + maxs[i]) << 15) - cam[i]; // Q16, from the camera
@@ -1316,15 +1508,17 @@ NOINLINE bool box_occluded(const int16_t * mins, const int16_t * maxs) {
 	return first_open_row(y0, y1, x0, x1) == y1;
 }
 
+// A leaf with this many faces or fewer is not tested against the view: testing it costs more.
+constexpr int few_marks = 3;
 void walk(int n, int planes_left) {
 	if (lines_left <= 0)
 		return;
 	if (n < 0) {
 		int l = ~n;
-		if (leaf_frame[l] != frame)
+		if (leaf_frame[l] != vis_frame)
 			return;
 		const map::leaf & lf = leaves[l];
-		if (planes_left && box_culled(lf.mins, lf.maxs, planes_left) < 0)
+		if (planes_left && lf.nummarks > few_marks && box_culled(lf.mins, planes_left) < 0)
 			return;
 		for (int i = 0; i < lf.nummarks; i++)
 			face_frame[marks[lf.firstmark + i]] = frame;
@@ -1332,22 +1526,17 @@ void walk(int n, int planes_left) {
 			leaf_reached(l);
 		return;
 	}
-	if (node_frame[n] != frame)
+	if (node_frame[n] != vis_frame)
 		return;
 	const map::node & nd = nodes[n];
-	if (planes_left && (planes_left = box_culled(nd.mins, nd.maxs, planes_left)) < 0)
+	if (planes_left && (planes_left = box_culled(nd.mins, planes_left)) < 0)
 		return;
-	if (drew && (occ_worth[n >> 3] & (1 << (n & 7))) && box_occluded(nd.mins, nd.maxs)) {
+	if (occ_on && (occ_worth[n >> 3] & (1 << (n & 7))) && box_occluded(nd.mins, nd.maxs)) {
 		stats.nodes_occluded++;
 		return;
 	}
 	stats.nodes_walked++;
-	const map::plane & p = planes[nd.plane];
-	int64_t d = ((static_cast<int64_t>(p.n[0]) * cam[0] + static_cast<int64_t>(p.n[1]) * cam[1] +
-	              static_cast<int64_t>(p.n[2]) * cam[2]) >>
-	             30) -
-	            p.dist;
-	int side = d >= 0 ? 0 : 1;
+	const int side = side_of(planes[nd.plane], cam);
 	walk(nd.children[side], planes_left);
 	for (int i = 0; i < nd.numfaces; i++) {
 		int fi = nd.firstface + i;
@@ -1447,7 +1636,8 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 	num_faces = hdr->sec[map::sec_faces].count;
 	num_verts = hdr->sec[map::sec_verts].count;
 	num_cams = hdr->sec[map::sec_cameras].count;
-	if (num_nodes > max_nodes || num_leaves > max_leaves || num_faces > max_faces || num_verts > 65535)
+	if (num_nodes > max_nodes || num_leaves > max_leaves || num_faces > max_faces || num_verts > 65535 ||
+	    hdr->sec[map::sec_textures].count > max_textures)
 		return false;
 #ifdef RENDER_LIGHT
 	lightmaps = nullptr;
@@ -1463,6 +1653,12 @@ COLD bool init(const uint8_t * blob, uint8_t * tex_ram, uint32_t tex_ram_size) {
 		memcpy(tex_ram, texdata, hdr->sec[map::sec_texdata].count);
 		texdata = tex_ram;
 	}
+#ifndef RENDER_DEPTH
+	find_flat_texels(static_cast<int>(hdr->sec[map::sec_textures].count));
+	find_gone_depths();
+#endif
+	vis_leaf = -1;
+	vis_frame = 255; // the first marking clears the last map's
 	memset(occ_worth, 0, sizeof(occ_worth));
 	count_faces(0);
 	memcpy(colormap, section<uint8_t>(blob, map::sec_colormap), sizeof(colormap));
@@ -1554,8 +1750,6 @@ COLD void render(const camera & c, pixel * target) {
 	fb = target;
 	stats = frame_stats {};
 	if (++frame == 0) { // stamps wrapped: forget every old one
-		memset(leaf_frame, 0, num_leaves);
-		memset(node_frame, 0, num_nodes);
 		memset(face_frame, 0, num_faces);
 		for (view_vert & v : vcache)
 			v.frame = 0;
@@ -1571,12 +1765,21 @@ COLD void render(const camera & c, pixel * target) {
 	depth_on = ground::present() || depth_wanted;
 	if (depth_on) // the sky keeps 0: nothing is farther
 		memset(zbuf, 0, sizeof(uint16_t) * width * vh);
+#else
+	near_on = ground::present();
+	if (near_on)
+		memset(near_w, 0, sizeof near_w);
+	near_face.f = nullptr;
+	far_w = 255;
 #endif
 	if (ground::present()) { // the pitch as a shear: the horizon moves, the view stays level
 		int shear = cp > 0 ? fy * sp / cp : vh;
 		cy += shear < -vh ? -vh : shear > vh ? vh : shear;
 		sp = 0;
 		cp = 1 << 14;
+#ifndef RENDER_DEPTH
+		ground::look(cam, c.yaw, cy);
+#endif
 	}
 	cb = vh - cy;
 	cF[0] = (cyaw * cp) >> 14;
@@ -1588,6 +1791,7 @@ COLD void render(const camera & c, pixel * target) {
 	cD[0] = (cyaw * sp) >> 14;
 	cD[1] = (sy * sp) >> 14;
 	cD[2] = -cp;
+	int32_t frustum[5][3]; // world-space inward normals of the side planes, then the far plane
 	for (int i = 0; i < 3; i++) {
 		frustum[0][i] = cF[i] + cR[i]; // left:   z + x >= 0
 		frustum[1][i] = cF[i] - cR[i]; // right:  z - x >= 0
@@ -1601,28 +1805,30 @@ COLD void render(const camera & c, pixel * target) {
 	cam_view[0] = dot_q14(cam, cR, 14);
 	cam_view[1] = dot_q14(cam, cD, 14);
 	cam_view[2] = dot_q14(cam, cF, 14);
-	far_d = static_cast<int64_t>(far_z) << 14;
+	set_box_planes(frustum);
 	for (int y = 0; y < vh; y++) {
 		lines[y].n = 1;
 		lines[y].s[0] = 0;
 		lines[y].e[0] = width;
 	}
 	lines_left = vh;
-	drew = false;
+	occ_on = false;
+	occ_tests = 0;
 	mark_visible(leaf_at(cam));
 	TICK(prof_mark);
 	walk(0, far_z == INT32_MAX ? 15 : 31);
+	occ_wait = occ_wait ? occ_wait - 1 : occ_tests >= occ_enough && !stats.nodes_occluded ? occ_rest : 0;
 	TICK(prof_walk);
 	fill_gaps(0, vh, ground::present() ? 0 : fog_index);
 	TICK(prof_fill);
 #ifdef RENDER_DEPTH
 	const bool ground_left = lines_left || depth_on; // with depth, ground can hide the BSP anywhere
 #else
-	const bool ground_left = lines_left; // else the BSP has drawn every pixel
+	const bool ground_left = lines_left || far_w < 255; // else the BSP has drawn every pixel, and near
 #endif
 	if (ground_left && ground::present()) {
 		uint32_t t0 = clock();
-		int top = ground::draw(fb, cam, c.yaw, cy);
+		int top = ground::draw(fb, cam, c.yaw, cy, lines_left != 0);
 		fill_gaps(0, top, ground::sky_index());
 		stats.ground_cycles = clock() - t0;
 	}

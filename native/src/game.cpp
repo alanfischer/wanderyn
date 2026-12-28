@@ -58,7 +58,8 @@ constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
 int tour_pos = 0;
 uint32_t last_ticks;
-uint32_t help_us = 4000000; // the key help shows this long at the start
+constexpr uint32_t help_for_us = 4000000; // the key help shows this long at the start
+uint32_t help_us;
 uint32_t held_before; // actions held last frame, for presses
 // The last frame's times, for the HUD.
 struct frame_info {
@@ -167,7 +168,8 @@ void see_points(const uint8_t * blob) {
 }
 
 // The credits (story_manager.gd's): six screens, each fading in over a second, then waiting for
-// act_attack, act_next_camera or act_rise to go on; after the last, a fade to black, and the game is over.
+// act_attack, act_next_camera or act_rise to go on; after the last, a fade to black, and the game is over: any
+// press then starts it again from the beginning.
 // Each screen is a picture in the resource pack (credits1 to credits6), loaded while it shows.
 int credits_screen = 0; // 1 to 6, 7 fading out, 8 over; 0 none
 uint32_t credits_us = 0; // since this screen came
@@ -192,6 +194,13 @@ void show_credits(int screen) {
 
 constexpr uint32_t fade_us = 1000000;
 
+// The game from its beginning: init() starts it, and so does a press after the credits.
+bool start_game() {
+	credits_screen = 0;
+	help_us = help_for_us;
+	return enter(island);
+}
+
 // A tick of the credits: a press, once a screen has faded in, goes on.
 void credits_tick(uint32_t pressed) {
 	credits_us += walk::tick_us;
@@ -205,6 +214,8 @@ void credits_tick(uint32_t pressed) {
 		}
 	} else if (credits_screen == 7 && ready) {
 		show_credits(8); // over: black
+	} else if (credits_screen == 8 && pressed) {
+		start_game();
 	}
 }
 
@@ -323,9 +334,8 @@ bool init(const level & island_level, const level & cathedral_level) {
 	levels[cathedral] = cathedral_level;
 	view_index = 0;
 	fast_clock(fast_cpu);
-	if (!enter(island))
+	if (!start_game())
 		return false;
-	help_us = 4000000;
 	last_ticks = ticks();
 	return true;
 }

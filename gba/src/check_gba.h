@@ -10,10 +10,13 @@
 //   props  each kind of prop on each map, from four sides (prop1NN)
 //   fight  the simulator's darklings: the oar picked up by the lifeboat, held on the screen, then
 //          swung at a darkling that comes for the player (fight1NNN)
+//   end    the simulator's golem: shot till it falls, its portal, the credits, and on the black
+//          after them a button, which must start the game again on the island (end1NNN)
 //
 // Included by platform_gba.cpp alone, after its own helpers and before its platform functions.
 #pragma once
 #include "hud.h"
+#include "story.h"
 #include "walk.h"
 
 namespace check {
@@ -97,7 +100,7 @@ const look prop_looks[] = {
 };
 // The fight (the simulator's darklings), walking: onto the oar by the lifeboat, then east of the
 // darkling at (-1920, -1024) that goes for the player, facing it; then swings as it comes.
-constexpr uint16_t key_swing = key_select | key_b;
+constexpr uint16_t key_swing = key_b;
 const step fight_script[] = {
 	{ 200, 201, key_swing }, { 220, 221, key_swing }, { 240, 241, key_swing }, { 260, 261, key_swing },
 	{ 280, 281, key_swing }, { 300, 301, key_swing }, { 320, 321, key_swing }, { 340, 341, key_swing },
@@ -110,11 +113,28 @@ const put fight_puts[] = {
 };
 const int fight_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 constexpr int fight_frames = 440;
+// The end (the simulator's golem), walking, from the cathedral's start.
+const step end_script[] = {
+	{ 170, 171, key_swing }, { 190, 191, key_swing }, { 210, 211, key_swing }, { 230, 231, key_swing },
+	{ 250, 251, key_swing }, { 270, 271, key_swing }, { 290, 291, key_swing }, { 310, 311, key_swing },
+	{ 330, 331, key_swing }, { 350, 351, key_swing }, { 370, 371, key_swing }, { 390, 391, key_swing },
+	{ 470, 471, key_a }, { 510, 511, key_swing }, { 550, 551, key_a }, { 590, 591, key_swing }, // the credits
+	{ 630, 631, key_a }, { 670, 671, key_swing },
+	{ 740, 742, key_l }, // on the black: any button
+};
+const put end_puts[] = {
+	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
+	{ 20, { 1424, 480, 530 }, 256 }, // 14 m south of the golem, facing it
+	{ 60, { 1424, 680, 530 }, 256 }, // 9 m: it roars
+	{ 420, { 1040, 960, 530 }, 256 }, // into the portal it left
+};
+const int end_saves[] = { 100, 176, 178, 180, 182, 410, 500, 660, 735, 745, 795 };
+constexpr int end_frames = 800;
 
 constexpr int look_frames = 8;
 constexpr int num_looks = sizeof prop_looks / sizeof prop_looks[0];
 
-enum phase { walking, telling, looking, fighting, done };
+enum phase { walking, telling, looking, fighting, ending, done };
 phase now = walking;
 bool props_flying = false; // Start pressed since the last map
 int frame_no = 0;
@@ -191,6 +211,14 @@ void save(const char * name, int n) {
 		wait_vblank();
 }
 
+// This frame, if it is one of those marked.
+template <int N>
+void save_at(const int (&frames)[N], const char * name) {
+	for (int s : frames)
+		if (s == frame_no)
+			save(name, 1000 + s); // frame1009: names that sort
+}
+
 // The sprites' time each frame (sprites_gba.h): its average and its most.
 uint32_t sprite_cycles, sprite_most, sprite_frames, mask_total;
 void sprite_time() {
@@ -211,7 +239,7 @@ void next(phase p) {
 	now = p;
 	frame_no = 0;
 	if (p != done)
-		game::enter(game::island); // walking at the island's start, the story at its own, as the simulator starts
+		game::enter(p == ending ? game::cathedral : game::island); // walking at its start, the story at its own, as the simulator starts
 }
 
 } // namespace check
@@ -228,6 +256,8 @@ uint16_t keys() {
 		return check::look_keys();
 	case check::fighting:
 		return check::follow(check::fight_script, check::fight_puts);
+	case check::ending:
+		return check::follow(check::end_script, check::end_puts);
 	default:
 		return check::quit;
 	}
@@ -245,9 +275,7 @@ void present() {
 			in_cathedral = true;
 			log_number("CATHEDRAL entered at frame ", frame_no);
 		}
-		for (int s : walk_saves)
-			if (s == frame_no)
-				save("SHOT frame", 1000 + s); // frame1009: names that sort
+		save_at(walk_saves, "SHOT frame");
 		break;
 	case telling:
 		for (int s : story_saves)
@@ -264,9 +292,14 @@ void present() {
 			save("SHOT prop", 100 + frame_no / look_frames);
 		break;
 	case fighting:
-		for (int s : fight_saves)
-			if (s == frame_no)
-				save("SHOT fight", 1000 + s);
+		save_at(fight_saves, "SHOT fight");
+		break;
+	case ending:
+		if (frame_no == 738 && game::in_credits())
+			log_number("ENDED, the credits over by frame ", frame_no);
+		if (frame_no == 745 && !game::in_credits() && game::current_level() == game::island && game::story_step() == story::FIRST_STEP)
+			log_number("RESTARTED on the island by frame ", frame_no);
+		save_at(end_saves, "SHOT end");
 		break;
 	default:
 		break;
@@ -280,6 +313,8 @@ void present() {
 	else if (now == looking && frame_no == num_looks * look_frames)
 		next(fighting);
 	else if (now == fighting && frame_no == fight_frames)
+		next(ending);
+	else if (now == ending && frame_no == end_frames)
 		next(done);
 }
 

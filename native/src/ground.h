@@ -17,7 +17,16 @@ void set_view(int rows, int focal);
 // cam: Q16 map units. cy: the row the horizon is on. fb as renderer::render's. Returns the
 // first row any ground reached: what is undrawn above it is sky, for the caller to fill (it knows
 // the undrawn runs); the sky from there down, this has filled.
-int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy);
+// open: the BSP left pixels undrawn; if not, there is only what it drew to hide, and draw stops
+// past the farthest of that (renderer::far_w).
+int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy, bool open);
+#ifndef RENDER_DEPTH
+// Before the BSP: how high the ground can reach, by the highest of it in each stretch of the view
+// from cam, the horizon at row cy. Then reach(z) is a row that no ground nearer than z (Q16) is
+// above.
+void look(const int32_t cam[3], int yaw, int cy);
+int reach(int32_t z);
+#endif
 // The sky's colour, a palette index.
 uint8_t sky_index();
 

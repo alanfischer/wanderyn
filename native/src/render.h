@@ -50,7 +50,7 @@ enum profile_bucket {
 // counted when profile is on, in a build with RENDER_PROFILE. Elsewhere the
 // checks are compiled out: at run time they cost the hot paths about 5%.
 struct frame_stats {
-	uint32_t leaves_visible, nodes_walked, nodes_occluded;
+	uint32_t nodes_walked, nodes_occluded;
 	uint32_t faces_tried, faces_drawn, faces_affine;
 	uint32_t spans, segments, pixels;
 	uint32_t ground_cycles; // the ground and sky's pass, timed with clock() in every build
@@ -93,16 +93,26 @@ extern void (*leaf_reached)(int l);
 int open_runs(int y, const uint8_t *& s, const uint8_t *& e);
 
 #ifdef RENDER_DEPTH
-// Depth testing between the BSP and the ground (the fx-CG50's build; the GBA has no room for it).
+// Depth testing between the BSP and the ground (the fx-CG50's build; the GBA's is coarser, below).
 // On a map with ground, each pixel the BSP draws also gets its depth in zbuf, as depth_k / z
 // (z in map units, so nearer is larger), and the ground draws over a BSP pixel it is nearer
-// than: hills hide buildings behind them, and the ground hides faces below it. Without
-// RENDER_DEPTH the BSP always wins, as on the GBA. With ground (or keep_depth), every pixel's
+// than: hills hide buildings behind them, and the ground hides faces below it. With ground (or keep_depth), every pixel's
 // depth is this frame's: 0 (farthest) where only sky is, so that sprites can be tested against it.
 constexpr int32_t depth_k = 65535 * 4; // 65535 at the near plane, 4 units
 extern uint16_t zbuf[max_cells];
 // Depth on a map without ground too, for sprites drawn over it (the cathedral's props).
 void keep_depth(bool on);
+#else
+// Without RENDER_DEPTH (the GBA), on a map with ground, how near the BSP's pixels are: a byte for
+// each cell of 4 x 4 pixels, near_k / z in map units rounded up, at most 255, for the last face
+// drawn there, on the rows where the ground could be nearer than it; else 0. The ground draws over
+// the BSP's pixels in a cell it is nearer than by a grid cell or so (never where it is 0), and
+// hills hide the buildings behind them. What is within near_k / 254 units (96) always shows.
+constexpr int32_t near_k = 24576;
+constexpr int near_stride = 32; // cells a row: 30, and two spare for a cheap index
+static_assert(near_stride * 4 >= max_width);
+extern uint8_t near_w[(max_rows + 3) / 4 * near_stride];
+extern uint8_t far_w; // this frame's least (farthest) in near_w, 255 with nothing there
 #endif
 
 #ifdef RENDER_LIGHT

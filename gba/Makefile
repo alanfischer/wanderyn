@@ -54,7 +54,7 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--
 B := build
 # walk.o before game.o: the templates both instantiate (pmove's tick, hop::lite's traces) are kept
 # from the first object that has them, and walk.o's are its -O3 ARM ones.
-OBJS := $(B)/crt0.o $(B)/walk.o $(B)/game.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
+OBJS := $(B)/crt0.o $(B)/hull_walk.o $(B)/walk.o $(B)/game.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
         $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/sound_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
 
 all: $(B)/wanderyn.gba
@@ -137,6 +137,10 @@ $(B)/render.o $(B)/ground.o: $(B)/%.o: $(NS)/%.cpp $(HDRS)
 $(B)/walk.o: $(NS)/walk.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -marm -O3 -c $< -o $@
 
+# The hull walk the traces share, in IWRAM (src/hull_walk.cpp, src/gba.ld).
+$(B)/hull_walk.o: src/hull_walk.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -marm -Os -c $< -o $@
+
 # The game, with the creatures' walks and their line of sight, is ARM too: Thumb has no 32 x 32 -> 64
 # multiply, so each fixed16 product, and each divide by a constant, would be a library call.
 $(B)/game.o: $(NS)/game.cpp $(HDRS)
@@ -203,10 +207,13 @@ check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash
 		{ echo "THE CATHEDRAL WAS NOT ENTERED"; exit 1; }
 	@diff <(grep '^frame [0-9]*: story step' $(B)/check.txt) tools/story_steps.txt > /dev/null && \
 		echo "the story took the same steps as the simulator's" || { echo "THE STORY DIFFERS"; exit 1; }
+	@grep -q '^ENDED' $(B)/check.txt && grep -q '^RESTARTED' $(B)/check.txt && \
+		echo "after the credits, a button starts the game again" || { echo "THE GAME DID NOT START AGAIN"; exit 1; }
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/check.png 3 $(B)/check/frame*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/story.png 4 $(B)/check/story*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/props.png 4 $(B)/check/prop*.ppm
 	$(PYTHON) $(NT)/contact_sheet.py $(B)/fight.png 6 $(B)/check/fight*.ppm
+	$(PYTHON) $(NT)/contact_sheet.py $(B)/end.png 3 $(B)/check/end*.ppm
 
 # The demo: the same ROM with the autopilot for the keys and the check's clock (GBA_DEMO in
 # src/platform_gba.cpp, src/demo_gba.h), each frame it shows saved by tools/mgba_run.c and made

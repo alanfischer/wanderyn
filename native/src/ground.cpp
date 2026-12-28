@@ -7,11 +7,11 @@
 // and a sample higher than that draws the column up to its row in its colour. The ground
 // hides itself that way, front to back, with no depth test.
 //
-// The BSP has drawn first, and its buildings win: the ground only fills pixels still 0, the
-// index the converter keeps for "undrawn". (The buildings stand on the ground, so hardly a
-// wall goes below it.) What is still 0 above the ground at the end is sky. With RENDER_DEPTH
-// (the fx-CG50's build, C loops only), the ground also draws over a BSP pixel it is nearer than,
-// by the depth the BSP left in renderer::zbuf: hills hide the buildings behind them.
+// The BSP has drawn first: the ground fills pixels still 0, the index the converter keeps for
+// "undrawn", and draws over a BSP pixel it is nearer than, so that hills hide the buildings
+// behind them. What is still 0 above the ground at the end is sky. How near the BSP's pixels are
+// is a byte each in renderer::near_w; with RENDER_DEPTH (the fx-CG50's build, C loops only), it
+// is their depth in renderer::zbuf.
 //
 // With GROUND_SMOOTH (the fx-CG50's build, C loops only), a sample is not its cell's flat height
 // and colour: its height is blended from the four cells round it (bilinear, cell centre to cell
@@ -22,11 +22,12 @@
 // rotation, as in the BSP renderer when the map has ground: only then do upright things stay
 // upright on screen, which a column renderer needs.
 //
-// Steps in depth grow with depth, z / step_div apart, at least min_dz; past the fog's end
+// Steps in depth grow with depth, z / step_div apart (z / far_div far off), at least min_dz; past the fog's end
 // (the far plane) nothing draws. Each step's fog level picks its colormap row.
 
 #include "ground.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "render.h"
@@ -53,16 +54,14 @@ namespace {
 constexpr int max_steps = 160;
 constexpr int first_z = 16; // map units: the nearest line
 constexpr int min_dz = 4;
-#ifndef GROUND_STEP_DIV
-#define GROUND_STEP_DIV 16
+// Lines are z / step_div apart, from far_z on z / far_div; from pairs_z on, one sample serves a pair
+// of columns.
+#ifdef RENDER_DEPTH
+constexpr int step_div = 16, far_z = 0x7FFF, far_div = step_div, pairs_z = 256;
+#else
+constexpr int step_div = 12, far_z = 256, far_div = 6, pairs_z = 128; // a cell is 15 columns wide there
 #endif
-constexpr int step_div = GROUND_STEP_DIV;
 constexpr int ys_bits = 12; // a step's rows per map unit of height, fy / z, in Q12
-constexpr int grid_shift = 9; // the GBA's grid is 512 cells a side (tools/ground.py), its margin too
-#ifndef GROUND_PAIRS_Z
-#define GROUND_PAIRS_Z 256
-#endif
-constexpr int pairs_z = GROUND_PAIRS_Z; // map units: from here on, one sample per pair of columns
 
 // State, in EWRAM: IWRAM is kept for what the per-sample loop touches.
 const map::ground * g EWRAM_BSS;
@@ -84,6 +83,9 @@ int num_steps EWRAM_BSS;
 int32_t step_z[max_steps] EWRAM_BSS; // map units
 int32_t step_ys[max_steps] EWRAM_BSS; // fy / z, Q12
 const uint8_t * step_cmap[max_steps] EWRAM_BSS;
+#ifndef RENDER_DEPTH
+uint8_t step_w[max_steps] EWRAM_BSS; // near_w's measure of the step's depth and a cell more
+#endif
 
 alignas(4) uint8_t ybuf[renderer::max_width] IWRAM_DATA; // per column, the top row of ground drawn so far
 
@@ -97,6 +99,19 @@ struct watched {
 watched watches[max_watched] EWRAM_BSS;
 uint8_t watch_order[max_watched] EWRAM_BSS;
 int num_watched EWRAM_BSS;
+
+#ifndef RENDER_DEPTH
+// The highest ground (a height byte) in each block of 8 x 8 cells of the island's 256 x 256, inside
+// its margin of water: how high the lines near the camera can reach, for draw to skip those that
+// are all below the view.
+constexpr int block_bits = 3, blocks = 256 >> block_bits;
+uint8_t block_high[blocks][blocks] EWRAM_BSS;
+int32_t high_now EWRAM_BSS; // the map's highest
+// This view's, by look: the highest ground in view in each 64 units of depth, and reach's rows.
+constexpr int stretch_bits = 6, stretches = 16; // 1,024 units; past them, high_now
+uint8_t stretch_high[stretches] EWRAM_BSS;
+uint8_t reach_row[stretches + 1] EWRAM_BSS;
+#endif
 
 // Keeps ybuf for each watched depth from next on that is under z: the ground nearer than it.
 COLD int keep_tops(int next, int32_t z) {
@@ -121,14 +136,6 @@ COLD int fog_level_at(int32_t z) {
 #endif
 #define LINE_CODE IWRAM_CODE
 
-// What ground_arm.s's loops take; laid out as it reads them.
-struct line_args {
-	renderer::pixel * fb;
-	int32_t u, v, du, dv, a, b;
-	const uint8_t * cmap;
-	const uint16_t * grid;
-	uint8_t * ybuf;
-};
 #if defined(RENDER_DEPTH) && defined(GROUND_ARM)
 #error "RENDER_DEPTH is in the C ground loops only"
 #endif
@@ -210,33 +217,56 @@ inline int32_t sample(const grid_ref & G, int32_t u, int32_t v, int32_t a, int32
 #endif
 
 #ifdef RENDER_DEPTH
-uint16_t line_depth; // this line's depth, renderer::depth_k / z
+typedef uint16_t depth_t;
+depth_t line_depth; // this line's depth, renderer::depth_k / z
 
 // A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's (the ground
 // only draws on maps with ground, where the BSP keeps depth). The ground draws if it is undrawn
 // or the ground is nearer (depth, this line's), and then keeps its own depth, for a later pair of
 // columns that comes back over it and for the sprites drawn over the frame.
-inline void put(renderer::pixel * fb, renderer::pixel * p, renderer::pixel c, uint16_t depth) {
+inline void put(renderer::pixel * fb, renderer::pixel * p, renderer::pixel c, depth_t depth) {
 	uint16_t & d = renderer::zbuf[p - fb];
 	if (*p == 0 || d < depth) {
 		*p = c;
 		d = depth;
 	}
 }
+#elif !defined(GROUND_ARM)
+typedef uint8_t depth_t;
+depth_t line_depth; // this line's step_w
+
+// A pixel this line reaches, above its column's ground so far: undrawn, or the BSP's. The ground
+// draws if it is undrawn or the ground is nearer than the BSP in its cell of near_w.
+inline void put(renderer::pixel * fb, renderer::pixel * p, renderer::pixel c, depth_t depth) {
+	const int i = static_cast<int>(p - fb), x = i % renderer::width, y = i / renderer::width;
+	const uint8_t near = renderer::near_w[(y >> 2) * renderer::near_stride + (x >> 2)];
+	if (*p == 0 || (near && near < depth))
+		*p = c;
+}
 #endif
 
+#ifdef GROUND_ARM
+// What ground_arm.s's loops take; laid out as it reads them.
+struct line_args {
+	renderer::pixel * fb;
+	int32_t u, v, du, dv, a, b;
+	const uint8_t * cmap;
+	const uint16_t * grid;
+	uint8_t * ybuf;
+	const uint8_t * near; // near_w less ybuf's address / 4: a column's cells are at this + its ybuf byte's / 4
+	uint32_t w; // the ground draws over the BSP in a cell whose near_w less 1 (0 wraps) is this or less: its own less 2
+};
+static_assert(offsetof(line_args, near) == 40 && offsetof(line_args, w) == 44 && renderer::near_stride == 32,
+              "ground_arm.s reads line_args at fixed offsets, and near_w's rows by a shift");
 extern "C" void ground_line_arm(const line_args * L);
 extern "C" void ground_pairs_arm(const line_args * L);
-
-#ifndef GROUND_ARM
+#else
 // One line of constant depth across the columns. u, v: the first column's sample, in cells,
 // Q16; du, dv a column's step. a - h * b is the row of height byte h, Q12.
 LINE_CODE void line(
     renderer::pixel * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const grid_ref G = grid_now();
-#ifdef RENDER_DEPTH
-	const uint16_t depth = line_depth;
-#endif
+	const depth_t depth = line_depth;
 	for (int x = 0; x < renderer::width; x++, u += du, v += dv) {
 		uint32_t colour;
 		int32_t y = sample(G, u, v, a, b, colour);
@@ -249,12 +279,7 @@ LINE_CODE void line(
 		renderer::pixel * p = fb + top * renderer::width + x;
 		for (int n = top - y; n > 0; n--) {
 			p -= renderer::width;
-#ifdef RENDER_DEPTH
 			put(fb, p, c, depth);
-#else
-			if (*p == 0)
-				*p = c;
-#endif
 		}
 		ybuf[x] = static_cast<uint8_t>(y);
 	}
@@ -262,21 +287,17 @@ LINE_CODE void line(
 
 // A line far off, where a column is a small part of a cell: one sample for each pair of
 // columns, at the pair's middle (u, v there; du, dv a pair's step), drawn two columns at a time
-// (a word of 16-bit pixels, or a halfword of bytes). The pair draws from the lower of its two
-// tops: the other column is drawn there already, and the test for 0 keeps it.
+// (a word of 16-bit pixels, or a halfword of bytes).
 #ifdef RENDER_WIDE
 typedef uint16_t __attribute__((may_alias)) pair_alias;
 #else
 typedef uint32_t __attribute__((may_alias)) pair_alias;
 #endif
 constexpr int pixel_bits = 8 * sizeof(renderer::pixel);
-constexpr uint32_t first_mask = (1u << pixel_bits) - 1, second_mask = first_mask << pixel_bits;
 LINE_CODE void line_pairs(
     renderer::pixel * fb, int32_t u, int32_t v, int32_t du, int32_t dv, int32_t a, int32_t b, const uint8_t * cmap) {
 	const grid_ref G = grid_now();
-#ifdef RENDER_DEPTH
-	const uint16_t depth = line_depth;
-#endif
+	const depth_t depth = line_depth;
 	for (int x = 0; x < renderer::width; x += 2, u += du, v += dv) {
 		uint32_t colour;
 		int32_t y = sample(G, u, v, a, b, colour);
@@ -288,7 +309,6 @@ LINE_CODE void line_pairs(
 			y = 0;
 		const renderer::pixel c1 = renderer::pixel_of(cmap[colour]);
 		const uint32_t c = c1 | static_cast<uint32_t>(c1) << pixel_bits;
-#ifdef RENDER_DEPTH
 		// Rows [lo, top) are ground already in the column whose top is lo: only the other column
 		// draws there. Rows [y, lo) are open in both.
 		const int lo = t0 < t1 ? t0 : t1;
@@ -309,19 +329,6 @@ LINE_CODE void line_pairs(
 				put(fb, q + 1, c1, depth);
 			}
 		}
-#else
-		pair_alias * p = reinterpret_cast<pair_alias *>(fb + top * renderer::width + x);
-		for (int n = top - y; n > 0; n--) {
-			p -= renderer::width / 2;
-			uint32_t w = *p;
-			if (w == 0)
-				*p = static_cast<pair_alias>(c);
-			else if ((w & first_mask) == 0)
-				*p = static_cast<pair_alias>(w | (c & first_mask));
-			else if ((w >> pixel_bits) == 0)
-				*p = static_cast<pair_alias>(w | (c & second_mask));
-		}
-#endif
 		if (y < t0)
 			ybuf[x] = static_cast<uint8_t>(y);
 		if (y < t1)
@@ -358,6 +365,7 @@ COLD bool init(const map::header * hdr, const uint8_t * blob) {
 		return true;
 	g = reinterpret_cast<const map::ground *>(blob + hdr->sec[map::sec_ground].offset);
 #ifdef GROUND_ARM
+	constexpr int grid_shift = 9;
 	if (g->size != 1 << grid_shift || g->shift != grid_shift)
 		return false; // ground_arm.s reads a 512-cell grid, its margin taking every ray
 #else
@@ -381,6 +389,23 @@ COLD bool init(const map::header * hdr, const uint8_t * blob) {
 		fog_bin_bits = f.bin_bits;
 		memcpy(fog_level_at_bin, f.level, fog_bins + 1);
 	}
+#ifndef RENDER_DEPTH
+	const int from = margin_cells(), n = g->size - 2 * from; // 256, or less
+	memset(block_high, cells[0] >> 8, sizeof block_high);
+	for (int r = 0; r < n; r++) {
+		const uint16_t * p = cells + ((from + r) << shift) + from;
+		uint8_t * high = block_high[r >> block_bits];
+		for (int c = 0; c < n; c++) {
+			const uint8_t h = static_cast<uint8_t>(p[c] >> 8);
+			if (h > high[c >> block_bits])
+				high[c >> block_bits] = h;
+		}
+	}
+	high_now = 0;
+	for (const auto & row : block_high)
+		for (uint8_t h : row)
+			high_now = h > high_now ? h : high_now;
+#endif
 	set_view(renderer::max_rows, 120);
 	return true;
 }
@@ -403,8 +428,13 @@ COLD void set_view(int rows, int focal) {
 			break; // all fog: the sky's colour is the fog's
 		step_z[n] = z;
 		step_ys[n] = (fy << ys_bits) / z;
+#ifndef RENDER_DEPTH
+		// A cell short, as the watched depths are: the cells are drawn flat, and buildings stand in them.
+		const int32_t w = renderer::near_k / (z + (g->cell >> 16));
+		step_w[n] = static_cast<uint8_t>(w > 255 ? 255 : w < 2 ? 2 : w);
+#endif
 		step_cmap[n] = level ? fogmaps + ((level - 1) * map::light_levels + map::light_levels - 1) * 256 : base_row;
-		int dz = z / step_div;
+		int dz = z / (z < far_z ? step_div : far_div);
 		z += dz < min_dz ? min_dz : dz;
 	}
 	num_steps = n;
@@ -425,7 +455,54 @@ COLD bool watch(int32_t z, uint8_t * out, int x0, int x1) {
 
 COLD void unwatch() { num_watched = 0; }
 
-COLD int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy) {
+#ifndef RENDER_DEPTH
+COLD void look(const int32_t cam[3], int yaw, int cy) {
+	const int32_t cell = g->cell >> 16, side = cell << block_bits; // a block's side, map units
+	const int32_t radius = (side * 3) >> 2; // over half its diagonal
+	const int32_t fx = sin_q14[(yaw & 1023) + 256], fy_ = sin_q14[yaw & 1023];
+	// The camera from the first block's centre, map units.
+	const int32_t px = ((cam[0] - g->corner[0]) >> 16) - margin_cells() * cell - side / 2;
+	const int32_t py = ((cam[1] - g->corner[1]) >> 16) - margin_cells() * cell - side / 2;
+	const int32_t far = stretches << stretch_bits;
+	memset(stretch_high, cells[0] >> 8, sizeof stretch_high); // the water
+	const int32_t span = far + far / 2; // a corner of the view that deep
+	const int c0 = (px - span) / side, c1 = (px + span) / side + 1, r0 = (py - span) / side, r1 = (py + span) / side + 1;
+	for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < blocks; r++)
+		for (int c = c0 < 0 ? 0 : c0; c <= c1 && c < blocks; c++) {
+			const int32_t x = c * side - px, y = r * side - py;
+			const int32_t z = (x * fx + y * fy_) >> 14; // its centre's depth, and how far aside it is
+			if (z < -radius || z - radius >= far)
+				continue;
+			const int32_t aside = (x * fy_ - y * fx) >> 14;
+			if ((aside < 0 ? -aside : aside) > z + 2 * radius)
+				continue; // the view is 90 degrees wide
+			const uint8_t high = block_high[r][c];
+			const int last = (z + radius) >> stretch_bits;
+			for (int k = z > radius ? (z - radius) >> stretch_bits : 0; k <= last && k < stretches; k++)
+				if (high > stretch_high[k])
+					stretch_high[k] = high;
+		}
+	const int32_t eye = (cam[2] - g->base) >> 16, hstep = g->step >> 16;
+	int top = vh, k = 0;
+	for (int i = 0; i < num_steps; i++) {
+		const int at = step_z[i] >> stretch_bits;
+		for (; k < at && k < stretches; k++)
+			reach_row[k] = static_cast<uint8_t>(top < 0 ? 0 : top);
+		const int32_t over = eye - (at < stretches ? stretch_high[at] : high_now) * hstep;
+		const int y = ((cy << ys_bits) + over * step_ys[i]) >> ys_bits;
+		top = y < top ? y : top;
+	}
+	for (; k <= stretches; k++)
+		reach_row[k] = static_cast<uint8_t>(top < 0 ? 0 : top);
+}
+
+COLD int reach(int32_t z) {
+	const int k = z >> (16 + stretch_bits);
+	return reach_row[k < stretches ? k : stretches];
+}
+#endif
+
+COLD int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy, bool open) {
 	stats = draw_stats {};
 	if (!g)
 		return 0;
@@ -454,19 +531,31 @@ COLD int draw(renderer::pixel * fb, const int32_t cam[3], int yaw, int cy) {
 	int32_t eye = (cam[2] - g->base) >> 16; // map units above height 0
 	int32_t hstep = g->step >> 16;
 	for (int i = 0; i < num_steps; i++) {
+#ifndef RENDER_DEPTH
+		if (!open && step_w[i] <= renderer::far_w)
+			break;
+#endif
 		int32_t z = step_z[i], ys = step_ys[i];
 		if (next < num_watched)
 			next = keep_tops(next, z);
+		const int32_t a = (cy << ys_bits) + eye * ys;
+#ifdef RENDER_DEPTH
+		line_depth = static_cast<depth_t>(renderer::depth_k / z);
+#else
+		const int at = z >> stretch_bits;
+		if (at < stretches && (a - stretch_high[at] * hstep * ys) >> ys_bits >= vh)
+			continue; // all below the view
+#ifndef GROUND_ARM
+		line_depth = step_w[i];
+#endif
+#endif
 		// Column x looks along forward + right (x + 1/2 - width / 2) / (width / 2).
 		int32_t du = mul_shift(z * rx, icx, 22), dv = mul_shift(z * ry, icx, 22);
 		int32_t u = cu + mul_shift(z * (fx - rx), ic, 22) + du / 2;
 		int32_t v = cv + mul_shift(z * (fyw - ry), ic, 22) + dv / 2;
-		int32_t a = (cy << ys_bits) + eye * ys;
-#ifdef RENDER_DEPTH
-		line_depth = static_cast<uint16_t>(renderer::depth_k / z);
-#endif
 #ifdef GROUND_ARM
-		line_args L = { fb, u, v, du, dv, a, hstep * ys, step_cmap[i], cells, ybuf };
+		line_args L = { fb, u, v, du, dv, a, hstep * ys, step_cmap[i], cells, ybuf,
+			            renderer::near_w - (reinterpret_cast<uint32_t>(ybuf) >> 2), step_w[i] - 2u };
 		if (z < pairs_z)
 			ground_line_arm(&L);
 		else {

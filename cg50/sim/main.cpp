@@ -181,7 +181,8 @@ bool crossbow_mode = false;
 
 // The golem's script, walking, in the cathedral: picks up the crossbow, stands 14 m south of
 // the golem facing it, then 9 m away, where it roars and throws; then bolts at it, one every
-// two-thirds of a second, till it falls; then into the portal it leaves, and through the credits.
+// two-thirds of a second, till it falls; then into the portal it leaves, and through the credits,
+// and a press on the black after them, which starts the game again on the island.
 const step golem_script[] = {
 	{ 170, 171, key_attack }, { 190, 191, key_attack }, { 210, 211, key_attack }, { 230, 231, key_attack },
 	{ 250, 251, key_attack }, { 270, 271, key_attack }, { 290, 291, key_attack }, { 310, 311, key_attack },
@@ -189,7 +190,8 @@ const step golem_script[] = {
 	// The credits, a screen at a time.
 	{ 470, 471, key_attack }, { 510, 511, key_attack }, { 550, 551, key_attack }, { 590, 591, key_attack },
 	{ 630, 631, key_attack }, { 670, 671, key_attack },
-	{ 740, 741, key_exit },
+	{ 740, 741, key_attack },
+	{ 800, 801, key_exit },
 };
 const put golem_puts[] = {
 	{ 5, { 608, 48, 40 }, 0 }, // on the crossbow
@@ -198,7 +200,7 @@ const put golem_puts[] = {
 	{ 420, { 1040, 960, 530 }, 256 }, // into the portal it left
 };
 const int golem_saves[] = { 30, 70, 100, 130, 160, 172, 176, 200, 240, 300, 380, 410, 430, 468, 500, 540, 580,
-	                        620, 660, 690, 735 };
+	                        620, 660, 690, 735, 745, 795 };
 bool golem_mode = false;
 
 // One of the tables above, end to end.
