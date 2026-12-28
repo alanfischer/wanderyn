@@ -1,10 +1,10 @@
-// Made by native/tools/gdsub.py from scripts/golem/golem_brain.gd, whose host is scripts/golem/golem_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/golem/golem_brain.gd, whose host is scripts/golem/golem_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // What the golem does: stands till the player comes near, roars, then walks at them and, once
 // close enough, throws rocks, a throw every two seconds at most; and it can't be hurt till its
 // roar is over. One copy for every build: Godot runs this file as it is (scripts/golem.gd), and
-// the calculator runs the C++ native/tools/gdsub.py makes of it (native/wanderyn/golem_gen.h), as with
+// the calculator runs the C++ extern/lite-godot/tools/gdsub.py makes of it (native/wanderyn/golem_gen.h), as with
 // the darkling.
 //
 // It only decides. Its host (golem_brain_host.gd, and the C++ gdsub writes from it) is the

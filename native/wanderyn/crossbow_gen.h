@@ -1,5 +1,5 @@
-// Made by native/tools/gdsub.py from scripts/brains/crossbow_brain.gd, whose host is scripts/brains/crossbow_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/brains/crossbow_brain.gd, whose host is scripts/brains/crossbow_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // What a crossbow's bolt does, one of these to a bolt: it flies straight from the bow, and bursts
 // on the first thing it meets, hurting whoever it struck and whoever stands by. One copy for every

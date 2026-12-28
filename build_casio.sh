@@ -46,7 +46,8 @@ if [ "$OS" = Darwin ] && command -v brew > /dev/null; then
     export PKG_CONFIG_PATH="$(brew --prefix)/opt/ncurses/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 fi
 
-[ -d "$ROOT/extern/hop-godot/extern/hop/include" ] && [ -d "$ROOT/extern/pmove-godot/src" ] ||
+[ -d "$ROOT/extern/lite-godot/src" ] && [ -d "$ROOT/extern/hop-godot/extern/hop/include" ] &&
+    [ -d "$ROOT/extern/pmove-godot/src" ] ||
     die "the submodules are missing: run git submodule update --init --recursive"
 
 # What is missing of what the build needs, one item a line.

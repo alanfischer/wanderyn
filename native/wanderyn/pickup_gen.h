@@ -1,10 +1,10 @@
-// Made by native/tools/gdsub.py from scripts/brains/pickup_brain.gd, whose host is scripts/brains/pickup_brain_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/brains/pickup_brain.gd, whose host is scripts/brains/pickup_brain_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // When something lying in the world can be picked up: Wanderyn's oar, sword and crossbow, and
 // the same rule for any pickup a game has (Wizardwars' spellbooks, mana and health). One copy
 // for every build: Godot runs this file as it is (scripts/item.gd), and the calculator runs the
-// C++ native/tools/gdsub.py makes of it (native/wanderyn/pickup_gen.h).
+// C++ extern/lite-godot/tools/gdsub.py makes of it (native/wanderyn/pickup_gen.h).
 //
 // It only decides. Its host (pickup_brain_host.gd, and the C++ gdsub writes from it) is the
 // pickup's body: whoever touched it, whether they take it (what taking it means is the game's:

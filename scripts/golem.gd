@@ -5,7 +5,7 @@ class_name Golem
 ## Large enemy that throws rocks at the player. 40 HP, roars when spotting target,
 ## then alternates between walking and throwing. What it decides is its brain,
 ## scripts/golem/golem_brain.gd, which the calculator runs too (as the C++
-## native/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
+## extern/lite-godot/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
 
 const Brain := preload("res://scripts/golem/golem_brain.gd")
 

@@ -54,7 +54,7 @@ moves 1/30 s a frame (`src/check_gba.h`): the calculator simulator's scripts and
 (`cg50/sim/main.cpp`: the walk, the story, the props, the darklings and the golem, one after the other), on the GBA's
 buttons, so the game plays out the same. `tools/mgba_run.c` runs it in libmgba and saves the frames
 it marks: `build/check.png` (the walk), `build/story.png`, `build/props.png`, `build/fight.png` and `build/end.png`. It checks that the
-walk's hash on each map, which the ROM logs, is the PC's (`../native/pc/walk_hash.cpp`), that the
+walk's hash on each map, which the ROM logs, is the PC's (`../extern/lite-godot/pc/walk_hash.cpp`), that the
 story took the player into the cathedral, and that the story's steps are the simulator's
 (`tools/story_steps.txt`, the lines `cg50_sim ... story` prints). The ROM logs how long the
 sprites took too.
@@ -142,7 +142,7 @@ IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none o
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
 (`src/gba.ld`): about 225 KB of its 256 KB (31 KB free; each link prints what is used). The
 renderer's arrays with an entry for each face, node and leaf are as big as the ROM's maps need
-(`tools/map_limits.py`), so they grow with the maps and no more. 80 KB of it is for the textures, which
+(lite-godot's `tools/map_limits.py`), so they grow with the maps and no more. 80 KB of it is for the textures, which
 are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
 for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
@@ -150,7 +150,8 @@ the cartridge.
 ## Files
 
 The game, the renderer, the ground, the HUD, the walk, the story, the map converters and the PC
-renderer are shared with the fx-CG50 port and live in [../native](../native/README.md). What is
+renderer are shared with the fx-CG50 port and live in [../native](../native/README.md), the game, and
+[lite-godot](https://github.com/alanfischer/lite-godot), the engine (`../extern/lite-godot`). What is
 here is the GBA's own:
 
 | Path | What |
@@ -166,7 +167,6 @@ here is the GBA's own:
 | `src/fixed16_gba.*`, `fixed16_sqrt.h` | hop's fixed-point divide (and square root and multiply) in ARM, in IWRAM, the same bits as hop's own |
 | `tools/mgba_run.c` | runs a ROM in libmgba: prints its log, saves the frames it marks |
 | `tools/story_steps.txt` | the story's steps in the simulator's run, for the check |
-| `tools/map_limits.py` | the renderer's limits on faces, nodes and leaves, from the ROM's maps |
 | `tools/gbaheader.py` | header title and checksum, for emulators |
 | `.clang-format` | hop's, unchanged |
 

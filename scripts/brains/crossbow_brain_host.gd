@@ -1,7 +1,7 @@
 extends RefCounted
 ## What a crossbow bolt's brain (crossbow_brain.gd) sees and does in Godot: its body
 ## (scripts/bolt.gd), which each function here hands on to by the same name.
-## native/tools/gdsub.py --forward writes the same host, from this file, for the C++ it makes of
+## extern/lite-godot/tools/gdsub.py --forward writes the same host, from this file, for the C++ it makes of
 ## crossbow_brain.gd.
 
 var body  # the bolt

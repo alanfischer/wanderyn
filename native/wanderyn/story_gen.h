@@ -1,10 +1,10 @@
-// Made by native/tools/gdsub.py from scripts/story/story.gd, whose host is scripts/story/story_host.gd: edit
-// those, not this. ./native/tests/run.sh checks that it is up to date.
+// Made by lite-godot's tools/gdsub.py from scripts/story/story.gd, whose host is scripts/story/story_host.gd: edit
+// those, not this. gdsub.py --check says whether it is up to date.
 //
 // Wanderyn's story: its steps, from Bob waiting for the player on the island to the portal after
 // the golem, and what moves it from one step to the next. One copy for every build: Godot runs
 // this file as it is (scripts/story_manager.gd), and the GBA and calculator builds run the C++
-// that native/tools/gdsub.py makes of it (native/wanderyn/story_gen.h, through native/wanderyn/story.h).
+// that extern/lite-godot/tools/gdsub.py makes of it (native/wanderyn/story_gen.h, through native/wanderyn/story.h).
 //
 // It is written in the subset of GDScript that gdsub.py turns into C++: enums, constants,
 // typed variables and functions, if, match, while, for over a range, and calls to the host's

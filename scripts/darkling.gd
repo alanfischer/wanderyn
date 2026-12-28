@@ -5,7 +5,7 @@ class_name Darkling
 ## Darklings spawn from meteors (if spawn_as_meteor=true), crash into the ground
 ## rolling, then stand up and attack the player. What a darkling decides is its brain,
 ## scripts/darkling/darkling_brain.gd, which the calculator runs too (as the C++
-## native/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
+## extern/lite-godot/tools/gdsub.py makes of it); this is its body: what the brain sees and does.
 
 const Brain := preload("res://scripts/darkling/darkling_brain.gd")
 

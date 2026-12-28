@@ -35,7 +35,7 @@ std::string text_of(int32_t v) {
 	return buf;
 }
 
-// The devices' own Vector3 (native/engine/vec.h), written down in thousandths.
+// The devices' own Vector3 (extern/lite-godot/src/vec.h), written down in thousandths.
 using space::vec;
 std::string text_of(const vec & v) { return text_of(v.get_x()) + " " + text_of(v.get_y()) + " " + text_of(v.get_z()); }
 

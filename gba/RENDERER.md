@@ -77,7 +77,7 @@ face's texture fit goes through, which moves about 0.2% of pixels by a texel.
 
 ## How it works
 
-**Converter** (`../native/tools/convert.py`, Python with numpy and Pillow). It takes the BSP and its WAD and
+**Converter** (`../extern/lite-godot/tools/convert.py`, Python with numpy and Pillow). It takes the BSP and its WAD and
 writes one 177 KB blob that the ROM reads in place:
 
 - planes, nodes, leaves and vertices as the BSP has them
@@ -90,7 +90,7 @@ writes one 177 KB blob that the ROM reads in place:
 - the 64 benchmark cameras
 - with `--fog START END`, a far plane and 16 fogged colormaps (see [WALK.md](WALK.md))
 
-**Renderer** (`../native/engine/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
+**Renderer** (`../extern/lite-godot/src/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
 pixels. On the GBA its hot code is ARM in IWRAM.
 
 1. Find the camera's leaf and mark the leaves its PVS row sees.

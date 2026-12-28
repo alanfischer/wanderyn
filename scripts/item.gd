@@ -5,7 +5,7 @@ class_name Item
 signal picked_up(by: Node3D)
 
 ## When it can be picked up: scripts/brains/pickup_brain.gd, which the calculator runs too (as the
-## C++ native/tools/gdsub.py makes of it). is_equipped is the brain's.
+## C++ extern/lite-godot/tools/gdsub.py makes of it). is_equipped is the brain's.
 var pickup := preload("res://scripts/brains/pickup_brain.gd").new()
 
 var owner_entity: Node3D = null

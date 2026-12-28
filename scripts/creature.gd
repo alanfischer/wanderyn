@@ -17,7 +17,7 @@ class_name Creature
 @export var friction: float = 0.5
 
 ## Its health: scripts/brains/health_brain.gd, which the calculator runs too (as the C++
-## native/tools/gdsub.py makes of it). health and is_dead are the brain's.
+## extern/lite-godot/tools/gdsub.py makes of it). health and is_dead are the brain's.
 var health_brain := preload("res://scripts/brains/health_brain.gd").new()
 
 @export_group("Combat")

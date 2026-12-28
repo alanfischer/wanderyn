@@ -2,7 +2,7 @@ extends RefCounted
 ## What a darkling's brain (darkling_brain.gd) sees and does in Godot: its body, the Darkling
 ## (scripts/darkling.gd), which each function here hands on to by the same name.
 ##
-## native/tools/gdsub.py --forward writes the same host for the C++ it makes of
+## extern/lite-godot/tools/gdsub.py --forward writes the same host for the C++ it makes of
 ## darkling_brain.gd (in native/wanderyn/darkling_gen.h), from this file: each function hands on to
 ## the C++ body's of the same name. Keep them to what only the game can know or do; what the darkling decides belongs in
 ## darkling_brain.gd, where both builds share it.
