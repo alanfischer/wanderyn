@@ -1,4 +1,5 @@
-// Wanderyn on the native builds: the game the fx-CG50 and the GBA both run, on platform.h alone.
+// Wanderyn on the native builds: the game the fx-CG50 and the GBA both run, on the engine
+// (../engine/loop.h) and platform.h alone.
 // The renderer (render.h) draws the island and then the cathedral; the player walks with pmove's
 // movement and hop::lite's collision (walk.h), or flies. As in the Godot game, the player starts
 // on the island, where Bob, Jeff and Fred play their parts in the story (story.h, carried out by
@@ -8,14 +9,11 @@
 #pragma once
 #include <stdint.h>
 
+#include "loop.h"
+
 namespace game {
 
-// A map: its blob (convert.py's, in the CPU's byte order: --big-endian for the calculator) and
-// its collision hulls (convert_hulls.py's, the same way).
-struct level {
-	const uint8_t * map;
-	const uint8_t * hulls;
-};
+using loop::level; // a map: its blob and its collision hulls
 enum { island = 0, cathedral = 1, num_levels = 2 };
 
 // The maps, island first, and the player at the island's start, with the sprites in the
@@ -32,14 +30,12 @@ int story_step();
 int darklings(char * out, int size);
 // What the golem is doing ("STAND", "ROAR"...) and its health, thousandths; null if there is none.
 const char * golem(int32_t & health);
-// The world's ticks so far (20 a second), and a hash of the world after the last: the player,
-// the cast and the story. The same keys tick by tick give the same hashes at any frame rate.
-uint32_t ticks_run();
+// A hash of the world after its last tick: the player, the cast and the story. The same keys tick by tick give the same hashes at any frame rate.
+using loop::ticks_run;
 uint64_t world_hash();
-// Each tick's keys from keys() instead of the frame's (platform::actions, which still chooses the
-// view, the camera and the like): the autopilot's, which then plays the same game on every
-// machine. Called before each tick, the credits' too, 20 times a second of the game.
-void drive(uint32_t (*keys)());
+// Each tick's keys from keys() (loop.h): the autopilot's, which then plays the same game on every
+// machine.
+using loop::drive;
 // Whether the credits are showing (from the story's end at the portal).
 bool in_credits();
 // What the PC simulator's autopilot sees (cg50/sim): the camera, the story, where its actors
@@ -71,16 +67,10 @@ struct second {
 	const char * held; // what the player holds, or null
 };
 const second & last_second();
-// One frame: read the actions, move, render, present(). False once the player quits.
-bool frame();
-
-// View v of the platform's (platform.h).
-void set_view(int v);
-// The camera at eye (Q16 map units) facing yaw (1024 to a turn), level; walking, the player
-// stands there if it fits, else at the map's start.
-void place(const int32_t eye[3], int yaw);
-// The camera at camera i of the map it's in (the converter samples 64 around a map); walking,
-// the player stands there.
-void jump_to(int i);
+// A frame, and where the player is put (loop.h).
+using loop::frame;
+using loop::jump_to;
+using loop::place;
+using loop::set_view;
 
 } // namespace game

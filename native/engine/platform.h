@@ -1,5 +1,5 @@
-// What the game (game.h) needs of a machine: the one boundary between the shared game and each
-// build. Every native build fills it in: the fx-CG50 (cg50/src/platform_gint.cpp, on cg50/src/
+// What the engine and a game need of a machine: the one boundary between the shared code and each
+// build (app.h is the engine's other side, what it needs of a game). Every native build fills it in: the fx-CG50 (cg50/src/platform_gint.cpp, on cg50/src/
 // screen.cpp), its PC simulator (cg50/sim/main.cpp, on the same screen.cpp) and the GBA
 // (gba/src/platform_gba.cpp). The game calls nothing else of the machine.
 //

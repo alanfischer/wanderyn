@@ -22,9 +22,9 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 
 | Piece | Fate |
 |---|---|
-| `native/src/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
-| `native/src/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop has a coarser depth of its own |
-| pmove (`src/pmove.h`, `src/pmove_world.h`) | **As is**, in the game's walk (`native/src/walk.cpp`) |
+| `native/engine/render.cpp`, `hud.cpp` | **As is.** The demo builds them unchanged. The ARM span (`span_arm.s`) is off on the SH4, which uses the C++ span |
+| `native/engine/ground.cpp` | **Done.** The C ground loop (the SH4's) reads any grid size and draws sea off the grid, for the trimmed island, and with `RENDER_DEPTH` draws over BSP pixels it is nearer than; the GBA's ARM loop has a coarser depth of its own |
+| pmove (`src/pmove.h`, `src/pmove_world.h`) | **As is**, in the game's walk (`native/engine/walk.cpp`) |
 | hop::lite, `lite_world.h`, `hull_blob.h`, `walk_script.h` | **As is.** hop's portable fixed16 divide stands in for `fixed16_gba`'s ARM one (libgcc's 64-bit divide on the SH4: the first thing to speed up if the tick is slow) |
 | `native/tools/convert.py` | **Done:** `--big-endian`, now with the ground too, and `--ground-trim` |
 | `native/tools/convert_hulls.py` | **Done:** `--big-endian` |
@@ -34,14 +34,14 @@ almost every way, so the plan is mostly to reuse that code, not to rewrite it.
 | `flight.h`, `walk_player.h`, `hud::tenths`, `maps.mk`, `host_file.h` | **Shared:** in `native/`, so both builds use one copy |
 
 One codebase, not two: anything both builds need lives in `native/` and both use it, the game
-itself included (`native/src/game.cpp`, which the GBA runs too); `gba/` and `cg50/` keep only what
+itself included (`native/wanderyn/game.cpp`, which the GBA runs too); `gba/` and `cg50/` keep only what
 their own platform has (on the calculator its screen, keys, clock and CMake build), and neither
 includes the other. A GBA-only file that the full port needs moves to
 `native/` when the port gets to it, rather than being copied.
 
 ## The platform layer
 
-`native/src/platform.h` is that layer, kept small and shared with the GBA: the frame the renderer
+`native/engine/platform.h` is that layer, kept small and shared with the GBA: the frame the renderer
 draws into and `present()`, the sprites (`sprites_ahead()`, `frame_drawn()`), the map's palette, the views, the player's actions
 and the key help, a clock, texture RAM and the resource pack. The game uses nothing else. On the
 calculator `src/cg50.cpp` answers it (the screen, the views, the key help), on gint's VRAM, keys
@@ -58,7 +58,7 @@ can be checked on a PC first, and big-endian under qemu (`make sim-be`).
 ## Order of work
 
 1. **Run the demo on the calculator:** done for the flying demo.
-2. **Walk the cathedral:** done. The GBA walk's player (`native/src/walk_player.h`) on `platform.h`, the hulls
+2. **Walk the cathedral:** done. The GBA walk's player (`native/engine/walk_player.h`) on `platform.h`, the hulls
    big-endian, and `make sim-be` checks the walk bit for bit as well as the frames. Next on the
    calculator: read the HUD's R and T for each view, at 116 MHz and at the F4 overclock. Those
    decide the default view and whether the tick needs a faster divide.

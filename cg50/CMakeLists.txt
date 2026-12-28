@@ -4,7 +4,7 @@
 #
 # It needs the fxSDK, sh-elf-gcc (with C++) and gint, all from GiteaPC (see README.md), and
 # python3 with numpy and Pillow for the map converter. The engine is the one the GBA build uses
-# (../native/src): integer only, so the calculator draws the GBA's pixels.
+# (../native/engine): integer only, so the calculator draws the GBA's pixels.
 
 cmake_minimum_required(VERSION 3.15)
 project(WanderynCG LANGUAGES C CXX ASM)
@@ -33,7 +33,7 @@ add_custom_command(OUTPUT ${TABLES}
 # The maps and their collision hulls, big-endian: the SH4 runs add-ins big-endian and the renderer
 # reads a blob in place. The same step writes the resource pack, Wanderyn.res, to copy beside the
 # add-in. cg50/Makefile converts them (`make maps-be`), with the settings the GBA
-# build uses (native/maps.mk), so they are written down once; make itself decides what is stale.
+# build uses (native/wanderyn/maps.mk), so they are written down once; make itself decides what is stale.
 find_program(GNU_MAKE NAMES make gmake REQUIRED)
 set(MAPS ${CMAKE_CURRENT_SOURCE_DIR}/build)
 set(ISLAND_BLOB ${MAPS}/island_be.bin)
@@ -52,12 +52,13 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/mapdata.S PROPERTIES
 set(SOURCES
   src/cg50.cpp
   src/platform_gint.cpp
-  ${NATIVE}/src/game.cpp
-  ${NATIVE}/src/walk.cpp
-  ${NATIVE}/src/render.cpp
-  ${NATIVE}/src/ground.cpp
-  ${NATIVE}/src/hud.cpp
-  ${NATIVE}/src/sprites.cpp
+  ${NATIVE}/wanderyn/game.cpp
+  ${NATIVE}/engine/loop.cpp
+  ${NATIVE}/engine/walk.cpp
+  ${NATIVE}/engine/render.cpp
+  ${NATIVE}/engine/ground.cpp
+  ${NATIVE}/engine/hud.cpp
+  ${NATIVE}/engine/sprites.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/mapdata.S
   ${TABLES}
 )
@@ -66,17 +67,17 @@ add_executable(wanderyn ${SOURCES})
 add_dependencies(wanderyn maps)
 # The walk's physics: hop (hop::lite), hop-godot's BSP and heightfield traces, and pmove-godot's
 # player move, all header only (the git submodules under extern/).
-target_include_directories(wanderyn PRIVATE src ${NATIVE}/src ${CMAKE_CURRENT_BINARY_DIR}
+target_include_directories(wanderyn PRIVATE src ${NATIVE}/engine ${NATIVE}/wanderyn ${CMAKE_CURRENT_BINARY_DIR}
   ${EXTERN}/hop-godot/extern/hop/include ${EXTERN}/hop-godot/src ${EXTERN}/pmove-godot/src)
 # -O2, not the template's -Os: the renderer is the hot path. No exceptions, RTTI or guarded
 # statics, as on the GBA: hop and pmove need libstdc++'s headers (sh-elf-gcc builds them once fxlibc
 # is in), but none of its code.
 target_compile_options(wanderyn PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 -g
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics>)
-# Depth between the buildings and the ground (native/src/render.h), 240-column views and the maps'
-# lightmaps, and the ground smoothed (native/src/ground.cpp): the calculator has the RAM and the time.
+# Depth between the buildings and the ground (native/engine/render.h), 240-column views and the maps'
+# lightmaps, and the ground smoothed (native/engine/ground.cpp): the calculator has the RAM and the time.
 target_compile_definitions(wanderyn PRIVATE RENDER_DEPTH RENDER_WIDE RENDER_LIGHT GROUND_SMOOTH)
-# PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h). Configure
+# PHYSICS=hop walks with full hop in place of hop::lite (native/engine/walk_player.h). Configure
 # with `fxsdk build-cg -c -DPHYSICS=hop`, then `fxsdk build-cg`. Full hop needs the heap, so
 # src/hop_runtime.cpp gives it new/delete and the few libstdc++ pieces gint lacks.
 # It is its own add-in, beside the lite one: WandHop.g3a, "Wanderyn hop".

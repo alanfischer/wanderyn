@@ -4,11 +4,11 @@
 // Wanderyn's story: its steps, from Bob waiting for the player on the island to the portal after
 // the golem, and what moves it from one step to the next. One copy for every build: Godot runs
 // this file as it is (scripts/story_manager.gd), and the GBA and calculator builds run the C++
-// that native/tools/gdsub.py makes of it (native/src/story_gen.h, through native/src/story.h).
+// that native/tools/gdsub.py makes of it (native/wanderyn/story_gen.h, through native/wanderyn/story.h).
 //
 // It is written in the subset of GDScript that gdsub.py turns into C++: enums, constants,
 // typed variables and functions, if, match, while, for over a range, and calls to the host's
-// functions (story_host.gd, and native/src/story.h for C++), which see the game and act in it.
+// functions (story_host.gd, and native/wanderyn/story.h for C++), which see the game and act in it.
 // A float is a distance in metres. gdsub.py says so, and where, if this file steps outside.
 //
 // The story only decides. Each think the game tells the host what it sees: where the player,

@@ -1,5 +1,5 @@
-# Wanderyn on the GBA: the game the fx-CG50 runs too (../native/src/game.cpp), on the GBA's side
-# of ../native/src/platform.h (src/platform_gba.cpp).
+# Wanderyn on the GBA: the game the fx-CG50 runs too (../native/wanderyn/game.cpp), on the GBA's side
+# of ../native/engine/platform.h (src/platform_gba.cpp).
 #
 #   make           build/wanderyn.gba: the island and the cathedral and their hulls, in one ROM
 #   make check     the ROM in mGBA, headless (build/check.gba, its scripted twin): the walk's hash
@@ -7,7 +7,7 @@
 #                  island into the cathedral, the story, the props and the fight, as
 #                  build/check/*.ppm and build/check.png, story.png, props.png and fight.png
 #   make demo      a video of the whole game played by the autopilot the PC simulator plays it by
-#                  (../native/src/autopilot.h), on the GBA in mGBA: build/demo.mp4 (tools/demo.sh)
+#                  (../native/wanderyn/autopilot.h), on the GBA in mGBA: build/demo.mp4 (tools/demo.sh)
 #   make shots     each map's cameras, rendered on the PC by the same renderer: build/shots.png
 #                  (the cathedral) and build/island_shots.png
 #
@@ -29,10 +29,11 @@ GBAFIX   := $(shell command -v gbafix 2>/dev/null)
 
 # The code and tools the GBA shares with the fx-CG50 port: ../native (see its README.md).
 NATIVE   := ../native
-NS       := $(NATIVE)/src
+NE       := $(NATIVE)/engine
+NW       := $(NATIVE)/wanderyn
 NT       := $(NATIVE)/tools
 NP       := $(NATIVE)/pc
-include $(NATIVE)/maps.mk
+include $(NW)/maps.mk
 
 # The walk's physics, header only: hop (hop::lite), hop-godot's BSP and heightfield traces, and
 # pmove-godot's player move.
@@ -40,7 +41,7 @@ EXT       := ../extern
 HOP_GODOT ?= $(EXT)/hop-godot
 HOP       ?= $(HOP_GODOT)/extern/hop
 PMOVE     ?= $(EXT)/pmove-godot
-INC := -Isrc -I$(NS) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src
+INC := -Isrc -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
 # hop's fixed16 divide goes to the ARM routine in IWRAM (src/fixed16_gba.s), the same bits as
@@ -54,7 +55,7 @@ LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--
 B := build
 # walk.o before game.o: the templates both instantiate (pmove's tick, hop::lite's traces) are kept
 # from the first object that has them, and walk.o's are its -O3 ARM ones.
-OBJS := $(B)/crt0.o $(B)/hull_walk.o $(B)/walk.o $(B)/game.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
+OBJS := $(B)/crt0.o $(B)/hull_walk.o $(B)/walk.o $(B)/game.o $(B)/loop.o $(B)/render.o $(B)/ground.o $(B)/ground_arm.o \
         $(B)/span_arm.o $(B)/hud.o $(B)/sprites.o $(B)/sprites_gba.o $(B)/sound_gba.o $(B)/fixed16_gba.o $(B)/fixed16_gba_s.o $(B)/gamedata.o
 
 all: $(B)/wanderyn.gba
@@ -67,8 +68,8 @@ $(B)/tables.h: $(NT)/gen_tables.py | $(B)
 
 # The maps and their hulls, little-endian. The island keeps its margin of sea:
 # the ARM ground loop reads past the island's cells.
-$(B)/grow_ground: $(NT)/grow_ground.cpp $(NS)/map.h | $(B)
-	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NS) $< -o $@
+$(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
+	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NE) $< -o $@
 
 $(B)/cathedral.bin: $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
@@ -82,8 +83,8 @@ $(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
 $(B)/island_hulls.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
-# The sprites (src/sprites_gba.h): native/maps.mk's SHEETS, little-endian, in a resource pack
-# (native/src/resources.h) read in place; and the credits (CREDITS there), to fit the screen.
+# The sprites (src/sprites_gba.h): native/wanderyn/maps.mk's SHEETS, little-endian, in a resource pack
+# (native/engine/resources.h) read in place; and the credits (CREDITS there), to fit the screen.
 $(B)/sheet_%.bin: %.png %.json $(NT)/sprites.py | $(B)
 	$(PYTHON) $(NT)/sprites.py $< -o $@
 
@@ -119,7 +120,7 @@ $(B)/gamedata.o: src/gamedata.S $(DATA)
 		-DCATHEDRAL_BLOB='"$(B)/cathedral.bin"' -DCATHEDRAL_HULLS='"$(B)/cathedral_hulls.bin"' \
 		-DRESOURCE_PACK='"$(B)/resources.res"' -c $< -o $@
 
-HDRS := src/*.h $(NS)/*.h $(B)/tables.h
+HDRS := src/*.h $(NE)/*.h $(NW)/*.h $(B)/tables.h
 
 # The renderer's arrays with an entry for each face, node and leaf: as big as the ROM's maps need.
 $(B)/map_limits.h: tools/map_limits.py $(B)/island.bin $(B)/cathedral.bin
@@ -129,12 +130,12 @@ $(B)/render.o: CXXFLAGS += -DMAP_LIMITS='"map_limits.h"'
 
 # The renderer and the ground are ARM code: the renderer runs from IWRAM's 32-bit bus, and the
 # ground's hot loops are in IWRAM (.iwram), the rest in the cartridge.
-$(B)/render.o $(B)/ground.o: $(B)/%.o: $(NS)/%.cpp $(HDRS)
+$(B)/render.o $(B)/ground.o: $(B)/%.o: $(NE)/%.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -marm -fno-tree-loop-distribute-patterns -c $< -o $@
 
 # The walk (pmove and hop::lite) is ARM code too, at -O3, run from the cartridge: faster there than
 # Thumb, for all the 32-bit bus it lacks.
-$(B)/walk.o: $(NS)/walk.cpp $(HDRS)
+$(B)/walk.o: $(NE)/walk.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -marm -O3 -c $< -o $@
 
 # The hull walk the traces share, in IWRAM (src/hull_walk.cpp, src/gba.ld).
@@ -143,11 +144,13 @@ $(B)/hull_walk.o: src/hull_walk.cpp $(HDRS)
 
 # The game, with the creatures' walks and their line of sight, is ARM too: Thumb has no 32 x 32 -> 64
 # multiply, so each fixed16 product, and each divide by a constant, would be a library call.
-$(B)/game.o: $(NS)/game.cpp $(HDRS)
+$(B)/game.o: $(NW)/game.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -marm -c $< -o $@
+$(B)/loop.o: $(NE)/loop.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -marm -c $< -o $@
 
 # Everything else is Thumb, in the cartridge.
-$(B)/%.o: $(NS)/%.cpp $(HDRS)
+$(B)/%.o: $(NE)/%.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -mthumb -c $< -o $@
 
 $(B)/%.o: src/%.cpp $(HDRS)
@@ -192,9 +195,9 @@ MGBA_FLAGS ?= $(if $(wildcard $(BREW)/include/mgba),-I$(BREW)/include -L$(BREW)/
 $(B)/mgba_run: tools/mgba_run.c | $(B)
 	$(HOSTCC) -O2 -Wall $(MGBA_FLAGS) $< -o $@ -lmgba
 
-$(B)/walk_hash: $(NP)/walk_hash.cpp $(NS)/walk.cpp $(NS)/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -I$(NS) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src \
-		-I$(PMOVE)/src $(NP)/walk_hash.cpp $(NS)/walk.cpp -o $@
+$(B)/walk_hash: $(NP)/walk_hash.cpp $(NE)/walk.cpp $(NE)/*.h $(NW)/player_config.h $(B)/tables.h
+	$(HOSTCXX) -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src \
+		-I$(PMOVE)/src $(NP)/walk_hash.cpp $(NE)/walk.cpp -o $@
 
 check: $(B)/check.gba $(B)/mgba_run $(B)/walk_hash
 	rm -rf $(B)/check && mkdir -p $(B)/check
@@ -232,9 +235,9 @@ demo: $(B)/demo.gba $(B)/mgba_run
 	tools/demo.sh
 
 # Each map's cameras on the PC, by the same renderer: what the GBA draws, pixel for pixel.
-$(B)/native: $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp $(NS)/*.h $(B)/tables.h
-	$(HOSTCXX) -O2 -g -std=c++20 -Wall -I$(NS) -Ibuild \
-		$(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NP)/main.cpp -o $@
+$(B)/native: $(NE)/render.cpp $(NE)/ground.cpp $(NE)/hud.cpp $(NP)/main.cpp $(NE)/*.h $(B)/tables.h
+	$(HOSTCXX) -O2 -g -std=c++20 -Wall -I$(NE) -Ibuild \
+		$(NE)/render.cpp $(NE)/ground.cpp $(NE)/hud.cpp $(NP)/main.cpp -o $@
 
 shots: $(B)/native $(B)/cathedral.bin $(B)/island.bin
 	rm -rf $(B)/shots $(B)/island_shots && mkdir -p $(B)/shots $(B)/island_shots

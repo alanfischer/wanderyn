@@ -3,7 +3,7 @@ extends RefCounted
 ## (scripts/golem.gd), which each function here hands on to by the same name.
 ##
 ## native/tools/gdsub.py --forward writes the same host for the C++ it makes of golem_brain.gd
-## (in native/src/golem_gen.h), from this file: each function hands on to the C++ body's of the
+## (in native/wanderyn/golem_gen.h), from this file: each function hands on to the C++ body's of the
 ## same name. Keep them to what only the game can know or do; what the golem decides belongs in
 ## golem_brain.gd, where both builds share it.
 

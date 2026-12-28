@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the renderer's map limits (../native/src/render.cpp) as a header, from the ROM's maps.
+"""Write the renderer's map limits (../native/engine/render.cpp) as a header, from the ROM's maps.
 
     map_limits.py MAP.bin... -o OUT.h
 

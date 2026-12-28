@@ -2,7 +2,7 @@ extends "golem_brain_host.gd"
 ## What the golem does: stands till the player comes near, roars, then walks at them and, once
 ## close enough, throws rocks, a throw every two seconds at most; and it can't be hurt till its
 ## roar is over. One copy for every build: Godot runs this file as it is (scripts/golem.gd), and
-## the calculator runs the C++ native/tools/gdsub.py makes of it (native/src/golem_gen.h), as with
+## the calculator runs the C++ native/tools/gdsub.py makes of it (native/wanderyn/golem_gen.h), as with
 ## the darkling.
 ##
 ## It only decides. Its host (golem_brain_host.gd, and the C++ gdsub writes from it) is the

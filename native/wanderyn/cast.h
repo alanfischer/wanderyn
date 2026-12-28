@@ -17,14 +17,18 @@
 #include <string.h>
 
 #include "angle.h"
+#include "caption.h"
 #include "darkling_gen.h"
+#include "draw_list.h"
+#include "floor.h"
 #include "golem_gen.h"
-#include "ground_trace.h"
 #include "health_gen.h"
 #include "lines_gen.h"
 #include "map.h"
+#include "mover.h"
 #include "pickup_gen.h"
-#include "render.h"
+#include "shots.h"
+#include "space.h"
 #include "sprites.h"
 #include "story.h"
 #include "walk_player.h"
@@ -32,20 +36,13 @@
 
 namespace cast {
 
-constexpr int32_t metre = 40 << 16; // Q16 map units
-// sin of a (1024 to a turn), Q14: a quarter wave by its own Taylor series, plenty for placing.
-inline int32_t sin1024(int a) {
-	a &= 1023;
-	const bool neg = a >= 512;
-	a &= 511;
-	if (a > 256)
-		a = 512 - a;
-	// x in radians, Q14: a 2 pi / 1024
-	const int64_t x = int64_t(a) * 102944 / 1024; // 2 pi in Q14 is 102944
-	const int64_t x2 = x * x >> 14, x3 = x2 * x >> 14, x5 = x3 * x2 >> 14, x7 = x5 * x2 >> 14;
-	const int32_t s = static_cast<int32_t>(x - x3 / 6 + x5 / 120 - x7 / 5040);
-	return neg ? -s : s;
-}
+using mover::body;
+using space::cos1024;
+using space::distance;
+using space::length;
+using space::metre;
+using space::mul;
+using space::sin1024;
 constexpr int32_t walk_speed = metre * 13 / 8, run_speed = metre * 19 / 4; // a second: soldier.gd's
 constexpr int32_t arrive = metre; // soldier.gd's target_distance: stops this near a point
 constexpr int turn_rate = 5; // soldier.gd's turn_speed: the yaw closes this much of the gap a second
@@ -68,20 +65,6 @@ inline const char * line_text(story::Actor who, int line) { return lines::text(w
 constexpr int model_facing = 256;
 
 class troupe;
-
-// A soldier's or darkling's body in the player's world: pmove's player, its box hull 1's (as the
-// player's), and the world as it sees it (the shared simulator, itself left out of its traces).
-// See troupe::move_body.
-struct body {
-	walk_player::player_world world {};
-	pmove::player mover {};
-	bool in = false; // in the simulator: added since it was last made
-	// Its last tick left it where it was, still on dry ground, wanting to go nowhere: pmove's next
-	// would too, while nothing comes near (troupe::move_body).
-	bool settled = false;
-};
-// The box's centre is this far over the feet (pmove's feet_below_origin, hull 1's).
-constexpr int32_t body_feet = pmove::feet_below_origin << 16;
 
 struct prop {
 	int sheet = -1;
@@ -129,13 +112,8 @@ constexpr weapon_kind weapon_kinds[] = {
 // A crossbow bolt (crossbow.gd's arrow), or a rock the golem throws (golem.gd's): straight, with
 // no gravity, until it meets the level or a body, or five seconds pass; then its burst (a bolt's)
 // or puff of smoke (a rock's) shows a while.
-struct bolt {
-	int32_t pos[3] {}; // Q16 map units: its tip
-	int32_t was[3] {}; // pos at the tick before, to draw it between
-	int32_t vel[3] {}; // Q16 map units a second
+struct bolt : shots::shot {
 	int32_t damage = 0; // thousandths, the crossbow's
-	uint32_t age_ms = 0; // flying, or since it burst
-	bool flying = false, burst = false;
 	bool rock = false; // the golem's: it hurts nobody here (the game's player has no health)
 };
 constexpr int max_bolts = 8;
@@ -345,12 +323,7 @@ public:
 		blade_.world = this;
 		blow_ = weapon::brain<blade> {};
 		blow_.body = &blade_;
-		const map::ground * g = map::ground_of(blob);
-		has_ground_ = g != nullptr;
-		if (g) {
-			floor_ = ground_trace::field_of(*g, 0);
-			water_ = ground_trace::water_level(*g).raw;
-		}
+		floor_.enter(blob);
 		int n;
 		const map::thing * t = map::things(blob, n);
 		for (int i = 0; i < n; i++) {
@@ -365,7 +338,7 @@ public:
 				s.life.health = 1000; // soldier.gd's 1
 				s.sheet = sprites::sheet_of(t[i].name);
 				memcpy(s.pos, t[i].pos, sizeof s.pos);
-				s.pos[2] = feet_at(s.pos);
+				s.pos[2] = floor_.feet_at(s.pos);
 				s.yaw = yaw << 8;
 			} else if (strcmp(t[i].kind, "Darkling") == 0) {
 				if (num_darklings_ == max_darklings)
@@ -379,7 +352,7 @@ public:
 				d.here = true;
 				d.sheet = sprites::sheet_of("Darkling");
 				memcpy(d.pos, t[i].pos, sizeof d.pos);
-				d.pos[2] = feet_at(d.pos);
+				d.pos[2] = floor_.feet_at(d.pos);
 				memcpy(d.spawn, d.pos, sizeof d.spawn);
 				d.yaw = yaw << 8;
 				d.named = static_cast<int8_t>(strcmp(t[i].name, "Player") == 0 ? story::PLAYER : who_of(t[i].name));
@@ -393,7 +366,7 @@ public:
 				g.here = true;
 				g.sheet = sprites::sheet_of("Golem");
 				memcpy(g.pos, t[i].pos, sizeof g.pos);
-				g.pos[2] = feet_at(g.pos);
+				g.pos[2] = floor_.feet_at(g.pos);
 				g.yaw = yaw << 8;
 			} else if (strcmp(t[i].kind, "Effect") == 0) {
 				// A tall torch's fire or a campfire; a wall torch's comes with the torch. The
@@ -429,7 +402,7 @@ public:
 				// What falls into place in the game (its RigidBody3D) falls here too, to the first
 				// floor under it: the map's solid, or the ground or the water.
 				if (p.weapon || strcmp(t[i].kind, "Lifeboat") == 0)
-					drop(p.pos);
+					floor_.drop(p.pos);
 			}
 		}
 	}
@@ -498,7 +471,7 @@ public:
 		mix3(golem_.pos), mix(golem_.yaw), mix(golem_.mind.state), mix(golem_.life.health);
 		for (const bolt & b : bolts_)
 			mix3(b.pos), mix(b.flying), mix(b.age_ms);
-		mix(held_), mix(swing_ms_), mix(seed_), mix(clock_ms_);
+		mix(held_), mix(swing_ms_), mix(dice_.seed), mix(clock_ms_);
 		return h;
 	}
 	// The nearest live darkling (shown) or golem within reach map units across the ground that an
@@ -528,16 +501,10 @@ public:
 	bool sees(const int32_t eye[3], const int32_t at[3]) const {
 		if (!world_)
 			return true;
-		using pmove::F;
-		F a[3], e[3];
-		for (int i = 0; i < 3; i++) {
-			a[i] = F::from_raw(eye[i]);
-			e[i] = F::from_raw(at[i]);
-		}
-		const pmove::trace_result tr = world_->probe(a, e);
-		if (!tr.hit)
+		int32_t met[3] = { at[0], at[1], at[2] };
+		if (!mover::probe(*world_, eye, met))
 			return true;
-		const int64_t dx = (int64_t(tr.endpos[0].raw) - at[0]) >> 16, dy = (int64_t(tr.endpos[1].raw) - at[1]) >> 16;
+		const int64_t dx = (int64_t(met[0]) - at[0]) >> 16, dy = (int64_t(met[1]) - at[1]) >> 16;
 		return dx * dx + dy * dy < 40 * 40; // on the foe's own body
 	}
 	// Where a weapon of this kind lies, not yet taken, into out; false if none. For the simulator.
@@ -641,7 +608,7 @@ public:
 			soldier & s = cast_[a];
 			s.life.think(static_cast<int32_t>(dt_ms));
 			if (s.here && s.life.dead) { // falling, then lying there
-				park(s.physical);
+				mover::park(s.physical);
 				s.anim_ms += dt_ms;
 				s.dead_ms = s.dead_ms < soldier_gone_ms ? s.dead_ms + dt_ms : soldier_gone_ms;
 			}
@@ -655,7 +622,7 @@ public:
 			if (s.going != story::no_point && f.has[s.going]) {
 				const int32_t * p = f.at[s.going];
 				const int64_t dx = int64_t(p[0]) - s.pos[0], dy = int64_t(p[1]) - s.pos[1];
-				const int64_t d = isqrt(dx * dx + dy * dy);
+				const int64_t d = space::isqrt(dx * dx + dy * dy);
 				if (d < arrive) {
 					s.going = story::no_point;
 				} else { // soldier.gd's: at its walk or run straight at the point
@@ -669,7 +636,7 @@ public:
 			if (!to && s.facing != story::nobody && f.present[s.facing])
 				to = f.pos[s.facing];
 			if (to)
-				turn(s.yaw, angle_of(int64_t(to[0]) - s.pos[0], int64_t(to[1]) - s.pos[1]), dt_ms);
+				space::turn(s.yaw, angle_of(int64_t(to[0]) - s.pos[0], int64_t(to[1]) - s.pos[1]), turn_rate, dt_ms);
 			s.anim = speed ? sprites::run : s.speak_ms ? sprites::talk : sprites::idle;
 			if (s.anim != was)
 				s.anim_ms = 0;
@@ -683,22 +650,6 @@ public:
 	static constexpr int max_bodies = story::actors + max_props + max_darklings + 1; // and the golem
 	static constexpr int max_visible = max_bodies + 4 * max_bolts + 1;
 
-	// Where to draw what was at was a tick ago and is at now: a (Q16) of the way between; or at now
-	// if it went further than anything goes in a tick (it was put there: it came, or a bolt flew
-	// from a new place).
-	static void between(const int32_t was[3], const int32_t now[3], int32_t a, int32_t out[3]) {
-		int64_t d[3];
-		for (int i = 0; i < 3; i++) {
-			d[i] = int64_t(now[i]) - was[i];
-			if (d[i] > 2 * metre || d[i] < -2 * metre) {
-				memcpy(out, now, 3 * sizeof out[0]);
-				return;
-			}
-		}
-		for (int i = 0; i < 3; i++)
-			out[i] = was[i] + static_cast<int32_t>((d[i] * a) >> 16);
-	}
-
 	// The soldiers', darklings', golem's and props' sprites as seen from eye, the farthest first,
 	// then the bolts' and rocks' spots, and last what the player holds, on the screen (held,
 	// swinging through its attack while a use lasts), into out (room for max_visible): what the
@@ -707,82 +658,49 @@ public:
 	// a (Q16): how far the frame is from the tick before to the last, each body drawn that far
 	// between where it was and where it is.
 	int visible(const int32_t eye[3], int32_t a, sprites::item * out) const {
-		struct item {
-			int sheet, column, yaw;
-			int32_t pos[3];
-		} items[max_bodies];
-		struct rank {
-			int64_t dist;
-			int item;
-		} order[max_bodies]; // sorted, where moving the items would be slow
-		int n = 0;
-		auto add = [&](int sheet, int column, int yaw, const int32_t * pos) {
-			const int64_t dx = int64_t(pos[0]) - eye[0], dy = int64_t(pos[1]) - eye[1];
-			const int32_t ax = static_cast<int32_t>(dx >> 8), ay = static_cast<int32_t>(dy >> 8);
-			const int64_t dist = int64_t(ax) * ax + int64_t(ay) * ay;
-			items[n] = item { sheet, column, yaw, { pos[0], pos[1], pos[2] } };
-			int i = n;
-			for (; i > 0 && order[i - 1].dist < dist; i--)
-				order[i] = order[i - 1];
-			order[i] = rank { dist, n++ };
-		};
+		sprites::draw_list<max_bodies> list(eye);
 		for (int a = story::BOB; a < story::actors; a++) {
 			const soldier & s = cast_[a];
 			if (!s.here || s.sheet < 0 || (s.life.dead && s.dead_ms >= soldier_gone_ms))
 				continue;
 			int32_t pos[3];
-			between(s.was, s.pos, a, pos);
+			space::between(s.was, s.pos, a, pos);
 			if (!s.life.dead) {
-				add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, pos);
+				list.add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms), s.yaw >> 8, pos);
 				continue;
 			}
 			// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
 			const int z_yaw = ((s.yaw >> 8) - model_facing) & 1023;
 			const int32_t at[3] = { pos[0] + mul(soldier_fall_forward, cos1024(z_yaw)),
 				                    pos[1] + mul(soldier_fall_forward, sin1024(z_yaw)), pos[2] };
-			add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms, true), s.yaw >> 8, at);
+			list.add(s.sheet, sprites::column_of(s.sheet, s.anim, s.anim_ms, true), s.yaw >> 8, at);
 		}
 		for (int i = 0; i < num_darklings_; i++) {
 			const darkling_body & d = darklings_[i];
 			if (d.here && !d.hidden && d.sheet >= 0) {
 				int32_t pos[3];
-				between(d.was, d.pos, a, pos);
-				add(d.sheet, d.column(), d.yaw >> 8, pos);
+				space::between(d.was, d.pos, a, pos);
+				list.add(d.sheet, d.column(), d.yaw >> 8, pos);
 			}
 		}
 		if (golem_.here && golem_.sheet >= 0) {
 			int32_t pos[3];
-			between(golem_.was, golem_.pos, a, pos);
-			add(golem_.sheet, golem_.column(), golem_.yaw >> 8, pos);
+			space::between(golem_.was, golem_.pos, a, pos);
+			list.add(golem_.sheet, golem_.column(), golem_.yaw >> 8, pos);
 		}
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].shown) // each fire 211 ms on from the one before, so they don't flicker as one
-				add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
+				list.add(props_[i].sheet, props_[i].burns ? sprites::column_of(props_[i].sheet, sprites::idle, clock_ms_ + 211 * i) : 0,
 				    props_[i].yaw, props_[i].pos);
-		for (int i = 0; i < n; i++) {
-			sprites::item & o = out[i];
-			const item & it = items[order[i].item];
-			o = sprites::item {};
-			o.sheet = static_cast<int16_t>(it.sheet);
-			o.column = static_cast<int16_t>(it.column);
-			o.dir = static_cast<uint8_t>(sprites::dir_of(it.yaw, it.pos, eye));
-			memcpy(o.feet, it.pos, sizeof o.feet);
-		}
+		int n = list.onto(out);
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
 		// tenth of a metre a spot behind it; a burst grows and fades (the game's CrossbowExplode).
 		auto spot = [&](const int32_t * pos, int32_t radius, uint16_t colour, bool glow = false, int level = 256) {
-			sprites::item & o = out[n++];
-			o = sprites::item {};
-			o.sheet = sprites::spot_sheet;
-			memcpy(o.feet, pos, sizeof o.feet);
-			o.radius = radius;
-			o.colour = colour;
-			o.glow = glow;
-			o.level = static_cast<int16_t>(level);
+			out[n++] = sprites::spot_item(pos, radius, colour, glow, level);
 		};
 		for (const bolt & bt : bolts_) {
 			bolt b = bt;
-			between(bt.was, bt.pos, a, b.pos);
+			space::between(bt.was, bt.pos, a, b.pos);
 			if (b.rock && b.flying) {
 				// The game's is a fifth of a metre across, a grey pixel or two before a grey wall here, and
 				// across the room in a few frames: so three times that, pale stone lit from above in a dark
@@ -822,12 +740,11 @@ public:
 	}
 
 	// While someone speaks: "BOB: " and the line, wrapped into rows, at most rows_max of them
-	// (up to caption_rows), paged through as the recording plays. Returns how many rows; 0 when
+	// (up to caption::max_rows), paged through as the recording plays. Returns how many rows; 0 when
 	// nobody speaks.
-	static constexpr int caption_cols = 29, caption_rows = 3;
-	int caption(char (&out)[caption_rows][caption_cols + 1], int rows_max = caption_rows) const {
+	int caption(caption::rows & out, int rows_max) const {
 		static const char * const names[] = { "", "BOB: ", "JEFF: ", "FRED: " };
-		rows_max = rows_max < 1 ? 1 : rows_max > caption_rows ? caption_rows : rows_max;
+		rows_max = rows_max < 1 ? 1 : rows_max > caption::max_rows ? caption::max_rows : rows_max;
 		if (golem_.here && golem_.speak_ms && !golem_.life.dead) { // its roar, while it lasts: one row
 			strcpy(out[0], "GOLEM: ");
 			strcat(out[0], lines::golem_roar);
@@ -843,35 +760,8 @@ public:
 			memcpy(said, names[a], n);
 			memcpy(said + n, line_text(static_cast<story::Actor>(a), s.line), t);
 			said[n + t] = 0;
-			// Where each row starts and how long it is, breaking at the last space that fits.
-			constexpr int most = 12;
-			const char * start[most];
-			int len[most], rows = 0;
-			for (const char * c = said; *c && rows < most; rows++) {
-				int l = static_cast<int>(strlen(c));
-				if (l > caption_cols) {
-					l = caption_cols;
-					while (l > 0 && c[l] != ' ')
-						l--;
-					if (l == 0)
-						l = caption_cols;
-				}
-				start[rows] = c;
-				len[rows] = l;
-				for (c += l; *c == ' ';)
-					c++;
-			}
-			const int pages = (rows + rows_max - 1) / rows_max;
 			const uint32_t whole = line_ms(static_cast<story::Actor>(a), s.line);
-			const uint32_t gone = whole > s.speak_ms ? whole - s.speak_ms : 0;
-			int page = static_cast<int>(uint64_t(gone) * pages / (whole ? whole : 1));
-			page = page < pages ? page : pages - 1;
-			int shown = 0;
-			for (int r = page * rows_max; r < rows && shown < rows_max; r++, shown++) {
-				memcpy(out[shown], start[r], static_cast<size_t>(len[r]));
-				out[shown][len[r]] = 0;
-			}
-			return shown;
+			return caption::page(said, rows_max, whole > s.speak_ms ? whole - s.speak_ms : 0, whole, out);
 		}
 		return 0;
 	}
@@ -904,7 +794,7 @@ private:
 	friend struct prop;
 	blade blade_;
 	weapon::brain<blade> blow_;
-	uint32_t seed_ = 12345; // the darklings' dice
+	space::dice dice_; // the darklings'
 	walk_player::player_world * world_ = nullptr; // the player's (use_world), null till given
 	uint32_t world_gen_ = 0, world_made_ = UINT32_MAX; // its making now, and when we last embodied
 
@@ -971,27 +861,12 @@ private:
 			hits_++;
 	}
 
-	// A free bolt (or rock): one not in flight nor showing its burst, else the oldest.
-	bolt & free_bolt() {
-		bolt * b = &bolts_[0];
-		for (bolt & c : bolts_)
-			if (!c.flying && !c.burst) {
-				b = &c;
-				break;
-			} else if (c.age_ms > b->age_ms) {
-				b = &c;
-			}
-		*b = bolt {};
-		b->flying = true;
-		return *b;
-	}
-
 	// The crossbow's shot (crossbow.gd's _fire_arrow): a bolt from a tenth of a metre ahead of the
 	// eye, along the look, at 25 m/s.
 	void fire() {
 		const int32_t across = cos1024(aim_pitch_);
 		const int32_t dir[3] = { mul(across, cos1024(aim_yaw_)), mul(across, sin1024(aim_yaw_)), sin1024(aim_pitch_) };
-		bolt & b = free_bolt();
+		bolt & b = shots::free_of(bolts_);
 		b.damage = props_[held_].damage;
 		for (int i = 0; i < 3; i++) {
 			b.pos[i] = aim_eye_[i] + mul(metre / 10, dir[i]);
@@ -1016,7 +891,7 @@ private:
 		const int64_t l = length(d[0], d[1], d[2]);
 		if (!l)
 			return;
-		bolt & b = free_bolt();
+		bolt & b = shots::free_of(bolts_);
 		b.rock = true;
 		b.pos[0] = g.pos[0] - mul(metre, fx) + mul(metre / 2, fy);
 		b.pos[1] = g.pos[1] - mul(metre, fy) - mul(metre / 2, fx);
@@ -1029,80 +904,21 @@ private:
 	// bolt's trace leaves the player out (the player's world), a rock's the golem (its own); and a
 	// bolt meets the golem's whole height, taller than its body's box.
 	void step_bolts(uint32_t dt_ms) {
-		using pmove::F;
 		for (bolt & b : bolts_) {
-			b.age_ms += dt_ms;
-			if (b.burst && b.age_ms >= (b.rock ? smoke_ms : burst_ms))
-				b.burst = false;
-			if (!b.flying)
-				continue;
-			int32_t to[3];
-			for (int i = 0; i < 3; i++)
-				to[i] = b.pos[i] + static_cast<int32_t>(int64_t(b.vel[i]) * dt_ms / 1000);
 			walk_player::player_world * through = b.rock ? (golem_.physical.in ? &golem_.physical.world : nullptr) : world_;
-			bool met = false, golem_struck = false;
-			if (through) {
-				F a[3], e[3];
-				for (int i = 0; i < 3; i++) {
-					a[i] = F::from_raw(b.pos[i]);
-					e[i] = F::from_raw(to[i]);
-				}
-				const pmove::trace_result tr = through->probe(a, e);
-				if (tr.hit) {
-					met = true;
-					for (int i = 0; i < 3; i++)
-						to[i] = tr.endpos[i].raw;
-				}
-			}
-			if (!b.rock && golem_.here && !golem_.life.dead) { // a little wider than its body, which may have stopped the trace
-				constexpr int32_t slack = 2 << 16;
+			bool golem_struck = false;
+			auto meets_golem = [&](const int32_t from[3], int32_t to[3]) {
+				if (b.rock || !golem_.here || golem_.life.dead)
+					return false;
+				constexpr int32_t slack = 2 << 16; // a little wider than its body, which may have stopped the trace
 				const int32_t lo[3] = { golem_.pos[0] - golem_half - slack, golem_.pos[1] - golem_half - slack, golem_.pos[2] - slack };
 				const int32_t hi[3] = { golem_.pos[0] + golem_half + slack, golem_.pos[1] + golem_half + slack,
 					                    golem_.pos[2] + golem_height + slack };
-				if (segment_box(b.pos, to, lo, hi, to)) {
-					met = true;
-					golem_struck = true;
-				}
-			}
-			memcpy(b.pos, to, sizeof to);
-			if (met) {
-				b.flying = false;
-				b.burst = true;
-				b.age_ms = 0;
-				if (!b.rock)
-					burst(b.pos, b.damage, golem_struck);
-			} else if (b.age_ms >= bolt_life_ms) {
-				b.flying = false;
-			}
+				return golem_struck = space::segment_box(from, to, lo, hi, to);
+			};
+			if (shots::step(b, dt_ms, bolt_life_ms, b.rock ? smoke_ms : burst_ms, through, meets_golem) && !b.rock)
+				burst(b.pos, b.damage, golem_struck);
 		}
-	}
-
-	// Where the segment a to b first enters the box lo to hi (Q16 map units), into at; false if it
-	// misses it. at may be b.
-	static bool segment_box(const int32_t a[3], const int32_t b[3], const int32_t lo[3], const int32_t hi[3], int32_t at[3]) {
-		int64_t enter = 0, leave = 1 << 16; // Q16 of the way along
-		for (int i = 0; i < 3; i++) {
-			const int64_t d = int64_t(b[i]) - a[i];
-			if (!d) {
-				if (a[i] < lo[i] || a[i] > hi[i])
-					return false;
-				continue;
-			}
-			int64_t t0 = ((int64_t(lo[i]) - a[i]) << 16) / d, t1 = ((int64_t(hi[i]) - a[i]) << 16) / d;
-			if (t0 > t1) {
-				const int64_t t = t0;
-				t0 = t1;
-				t1 = t;
-			}
-			enter = t0 > enter ? t0 : enter;
-			leave = t1 < leave ? t1 : leave;
-			if (enter > leave)
-				return false;
-		}
-		const int32_t from[3] = { a[0], a[1], a[2] };
-		for (int i = 0; i < 3; i++)
-			at[i] = from[i] + static_cast<int32_t>(((int64_t(b[i]) - from[i]) * enter) >> 16);
-		return true;
 	}
 
 	// Where a bolt stopped (crossbow.gd's _on_arrow_hit): whoever it struck is hurt, and every
@@ -1143,7 +959,7 @@ private:
 		g.anim_ms += dt_ms;
 		g.speak_ms = g.speak_ms > dt_ms ? g.speak_ms - dt_ms : 0;
 		if (g.life.dead) {
-			park(g.physical);
+			mover::park(g.physical);
 			return;
 		}
 		g.mind.think(static_cast<int32_t>(dt_ms));
@@ -1160,14 +976,14 @@ private:
 			d.life.think(static_cast<int32_t>(dt_ms));
 			d.anim_ms += dt_ms;
 			if (d.life.dead) { // creature.gd's die(): no body from the blow on, gone five seconds on
-				park(d.physical);
+				mover::park(d.physical);
 				d.dead_ms += dt_ms;
 				d.here = d.dead_ms < 5000;
 				continue;
 			}
 			d.mind.think(static_cast<int32_t>(dt_ms));
 			if (d.hidden) // no collision while waiting (darkling.gd's hide_away)
-				park(d.physical);
+				mover::park(d.physical);
 			else
 				move_body(d.physical, d.pos, d.vel, dt_ms, d.gravity, &d.floor, &d.wall);
 		}
@@ -1187,118 +1003,29 @@ private:
 		world_made_ = world_gen_;
 		for (int a = story::BOB; a < story::actors; a++)
 			if (cast_[a].here) {
-				add_body(cast_[a].physical, cast_[a].pos);
+				mover::add(cast_[a].physical, *world_, cast_[a].pos);
 				if (cast_[a].life.dead)
-					park(cast_[a].physical);
+					mover::park(cast_[a].physical);
 			}
 		for (int i = 0; i < num_darklings_; i++) {
 			darkling_body & d = darklings_[i];
-			add_body(d.physical, d.pos);
+			mover::add(d.physical, *world_, d.pos);
 			if (!d.here || d.hidden)
-				park(d.physical);
+				mover::park(d.physical);
 		}
 		if (golem_.here) {
-			add_body(golem_.physical, golem_.pos);
+			mover::add(golem_.physical, *world_, golem_.pos);
 			if (golem_.life.dead)
-				park(golem_.physical);
+				mover::park(golem_.physical);
 		}
 	}
-	void add_body(body & b, const int32_t feet[3]) {
-		b.world = *world_;
-		b.mover = pmove::player {};
-		place_mover(b, feet);
-		b.world.add(b.mover);
-		b.in = true;
-		b.settled = false;
-	}
-	static void place_mover(body & b, const int32_t feet[3]) {
-		for (int i = 0; i < 3; i++)
-			b.mover.origin[i] = pmove::F::from_raw(feet[i] + (i == 2 ? body_feet : 0));
-	}
-	// Out of everyone's way, far under the map: waiting unseen, or gone.
-	static void park(body & b) {
-		if (!b.in)
-			return;
-		pmove::player away = b.mover;
-		away.origin[2] = pmove::F::from_int(-30000);
-		for (pmove::F & v : away.velocity)
-			v = pmove::F {};
-		b.world.place(away);
-		b.settled = false;
-	}
-
-	// A frame of a body: pmove's ticks, 50 ms at most each, from feet with vel, wishing across
-	// the ground at vel's own speed and way (creature.gd's _steer_toward_velocity), under gravity
-	// if it has it (a darkling falling from the sky has none); then feet and vel where pmove left
-	// them. floor: it stands on something; wall: what was in its way took half its speed or
-	// more. As the game's creatures, it can't push the player, and the player can't push it.
+	// A tick of a body (mover.h): the others it could stand on or against are the cast and the player.
 	void move_body(body & b, int32_t feet[3], int32_t vel[3], uint32_t dt_ms, bool falls, bool * floor, bool * wall) {
-		using pmove::F;
-		if (!b.in)
-			return;
-		const bool still = !vel[0] && !vel[1] && !vel[2];
-		if (still && b.settled && b.mover.origin[0].raw == feet[0] && b.mover.origin[1].raw == feet[1] &&
-		    b.mover.origin[2].raw == feet[2] + body_feet && !crowded(feet)) {
-			if (floor) // where its last tick left it, as that tick did
-				*floor = true;
-			if (wall)
-				*wall = false;
-			return;
-		}
-		const int32_t was[3] = { feet[0], feet[1], feet[2] };
-		place_mover(b, feet);
-		for (int i = 0; i < 3; i++)
-			b.mover.velocity[i] = F::from_raw(vel[i]);
-		const int64_t across = length(vel[0], vel[1]);
-		pmove::command c;
-		c.sprint = true;
-		if (across > (1 << 16)) { // over a unit a second
-			c.wish[0] = F::from_raw(ratio16(vel[0], across));
-			c.wish[1] = F::from_raw(ratio16(vel[1], across));
-		}
-		pmove::config k = walk_player::config;
-		k.max_speed = F::from_raw(static_cast<int32_t>(across));
-		if (!falls)
-			k.gravity = F {};
-		// Up off the ground (a darkling's leap) is a jump: pmove keeps on the ground what rises
-		// slower than 180 units a second, as GoldSrc does, where Godot's floor lets it go.
-		if (vel[2] > metre && b.mover.on_ground) {
-			c.jump = true;
-			k.jump_speed = F::from_raw(vel[2]);
-			b.mover.jump_held = false;
-		}
-		while (dt_ms) {
-			const uint32_t ms = dt_ms > 50 ? 50 : dt_ms;
-			dt_ms -= ms;
-			k.dt = F::from_raw(static_cast<int32_t>((int64_t(ms) << 16) / 1000));
-			pmove::tick(b.mover, c, b.world, k);
-			b.world.place(b.mover);
-			c.jump = false;
-		}
-		for (int i = 0; i < 3; i++) {
-			vel[i] = b.mover.velocity[i].raw;
-			feet[i] = b.mover.origin[i].raw - (i == 2 ? body_feet : 0);
-		}
-		b.settled = still && b.mover.on_ground && !b.mover.in_water && !b.mover.waterjump_ticks && !vel[0] && !vel[1] &&
-		            !vel[2] && feet[0] == was[0] && feet[1] == was[1] && feet[2] == was[2];
-		if (floor)
-			*floor = b.mover.on_ground;
-		if (wall)
-			*wall = across > metre / 10 && 2 * length(vel[0], vel[1]) < across;
+		mover::move(b, feet, vel, dt_ms, falls, floor, wall, [&] { return crowded(feet); });
 	}
-
-	// Whether a body other than the one at feet, or the player, is within 2 m of it across and 3 m
-	// up or down: what it stands on or against might move, so a settled body ticks again.
+	// Whether a body other than the one at feet, or the player, is near it.
 	bool crowded(const int32_t * feet) const {
-		auto near = [&](const int32_t * p) {
-			if (p == feet)
-				return false;
-			// In 32 bits: a map is under 2^15 units across.
-			auto within = [&](int i, int32_t r) {
-				return static_cast<uint32_t>(p[i]) - static_cast<uint32_t>(feet[i]) + static_cast<uint32_t>(r - 1) < static_cast<uint32_t>(2 * r - 1);
-			};
-			return within(0, 2 * metre) && within(1, 2 * metre) && within(2, 3 * metre);
-		};
+		auto near = [&](const int32_t * p) { return p != feet && mover::near(p, feet); };
 		if (facts_ && near(facts_->pos[story::PLAYER]))
 			return true;
 		for (int a = story::BOB; a < story::actors; a++)
@@ -1338,45 +1065,14 @@ private:
 	bool clear_line(const int32_t a[3], const int32_t b[3]) const {
 		if (!world_)
 			return true;
-		using pmove::F;
-		F fa[3], fb[3];
-		for (int i = 0; i < 3; i++) {
-			fa[i] = F::from_raw(a[i]);
-			fb[i] = F::from_raw(b[i]);
-		}
-		return world_->level->clear(fa, fb);
-	}
-	// A number from lo to hi, Q14 (the darklings' randf_range).
-	int32_t random_q14(int32_t lo, int32_t hi) {
-		seed_ = seed_ * 1103515245u + 12345u;
-		return lo + static_cast<int32_t>((seed_ >> 16) % static_cast<uint32_t>(hi - lo + 1));
-	}
-	static int64_t distance(const int32_t a[3], const int32_t b[3], bool flat) {
-		return length(int64_t(a[0]) - b[0], int64_t(a[1]) - b[1], flat ? 0 : int64_t(a[2]) - b[2]);
-	}
-	// A vector's length, Q16 map units: to a sixteenth of a unit, so its squares fit.
-	static int64_t length(int64_t dx, int64_t dy, int64_t dz = 0) {
-		return isqrt((dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) + (dz >> 4) * (dz >> 4)) << 4;
+		return mover::clear_line(*world_, a, b);
 	}
 	uint32_t clock_ms_ = 0;
-	bool has_ground_ = false;
-	ground_trace::field floor_ {};
-	int32_t water_ = 0;
+	space::floor_finder floor_;
 
 	static story::Actor who_of(const char * name) {
 		return strcmp(name, "Bob") == 0 ? story::BOB : strcmp(name, "Jeff") == 0 ? story::JEFF
 		     : strcmp(name, "Fred") == 0 ? story::FRED : story::nobody;
-	}
-	// Where the feet are at pos: on the ground, or (without one) on the map's floor under it, where
-	// the game's creature falls to from its origin. (Not the origin less a hull's 36 units: the
-	// cathedral's darklings and golem stand 16 over their floor, so that sank them 20 units into
-	// it, stuck until pmove let them out.)
-	int32_t feet_at(const int32_t pos[3]) const {
-		if (has_ground_)
-			return ground_trace::height(floor_, pos[0], pos[1]);
-		int32_t p[3] = { pos[0], pos[1], pos[2] };
-		drop(p);
-		return p[2];
 	}
 	// Prop p, one of props_, as the kind of thing it is: a weapon's blow and held sheet, and
 	// its pickup brain.
@@ -1405,61 +1101,6 @@ private:
 		p.burns = true;
 		return &p;
 	}
-	static int32_t mul(int32_t a, int32_t q14) { return static_cast<int32_t>((int64_t(a) * q14) >> 14); }
-	static int32_t cos1024(int a) { return sin1024(a + 256); }
-
-	// pos falls until it meets the map's solid, or the ground or the water, a few metres at most.
-	void drop(int32_t pos[3]) const {
-		int32_t floor = pos[2] - 8 * metre;
-		if (has_ground_) {
-			const int32_t z = ground_trace::height(floor_, pos[0], pos[1]);
-			floor = z > water_ ? z : water_;
-		}
-		const int32_t step = 1 << 16;
-		int32_t p[3] = { pos[0], pos[1], pos[2] };
-		while (p[2] - step > floor) {
-			p[2] -= step;
-			if (renderer::point_leaf(p) == 0) // into the solid: back to the floor's top
-				break;
-		}
-		pos[2] = renderer::point_leaf(p) == 0 ? p[2] + step : p[2] > floor ? p[2] : floor;
-	}
-	// yaw (Q8) toward target (1024 to a turn) at turn_rate (creature.gd's turn_speed).
-	static void turn(int & yaw, int target, int64_t dt_ms) {
-		int gap = ((target << 8) - yaw) & 0x3FFFF;
-		if (gap >= 0x20000)
-			gap -= 0x40000;
-		const int64_t k = turn_rate * dt_ms; // of 1000
-		yaw += k >= 1000 ? gap : gap * static_cast<int>(k) / 1000;
-		yaw &= 0x3FFFF;
-	}
-	// The square root of v, rounded down: v's top 32 bits' root, then the bits below it one by
-	// one, each a 32 x 32 -> 64 multiply (a 64-bit root bit by bit took the GBA's darklings a
-	// fifth of their time).
-	static int64_t isqrt(int64_t v) {
-		if (v <= 0)
-			return 0;
-		const uint64_t u = static_cast<uint64_t>(v);
-		const int bits = 64 - __builtin_clzll(u);
-		const int k = bits > 32 ? (bits - 31) / 2 : 0; // u >> 2k fits 32 bits
-		uint32_t x = static_cast<uint32_t>(u >> (2 * k)), r = 0;
-		for (uint32_t bit = uint32_t(1) << ((31 - __builtin_clz(x)) & ~1); bit; bit >>= 2) {
-			if (x >= r + bit) {
-				x -= r + bit;
-				r = (r >> 1) + bit;
-			} else {
-				r >>= 1;
-			}
-		}
-		// The root is from r << k to below (r + 1) << k: its low k bits, from the top.
-		uint32_t root = r << k;
-		for (int b = k - 1; b >= 0; b--) {
-			const uint32_t t = root | (uint32_t(1) << b);
-			if (uint64_t(t) * t <= u)
-				root = t;
-		}
-		return root;
-	}
 };
 
 // The darkling's body, as scripts/darkling.gd's functions of the same names.
@@ -1474,13 +1115,13 @@ inline bool darkling_body::has_target() const { return target >= 0 && world->ali
 inline darkling_body::real darkling_body::distance_to_target() const {
 	int32_t t[3];
 	world->feet_of(target, t);
-	return static_cast<real>(troupe::distance(pos, t, true) * 1000 / metre);
+	return static_cast<real>(distance(pos, t, true) * 1000 / metre);
 }
 
 inline darkling_body::real darkling_body::target_distance_from_spawn() const {
 	int32_t t[3];
 	world->feet_of(target, t);
-	return static_cast<real>(troupe::distance(spawn, t, true) * 1000 / metre);
+	return static_cast<real>(distance(spawn, t, true) * 1000 / metre);
 }
 
 // From half a metre up, to half a metre up the target (darkling.gd's eye height).
@@ -1532,7 +1173,7 @@ inline void darkling_body::choose_target() {
 			continue;
 		int32_t t[3];
 		world->feet_of(a, t);
-		const int64_t d = troupe::distance(pos, t, true);
+		const int64_t d = distance(pos, t, true);
 		if (d < best) {
 			best = d;
 			target = static_cast<int8_t>(a);
@@ -1548,8 +1189,8 @@ inline void darkling_body::hide_away() {
 // Ten metres over its spawn and five off to one side (darkling.gd's SPAWN_OFFSET), no gravity.
 inline void darkling_body::fall_from_sky() {
 	hidden = false;
-	int32_t dx = world->random_q14(-16384, 16384), dy = world->random_q14(-16384, 16384);
-	int64_t l = troupe::isqrt(int64_t(dx) * dx + int64_t(dy) * dy);
+	int32_t dx = world->dice_.roll(-16384, 16384), dy = world->dice_.roll(-16384, 16384);
+	int64_t l = space::isqrt(int64_t(dx) * dx + int64_t(dy) * dy);
 	if (l == 0) {
 		dx = 16384;
 		l = 16384;
@@ -1566,13 +1207,13 @@ inline void darkling_body::roll_toward_target() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
-	int64_t l = troupe::length(d[0], d[1], d[2]);
+	int64_t l = length(d[0], d[1], d[2]);
 	if (l == 0)
 		l = 1;
 	int64_t u[3] = { d[0] * 16384 / l, d[1] * 16384 / l, d[2] * 16384 / l }; // Q14
 	if (u[2] > -4915) { // -0.3
 		u[2] = -4915;
-		const int64_t m = troupe::isqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+		const int64_t m = space::isqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
 		for (int64_t & c : u)
 			c = c * 16384 / (m ? m : 1);
 	}
@@ -1585,7 +1226,7 @@ inline void darkling_body::roll_toward_target() {
 // Gravity back, and a bounce back across the ground at two metres a second.
 inline void darkling_body::land() {
 	gravity = true;
-	const int64_t l = troupe::length(vel[0], vel[1], vel[2]);
+	const int64_t l = length(vel[0], vel[1], vel[2]);
 	for (int i = 0; i < 2; i++)
 		vel[i] = l ? static_cast<int32_t>(-int64_t(vel[i]) * 2 * metre / l) : 0;
 	vel[2] = 0;
@@ -1599,7 +1240,7 @@ inline void darkling_body::face_target(real dt) {
 	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
 	if ((dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) < int64_t(metre >> 8) * (metre >> 8) / 10000) // 0.01 m
 		return;
-	troupe::turn(yaw, angle_of(dx, dy), dt);
+	space::turn(yaw, angle_of(dx, dy), turn_rate, dt);
 }
 
 // Across the ground at its walk (1.75 m/s, darkling.gd's).
@@ -1607,7 +1248,7 @@ inline void darkling_body::walk_toward_target() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
-	const int64_t l = troupe::length(dx, dy);
+	const int64_t l = length(dx, dy);
 	const int64_t speed = metre * 7 / 4;
 	vel[0] = l ? static_cast<int32_t>(dx * speed / l) : 0;
 	vel[1] = l ? static_cast<int32_t>(dy * speed / l) : 0;
@@ -1621,7 +1262,7 @@ inline void darkling_body::leap() {
 	int32_t t[3];
 	world->feet_of(target, t);
 	const int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
-	const int64_t l = troupe::length(d[0], d[1], d[2]);
+	const int64_t l = length(d[0], d[1], d[2]);
 	const int64_t speed = metre * 21 / 4;
 	vel[0] = l ? static_cast<int32_t>(d[0] * speed / l) : 0;
 	vel[1] = l ? static_cast<int32_t>(d[1] * speed / l) : 0;
@@ -1633,7 +1274,7 @@ inline void darkling_body::hurt_target(real reach) {
 		return;
 	int32_t t[3];
 	world->feet_of(target, t);
-	if (troupe::distance(pos, t, false) * 1000 < int64_t(reach) * metre)
+	if (distance(pos, t, false) * 1000 < int64_t(reach) * metre)
 		world->hurt(target);
 }
 
@@ -1644,7 +1285,7 @@ inline bool golem_body::has_target() const { return target && world->alive(story
 inline golem_body::real golem_body::distance_to_target() const {
 	int32_t t[3];
 	world->feet_of(story::PLAYER, t);
-	return static_cast<real>(troupe::distance(pos, t, true) * 1000 / metre);
+	return static_cast<real>(distance(pos, t, true) * 1000 / metre);
 }
 
 inline void golem_body::face_target(real dt) {
@@ -1655,7 +1296,7 @@ inline void golem_body::face_target(real dt) {
 	const int64_t dx = int64_t(t[0]) - pos[0], dy = int64_t(t[1]) - pos[1];
 	if ((dx >> 8) * (dx >> 8) + (dy >> 8) * (dy >> 8) < int64_t(metre >> 8) * (metre >> 8) / 10000) // 0.01 m
 		return;
-	troupe::turn(yaw, angle_of(dx, dy), dt);
+	space::turn(yaw, angle_of(dx, dy), turn_rate, dt);
 }
 
 // At its walk, the way to the player in all three directions, then flattened (golem.gd's): slower
@@ -1664,7 +1305,7 @@ inline void golem_body::walk_toward_target() {
 	int32_t t[3];
 	world->feet_of(story::PLAYER, t);
 	const int64_t d[3] = { int64_t(t[0]) - pos[0], int64_t(t[1]) - pos[1], int64_t(t[2]) - pos[2] };
-	const int64_t l = troupe::length(d[0], d[1], d[2]);
+	const int64_t l = length(d[0], d[1], d[2]);
 	vel[0] = l ? static_cast<int32_t>(d[0] * golem_walk / l) : 0;
 	vel[1] = l ? static_cast<int32_t>(d[1] * golem_walk / l) : 0;
 }

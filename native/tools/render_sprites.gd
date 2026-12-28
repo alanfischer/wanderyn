@@ -30,7 +30,7 @@ const FALL_BACK := 0.6 # metres a soldier's fall (die) is drawn back along his +
 ## animations is one still frame. Soldiers keep a fixed span, so
 ## that the three are the same size. A soldier falls (die) as creature.gd's die() plays it, forward
 ## along his +Z, further than the cell reaches: its frames are rendered FALL_BACK metres back along it,
-## which the native builds give back when they draw them (native/src/cast.h's soldier_fall_forward).
+## which the native builds give back when they draw them (native/wanderyn/cast.h's soldier_fall_forward).
 const SHEETS := [
 	{ "name": "Bob", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Bob", "body": "0" }, "span": 2.2, "anims": [

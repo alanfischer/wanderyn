@@ -1,7 +1,7 @@
 extends RefCounted
 ## What the soldiers' recorded lines say, and the golem's roar: the captions shown while each
-## plays, in Godot (scripts/story_manager.gd's) and on the native builds (native/src/cast.h's,
-## through native/src/lines_gen.h, which native/tools/lines.py makes of this file: edit this,
+## plays, in Godot (scripts/story_manager.gd's) and on the native builds (native/wanderyn/cast.h's,
+## through native/wanderyn/lines_gen.h, which native/tools/lines.py makes of this file: edit this,
 ## not that). The game has only the recordings, so these were written down from them by
 ## speech-to-text (faster-whisper) and checked by ear. Line n is item n - 1.
 

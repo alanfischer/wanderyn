@@ -39,7 +39,7 @@ make demo     # the whole game played by the autopilot in mGBA, recorded with it
 ```
 
 `make demo` (`tools/demo.sh [OUT.mp4]`) builds `build/demo.gba`, the ROM played by the autopilot
-the calculator simulator's `make demo` plays by (`../native/src/autopilot.h`), on the GBA's own
+the calculator simulator's `make demo` plays by (`../native/wanderyn/autopilot.h`), on the GBA's own
 clock (`src/demo_gba.h`), and `tools/mgba_run.c` records it as a capture card would: every screen
 mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
 GBA plays it, at the frame rate it shows (about 11 fps on average), music and voices and all: some
@@ -71,7 +71,7 @@ by ffmpeg, made loud for the GBA's small speaker: without the bass it can't play
 turned up into a limiter to −9 dB on average. They go into the resource pack as `music_island`, `music_cathedral`,
 `music_battle`, `music_fallen` and `bobLine1` to `jeffLine7`. Each map starts its music (as
 `island.tscn` and `cathedral.tscn` do), and the story's `play` and `say` commands start theirs
-(`native/src/game.cpp`, through `platform.h`'s `play_music` and `play_voice`; the calculator has
+(`native/wanderyn/game.cpp`, through `platform.h`'s `play_music` and `play_voice`; the calculator has
 none and does nothing). As in the game, a piece plays once.
 
 The music is Direct Sound A and the lines Direct Sound B, each fed by a DMA channel straight from
@@ -185,7 +185,7 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 ## Next steps
 
 1. **Run it on a GBA or a Micro**, for the real frame rate.
-2. **The rest of the game** goes into `native/src/game.cpp`, for both builds at once.
+2. **The rest of the game** goes into `native/wanderyn/game.cpp`, for both builds at once.
 3. **The darklings' line of sight is slow.** Since the darklings and the golem came in, a frame
    takes about 60% more CPU than before (`make check` emulates 39,220 frames, against 24,135
    without them). The cast's step is about 59 ms a frame, and most of it is

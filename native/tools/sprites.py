@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sprites for the native builds: the sheets native/tools/render_sprites.gd renders from the
 game's scenes (assets/sprites/<Folder>/<name>.png, each with a .json beside it), as data for
-native/src/sprites.h. The calculator keeps them in its resource pack (resources.py), one sheet
+native/engine/sprites.h. The calculator keeps them in its resource pack (resources.py), one sheet
 to an entry.
 
     sprites.py SHEET.png... [--big-endian] -o OUT
@@ -16,7 +16,7 @@ as tall as the view, or "reach" times as tall, for one that swings further left)
 sheets in one OUT must agree on all of that. A pixel is drawn where it is at least half covered,
 in one of its sheet's 15 colours (RGB565, chosen for that sheet), four bits a pixel.
 
-The output, which native/src/sprites.h reads in place (every offset from its start):
+The output, which native/engine/sprites.h reads in place (every offset from its start):
 
   header     magic, version, sheets, dirs, columns, cell, anims, below, flags (1: added, 2: on the screen), a pad,
              span (Q16 map units a cell covers up and across; on the screen, the reach, Q16)

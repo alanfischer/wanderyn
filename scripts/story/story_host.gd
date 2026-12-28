@@ -3,7 +3,7 @@ extends RefCounted
 ## what it sees each think (set_actor, set_point, set_golem, set_voice_waiting), think() runs the
 ## story, and the game carries out the commands it returns (scripts/story_manager.gd).
 ##
-## native/src/story.h is the same host for the C++ that native/tools/gdsub.py makes of
+## native/wanderyn/story.h is the same host for the C++ that native/tools/gdsub.py makes of
 ## story.gd: each public function here has its twin there, by the same name, doing the same.
 ## Keep them to what only the game can know or do; anything the story can work out for itself
 ## belongs in story.gd, where both builds share it.

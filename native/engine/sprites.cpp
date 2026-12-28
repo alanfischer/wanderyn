@@ -33,7 +33,7 @@ struct sheet {
 };
 
 // The blobs added, each a set of sheets. A sheet's number is its set's, times 16, and its own.
-constexpr int max_sets = 32, per_set = 16; // max_sets: game.cpp's max_loaded
+constexpr int max_sets = 32, per_set = 16; // max_sets: loop.cpp's max_loaded
 const header * sets_[max_sets];
 int num_sets = 0;
 

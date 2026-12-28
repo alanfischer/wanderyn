@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A resource pack (native/src/resources.h describes it): the assets a build reads from a file
+"""A resource pack (native/engine/resources.h describes it): the assets a build reads from a file
 beside it, such as the calculator's Wanderyn.res next to its add-in.
 
     resources.py NAME=BLOB... [--big-endian] -o OUT

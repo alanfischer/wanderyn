@@ -21,6 +21,7 @@
 #include "hull_blob.h"
 #include "lite_world.h"
 #include "map.h"
+#include "player_config.h" // the game's own: how its player moves
 #include "walk_script.h"
 
 #include <hop/lite.h>
@@ -30,8 +31,8 @@
 #include <pmove.h>
 #include <pmove_world.h>
 
-// How many bodies hop::lite holds: the player's and the cast's (cast.h's soldiers, darklings and
-// golem are bodies too). Full hop has no limit.
+// How many bodies hop::lite holds: the player's and the game's creatures' (mover.h's bodies: Wanderyn's
+// soldiers, darklings and golem). Full hop has no limit.
 #ifndef WALK_BODIES
 #define WALK_BODIES 24
 #endif
@@ -60,7 +61,7 @@ template <typename S> struct slot {
 };
 using sim_slot = slot<sim_t>;
 
-inline constexpr pmove::config config = walk_script::player_config();
+inline constexpr pmove::config config = player_config();
 
 // The level hop traces against, built in mem (sizeof(lite_world::level), aligned for it): the
 // map's hulls (hull_blob.h's, loaded) and its ground, or none.

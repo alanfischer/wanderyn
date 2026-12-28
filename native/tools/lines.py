@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """scripts/story/lines.gd (the soldiers' lines and the golem's roar, the captions) to C++:
-native/src/lines_gen.h, for the native builds, which have no GDScript. Its const string arrays
+native/wanderyn/lines_gen.h, for the native builds, which have no GDScript. Its const string arrays
 and string constants, as they are written there: one string to a line.
 
-    lines.py scripts/story/lines.gd native/src/lines_gen.h [--check]
+    lines.py scripts/story/lines.gd native/wanderyn/lines_gen.h [--check]
 
 --check writes nothing and fails if the header is not what this would write."""
 import re

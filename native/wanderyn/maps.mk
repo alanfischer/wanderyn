@@ -12,7 +12,7 @@ ISLAND_SKY ?= 150 180 205
 # Makefile's: it grows the floor each hull walks on (tools/grow_ground.cpp).
 ISLAND_ARGS = --ground $(ISLAND_GROUND) --sky-rgb $(ISLAND_SKY) --fog $(ISLAND_FOG) --grow-ground $(B)/grow_ground
 
-# The resource pack's sprites (native/src/resources.h): the soldiers', darklings', golem's, props'
+# The resource pack's sprites (native/engine/resources.h): the soldiers', darklings', golem's, props'
 # and fires', a sheet to an entry, every sheet native/tools/render_sprites.gd has rendered from the
 # game's scenes into these folders. Each build packs them in its own byte order.
 SPRITE_DIRS := ../assets/sprites/Soldier ../assets/sprites/Props ../assets/sprites/Fire ../assets/sprites/Darkling \

@@ -219,7 +219,7 @@ func _tell_story() -> void:
 
 
 ## A wanderyn_story entity's point, or -1: "Jeff" 2 is JEFF_2, "LoadLevel2" 0 is LOAD_LEVEL_2
-## (native/src/story.h's point_of has the same rule).
+## (native/wanderyn/story.h's point_of has the same rule).
 static func _point_of(character_name: String, number: int) -> int:
 	if character_name == "LoadLevel2":
 		return Story.Point.LOAD_LEVEL_2 if number == 0 else -1

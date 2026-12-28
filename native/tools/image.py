@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A picture for the native builds' resource pack (native/src/resources.h): a full-screen still such
+"""A picture for the native builds' resource pack (native/engine/resources.h): a full-screen still such
 as the calculator's credits, scaled to fit SIZE and cut to 16 colours, 4 bits a pixel.
 
     image.py PICTURE [--size W H] [--big-endian] -o OUT
