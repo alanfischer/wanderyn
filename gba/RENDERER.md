@@ -50,8 +50,8 @@ In the half-rows view the positions that miss 15 fps are geometry-bound: `make p
 samples of those renders in mGBA) puts only about 13% of their time in the pixel loops, and the
 rest spread over the face pipeline, the coverage lists and the walk, none of it above 12%.
 
-The pixel loop itself is near the floor: 7 instructions, about 15 cycles a pixel, roughly 310K cycles for a
-full screen, which is a quarter of a 15 fps frame. The rest is per-span and per-face overhead.
+The pixel loop itself is near the floor: 6 instructions a pixel. (These figures were taken with 7, about
+15 cycles a pixel: roughly 310K cycles for a full screen, a quarter of a 15 fps frame.) The rest is per-span and per-face overhead.
 Busy views have 1,500–2,400 spans of 8–10 pixels (pillars cut every row), and each span pays
 for its own perspective divides.
 
@@ -103,11 +103,14 @@ pixels. On the GBA its hot code is ARM in IWRAM.
    - Faces whose depth hardly varies are affine: texture coordinates are fitted through three
      vertices, and a span costs two multiply-adds before its pixel loop.
    - The rest are perspective-correct: exact every 16 pixels with one table reciprocal, linear
-     in between.
-   - Texel and light come through the colormap, and each pixel is written as a 16-bit pair.
+     in between. A floor or ceiling, whose depth is the same all along a row, takes one reciprocal a
+     span.
+   - Texel and light come through the colormap, and each pixel fills a 16-bit pair: on the
+     GBA by writing one byte, which video memory doubles. The GBA keeps the colormap's 12 rows that
+     light the most faces in IWRAM and reads the rest from ROM.
 6. With fog:
    - A far plane cuts the view.
-   - Colormaps from ROM fog what lies toward it, a face or a 16-pixel segment at a time.
+   - Colormaps from ROM fog what lies toward it, a face or 2 pixels at a time.
    - What nothing covers is the fog's colour; without fog it is black.
 
 **ROM** (`src/main_gba.cpp`). It uses mode 4, page-flipped. The half-rows view uses BG2's affine

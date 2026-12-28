@@ -20,7 +20,7 @@ attack with each use. See "Sprites" below.
 |---|---|
 | The ROM (`make`) | `build/wanderyn.gba`, 13.5 MB: the code, the island (1.9 MB, with the margin of sea its ARM ground loop reads into), the cathedral, their hulls, the sprites (386 KB, 281 KB of it the three soldiers), and the sound (10.5 MB: the four pieces of music, 10.1 MB, and the soldiers' lines) |
 | In mGBA (`make check`) | Runs five of the calculator simulator's scripts. The walk: from the lifeboat into the cathedral and along its corridor; the story takes the player into the cathedral at frame 142, the same frame as on the simulator, and the walk's hash on each map is the PC's and the calculator's: island `66e831e64361427f`, cathedral `eb31e322b54f5728`. The story: watched from where the soldiers are, it takes the simulator's steps at the simulator's frames. The props: each kind on each map, from four sides. The fight (the simulator's darklings): the oar picked up by the lifeboat and held on the screen, then swung at a darkling till it falls. The end (its golem): the golem shot till it falls, its portal, the credits, and a button on the black after them, which starts the game again on the island |
-| Frame rate | In mGBA, at the island's start in the HALF view, about 12 fps (66 ms to render); see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a tick of the world's ms). Drawing the sprites takes 6 ms a frame on average over the check (2 ms of it finding what the walls leave open). The most is 97 ms, on the frame after a map loads, when the sheets' colours are first matched to the new palette |
+| Frame rate | In mGBA, 18.9 fps on average over the whole game as the autopilot plays it, in the HALF view; see [ISLAND.md](ISLAND.md) and [WALK.md](WALK.md) for the island and the walk across many positions. The HUD shows the frame rate, R (the render's ms) and T (a tick of the world's ms). Drawing the sprites takes 3 ms a frame on average over the check (1 ms of it finding what the walls leave open). The most is 40 ms, on the frame after a map loads, when the sheets' colours are first matched to the new palette |
 | On a GBA | Not yet run on hardware |
 
 ## Build and run
@@ -42,7 +42,7 @@ make demo     # the whole game played by the autopilot in mGBA, recorded with it
 the calculator simulator's `make demo` plays by (`../native/wanderyn/autopilot.h`), on the GBA's own
 clock (`src/demo_gba.h`), and `../extern/lite-godot/gba/mgba_run.c` records it as a capture card would: every screen
 mGBA shows, at the GBA's 59.73 a second, and all its sound, in step. So the video is the game as the
-GBA plays it, at the frame rate it shows (about 11 fps on average), music and voices and all: some
+GBA plays it, at the frame rate it shows (18.9 fps on average), music and voices and all: some
 three and a quarter minutes, made in under a minute. The autopilot gives the keys of each of the
 world's ticks, 20 a second, so the GBA plays the simulator's game tick for tick, whatever its frame
 rate: `build/demo.txt` logs a line each second of the game (the tick, the world's hash, the story's
@@ -113,12 +113,17 @@ before the HUD, so the HUD's text is on top (`../extern/lite-godot/gba/sprites_g
   nothing has covered yet. The GBA asks it to call back when the walk reaches the leaf a sprite
   stands in (`renderer::watch_leaf`, `leaf_reached`). Then it places the sprite
   (`sprites::place`, the calculator's projection) and copies the runs still open across the
-  sprite's rows into a bit mask (`renderer::open_runs`). Those are the pixels nothing nearer
-  hides. Once the frame is drawn the sprite is drawn through its mask. The calculator tests
-  each pixel against its depth buffer instead, which the GBA hasn't room for.
-- **Drawing.** `sprites::raster` (shared with the calculator) scales the frame from the sheet,
-  stepping through it with no division a pixel. Its few divisions a sprite, and `place`'s, go
-  to hop's ARM divide in IWRAM (`div16` in `sprites.h`).
+  sprite's rows into a bit mask (`renderer::open_mask`). Those are the pixels nothing nearer
+  hides, and a sprite with none is dropped there. Once the frame is drawn the sprite is drawn
+  through its mask. The calculator tests each pixel against its depth buffer instead, which the GBA
+  hasn't room for.
+- **Drawing.** `sprites::lay` (shared with the calculator) works out where the frame's texels fall
+  on the screen, with no division a pixel, and `draw_columns`, ARM code in IWRAM, draws them through
+  the mask. A fire goes through the calculator's `sprites::raster`. The few divisions a sprite go to
+  hop's ARM divide in IWRAM (`div16` in `angle.h`).
+- **Out of view.** A thing the frame's view can't hold is passed over before it is sorted and
+  turned (`sprites::in_view`), so the view is set before the sprites are gathered
+  (`renderer::aim`, then `renderer::render`).
 - **Colours.** Mode 4's pixels are indices into the map's 256-colour palette, which the map uses
   all of, so each sheet colour becomes the palette colour nearest it, after fading it toward the
   fog at 1/8 steps. These are kept for 16 sheets. A fire's light is added to the pixel behind it
