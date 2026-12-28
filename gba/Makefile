@@ -49,7 +49,7 @@ CXXFLAGS := $(ARCH) -O2 -g -std=c++20 -fno-exceptions -fno-rtti -fno-threadsafe-
             -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter \
             -include src/fixed16_gba.h -DHOP_FIXED16_DIV_RAW=gba_div16 $(INC)
 LDFLAGS  := $(ARCH) -mthumb -nostartfiles -T src/gba.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
-            -specs=nosys.specs
+            -Wl,--print-memory-usage -specs=nosys.specs
 
 B := build
 # walk.o before game.o: the templates both instantiate (pmove's tick, hop::lite's traces) are kept
@@ -120,6 +120,12 @@ $(B)/gamedata.o: src/gamedata.S $(DATA)
 		-DRESOURCE_PACK='"$(B)/resources.res"' -c $< -o $@
 
 HDRS := src/*.h $(NS)/*.h $(B)/tables.h
+
+# The renderer's arrays with an entry for each face, node and leaf: as big as the ROM's maps need.
+$(B)/map_limits.h: tools/map_limits.py $(B)/island.bin $(B)/cathedral.bin
+	$(PYTHON) $< $(B)/island.bin $(B)/cathedral.bin -o $@
+$(B)/render.o: $(B)/map_limits.h
+$(B)/render.o: CXXFLAGS += -DMAP_LIMITS='"map_limits.h"'
 
 # The renderer and the ground are ARM code: the renderer runs from IWRAM's 32-bit bus, and the
 # ground's hot loops are in IWRAM (.iwram), the rest in the cartridge.

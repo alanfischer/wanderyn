@@ -80,10 +80,14 @@ static uint32_t prof_last;
 
 namespace {
 
+#ifdef MAP_LIMITS // max_faces, max_nodes and max_leaves, for a build with its maps in it (the GBA's)
+#include MAP_LIMITS
+#else
 // Sized for every Wizard Wars map (the largest, ww_varrock, has 10,174 nodes and 6,616 leaves).
 constexpr int max_faces = 16384;
 constexpr int max_nodes = 10240;
 constexpr int max_leaves = 8192;
+#endif
 constexpr int vcache_size = 4096; // transformed vertices, by index modulo this: a power of two
 constexpr int max_gaps = 12; // undrawn runs a scanline can hold
 // Vertices of a face after clipping: each of the six clip planes adds at most one to a convex

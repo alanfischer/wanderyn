@@ -140,7 +140,9 @@ before the HUD, so the HUD's text is on top (`src/sprites_gba.h`).
 
 IWRAM (32 KB) is the renderer's: its hot code and data, and a stack, with none of its code and
 data region to spare. Every other variable, the game's, the walk's and the libraries', is in EWRAM
-(`src/gba.ld`): about 255 KB of its 256 KB (1 KB free). 80 KB of it is for the textures, which
+(`src/gba.ld`): about 223 KB of its 256 KB (33 KB free; each link prints what is used). The
+renderer's arrays with an entry for each face, node and leaf are as big as the ROM's maps need
+(`tools/map_limits.py`), so they grow with the maps and no more. 80 KB of it is for the textures, which
 are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
 for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
@@ -164,6 +166,7 @@ here is the GBA's own:
 | `src/fixed16_gba.*`, `fixed16_sqrt.h` | hop's fixed-point divide (and square root and multiply) in ARM, in IWRAM, the same bits as hop's own |
 | `tools/mgba_run.c` | runs a ROM in libmgba: prints its log, saves the frames it marks |
 | `tools/story_steps.txt` | the story's steps in the simulator's run, for the check |
+| `tools/map_limits.py` | the renderer's limits on faces, nodes and leaves, from the ROM's maps |
 | `tools/gbaheader.py` | header title and checksum, for emulators |
 | `.clang-format` | hop's, unchanged |
 
