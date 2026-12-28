@@ -72,7 +72,7 @@ gdsub_brain scripts/golem/golem_brain.gd golem
 for b in pickup weapon health crossbow; do
     gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
 done
-"$cxx" "${flags[@]}" -I"$root/native/wanderyn" "$here/brain_trace.cpp" -o "$out/brain_trace"
+"$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$root/native/engine" "$here/brain_trace.cpp" -o "$out/brain_trace"
 brains=("$here"/brains/*.scenario)
 mkdir -p "$out/brains" "$out/bfuzz" "$out/bfuzz.cpp"
 "$out/brain_trace" "$out/brains" "${brains[@]}"

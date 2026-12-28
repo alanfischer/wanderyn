@@ -41,8 +41,6 @@ EXT       := ../extern
 HOP_GODOT ?= $(EXT)/hop-godot
 HOP       ?= $(HOP_GODOT)/extern/hop
 PMOVE     ?= $(EXT)/pmove-godot
-# Godot's axes, y up, in hop's and pmove's headers too (their default is a BSP's, z up).
-AXES := -DHOPBSP_UP=1 -DPMOVE_UP=1
 INC := $(AXES) -Isrc -I$(NE) -I$(NW) -Ibuild -I$(HOP)/include -I$(HOP_GODOT)/src -I$(PMOVE)/src
 
 ARCH     := -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb-interwork
@@ -73,16 +71,16 @@ $(B)/tables.h: $(NT)/gen_tables.py | $(B)
 $(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
 	$(HOSTCXX) -O2 -std=c++17 -Wall -Wextra $(AXES) -I$(HOP)/include -I$(HOP_GODOT)/src -I$(NE) $< -o $@
 
-$(B)/cathedral.bin: $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) | $(B)
+$(B)/cathedral.bin: $(NT)/convert.py $(NT)/axes.py $(MAP_BSP) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(MAP_BSP) $(MAP_WAD) -o $@
 
-$(B)/island.bin: $(NT)/convert.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
+$(B)/island.bin: $(NT)/convert.py $(NT)/axes.py $(NT)/ground.py $(B)/grow_ground $(ISLAND_BSP) $(ISLAND_GROUND) $(MAP_WAD) | $(B)
 	$(PYTHON) $(NT)/convert.py $(ISLAND_BSP) $(MAP_WAD) $(ISLAND_ARGS) -o $@
 
-$(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(MAP_BSP) | $(B)
+$(B)/cathedral_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(MAP_BSP) | $(B)
 	$(PYTHON) $< $(MAP_BSP) -o $@
 
-$(B)/island_hulls.bin: $(NT)/convert_hulls.py $(ISLAND_BSP) | $(B)
+$(B)/island_hulls.bin: $(NT)/convert_hulls.py $(NT)/axes.py $(ISLAND_BSP) | $(B)
 	$(PYTHON) $< $(ISLAND_BSP) -o $@
 
 # The sprites (src/sprites_gba.h): native/wanderyn/maps.mk's SHEETS, little-endian, in a resource pack

@@ -48,16 +48,16 @@ inline F sin_of(int yaw) { return F::from_raw(sin_q14[yaw & 1023] * 4); }
 // The input: move forward, back, or strafe in the facing, normalised on the diagonals.
 inline pmove::command make_command(int yaw, int forward, int side, bool jump, bool sprint) {
 	pmove::command c;
-	const F fx = -sin_of(yaw), fy = -cos_of(yaw); // forward: along x, and along z
-	const F rx = -fy, ry = fx; // right
-	F x = fx * forward + rx * side, y = fy * forward + ry * side;
+	const F fx = -sin_of(yaw), fz = -cos_of(yaw); // forward: along x, and along z
+	const F rx = -fz, rz = fx; // right
+	F x = fx * forward + rx * side, z = fz * forward + rz * side;
 	if (forward && side) {
 		const F half_root2 = pmove::lit(0.70710678);
 		x = x * half_root2;
-		y = y * half_root2;
+		z = z * half_root2;
 	}
 	c.wish[0] = x;
-	c.wish[1] = y;
+	c.wish[1] = z;
 	c.jump = jump;
 	c.sprint = sprint;
 	return c;
@@ -76,8 +76,8 @@ struct wanderer {
 
 	// The sea 64 units ahead, where the ground dips below the water's level.
 	bool sea_ahead(const pmove::player & p) const {
-		const F x = p.origin[0] - sin_of(yaw) * 64, y = p.origin[2] - cos_of(yaw) * 64;
-		return ground_trace::height(ground_trace::field_of(*ground, 0), x.raw, y.raw) < ground->base;
+		const F x = p.origin[0] - sin_of(yaw) * 64, z = p.origin[2] - cos_of(yaw) * 64;
+		return ground_trace::height(ground_trace::field_of(*ground, 0), x.raw, z.raw) < ground->base;
 	}
 
 	uint32_t next() {
@@ -87,13 +87,13 @@ struct wanderer {
 
 	pmove::command step(const pmove::player & p) {
 		const bool keep_dry = ground != nullptr;
-		const F dx = p.origin[0] - last[0], dy = p.origin[2] - last[1];
+		const F dx = p.origin[0] - last[0], dz = p.origin[2] - last[1];
 		last[0] = p.origin[0];
 		last[1] = p.origin[2];
 		// Stopped by something, once up to speed, walking or swimming (or, on the island, wedged
 		// in a gully too steep to stand in): turn away from it, a quarter turn or more.
 		const bool stalled =
-		    (p.on_ground || p.in_water || keep_dry) && moving_for > 10 && dx * dx + dy * dy < pmove::lit(4);
+		    (p.on_ground || p.in_water || keep_dry) && moving_for > 10 && dx * dx + dz * dz < pmove::lit(4);
 		if (stalled && yaw == target) {
 			target = (yaw + 256 + static_cast<int>(next() % 512)) & 1023;
 			moving_for = 0;

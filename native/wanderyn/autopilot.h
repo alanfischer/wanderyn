@@ -58,8 +58,8 @@ bool passed(int now, int was, int n) {
 }
 
 int64_t dist_units(const int32_t a[3], const int32_t b[3]) { // across the ground, map units, rounded down
-	const int64_t dx = (int64_t(a[0]) - b[0]) >> 16, dy = (int64_t(a[2]) - b[2]) >> 16;
-	const uint64_t n = uint64_t(dx * dx + dy * dy);
+	const int64_t dx = (int64_t(a[0]) - b[0]) >> 16, dz = (int64_t(a[2]) - b[2]) >> 16;
+	const uint64_t n = uint64_t(dx * dx + dz * dz);
 	if (n >> 32) { // farther than 65536 units: not on these maps
 		uint64_t r = 0;
 		for (uint64_t bit = uint64_t(1) << 31; bit; bit >>= 1)
@@ -124,15 +124,15 @@ const int32_t * along(const waypoint * r, int n, const int32_t eye[3]) {
 		route = r, route_len = n, route_at = 0;
 		int64_t best = INT64_MAX;
 		for (int i = 0; again && i < n; i++) {
-			const int64_t dx = r[i].x - (eye[0] >> 16), dy = r[i].z - (eye[2] >> 16);
-			if (dx * dx + dy * dy < best)
-				best = dx * dx + dy * dy, route_at = i;
+			const int64_t dx = r[i].x - (eye[0] >> 16), dz = r[i].z - (eye[2] >> 16);
+			if (dx * dx + dz * dz < best)
+				best = dx * dx + dz * dz, route_at = i;
 		}
 	}
 	for (;;) {
 		route_goal[0] = route[route_at].x << 16, route_goal[1] = eye[1], route_goal[2] = route[route_at].z << 16;
-		const int64_t dx = (int64_t(route_goal[0]) - eye[0]) >> 16, dy = (int64_t(route_goal[2]) - eye[2]) >> 16;
-		if (dx * dx + dy * dy > near_waypoint * near_waypoint || route_at == route_len - 1)
+		const int64_t dx = (int64_t(route_goal[0]) - eye[0]) >> 16, dz = (int64_t(route_goal[2]) - eye[2]) >> 16;
+		if (dx * dx + dz * dz > near_waypoint * near_waypoint || route_at == route_len - 1)
 			return route_goal;
 		route_at++;
 	}

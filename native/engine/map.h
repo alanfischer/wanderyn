@@ -103,9 +103,10 @@ struct fog {
 };
 
 // The ground (tools/ground.py): a heightfield drawn by columns into what the BSP leaves undrawn.
-// size x size cells, row after row, by map y ascending: colour (a palette index, lit) in the low
-// byte, height in the high. Cell (c, r) covers map x from corner[0] + c cell to one cell more,
-// and y likewise. The edge of the grid is water, wider than any ray to the far plane. Over water
+// size x size cells, row after row, by z ascending: colour (a palette index, lit) in the low
+// byte, height in the high. Cell (c, r) covers x from corner[0] - c cell to one cell less, and
+// z from corner[1] + r cell to one cell more: so its (c, r) to (c + 1, r + 1) diagonal, along
+// which hop splits a cell, is the one Godot's terrain mesh splits it along. The edge of the grid is water, wider than any ray to the far plane. Over water
 // a cell's height is the water's surface (base: the lowest height); after the cells, size x size
 // bytes of the floor, which has the seabed there, for walking and swimming (floor()).
 struct ground {

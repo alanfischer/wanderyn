@@ -69,6 +69,7 @@ import numpy as np
 from PIL import Image
 
 import ground as ground_mod
+from axes import ANGLES, q16, turned, turned_box, turned_yaw
 
 LUMPS = ["entities", "planes", "textures", "vertexes", "visibility", "nodes", "texinfo",
          "faces", "lighting", "clipnodes", "leafs", "marksurfaces", "edges", "surfedges",
@@ -85,7 +86,6 @@ MAX_TEX = 64          # texels a side on the GBA
 LIGHT_LEVELS = 32
 EYE_HEIGHT = 64       # map units above the floor (GoldSrc: 36 to the origin + 28 view offset)
 NUM_CAMERAS = 64
-ANGLES = 1024         # a full turn, in the GBA's angle units
 
 MAGIC = 0x31424157    # 'WAB1'
 # The blob's byte order: "<" for the GBA and the PC, ">" (--big-endian) for the fx-CG50's SH4, which
@@ -408,10 +408,6 @@ def is_convex(pts, normal):
     return True
 
 
-def q16(x):
-    return int(round(x * 65536))
-
-
 def decompress_vis(vis, offset, numleafs):
     """One row of the PVS: a bit per leaf 1..numleafs (bit i = leaf i+1)."""
     row = bytearray((numleafs + 7) // 8)
@@ -440,23 +436,6 @@ def point_leaf(nodes, planes, p):
     return -1 - n
 
 
-def turned(v):
-    """A place, or a way, in the map's axes (x, y, z up), in Godot's, which the native builds use:
-    x, y up, z, still in map units."""
-    x, y, z = v
-    return -x, z, y
-
-
-def turned_box(b):
-    """The same for a box: its mins, then its maxs."""
-    return -b[3], b[2], b[1], -b[0], b[5], b[4]
-
-
-def turned_yaw(a):
-    """A yaw (ANGLES to a turn) from the map's, 0 along its +x, to Godot's, 0 along -z."""
-    return (a + ANGLES // 4) % ANGLES
-
-
 def read_waypoints(path):
     """Floor positions from a Wizard Wars baked waypoint file (maps/waypoints/<map>.gen_wpt),
     in map units. The file has them in Godot's space: metres, y up."""
@@ -467,7 +446,7 @@ def read_waypoints(path):
     out = []
     for i in range(n):
         x, y, z, _ = struct.unpack_from("<3fI", d, 16 + 16 * i)
-        out.append((-x / 0.025, z / 0.025, y / 0.025))
+        out.append(turned((x / 0.025, y / 0.025, z / 0.025)))
     return out
 
 

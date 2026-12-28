@@ -17,9 +17,9 @@ public:
 
 	// Column column of sheet sheet, facing yaw (1024 to a turn), its origin at pos (Q16 map units).
 	void add(int sheet, int column, int yaw, const int32_t * pos) {
-		const int64_t dx = int64_t(pos[0]) - eye_[0], dy = int64_t(pos[2]) - eye_[2];
-		const int32_t ax = static_cast<int32_t>(dx >> 8), ay = static_cast<int32_t>(dy >> 8);
-		const int64_t dist = int64_t(ax) * ax + int64_t(ay) * ay;
+		const int64_t dx = int64_t(pos[0]) - eye_[0], dz = int64_t(pos[2]) - eye_[2];
+		const int32_t ax = static_cast<int32_t>(dx >> 8), az = static_cast<int32_t>(dz >> 8);
+		const int64_t dist = int64_t(ax) * ax + int64_t(az) * az;
 		things_[n_] = thing { sheet, column, yaw, { pos[0], pos[1], pos[2] } };
 		int i = n_;
 		for (; i > 0 && order_[i - 1].dist < dist; i--)

@@ -60,6 +60,8 @@ inline int64_t isqrt(int64_t v) {
 inline int64_t length(int64_t dx, int64_t dy, int64_t dz = 0) {
 	return isqrt((dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) + (dz >> 4) * (dz >> 4)) << 4;
 }
+// A length (never negative) in thousandths of a metre, rounded down: 1000 / metre is 25 / 65536.
+inline int32_t thousandths(int64_t length) { return static_cast<int32_t>(length * 25 >> 16); }
 inline int64_t distance(const int32_t a[3], const int32_t b[3], bool flat) {
 	return length(int64_t(a[0]) - b[0], int64_t(a[2]) - b[2], flat ? 0 : int64_t(a[1]) - b[1]);
 }

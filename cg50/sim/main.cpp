@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "cg50.h"
+#include "check_places.h"
 #include "game.h"
 #include "host_file.h"
 #include "platform.h"
@@ -56,6 +57,8 @@ void write_ppm(const char * path) {
 	}
 	fclose(f);
 }
+
+using namespace places; // where the scripts put the camera
 
 // The walk, then the flight: which keys are held over which frames, and which frames to save.
 struct step {
@@ -126,30 +129,11 @@ const step script[] = {
 	{ 195, 205, key_up },
 	{ 205, 206, key_exit },
 };
-// Where the script puts the camera: frame, eye (map units), yaw.
-struct put {
-	int frame;
-	int32_t eye[3];
-	int yaw;
-};
-const put puts_[] = {
-	{ 96, { -1000, 150, 3260 }, 0 },
-};
-const int saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
-
 // The story's script: fly (F4), then watch from where the puts put the camera.
 const step story_script[] = {
 	{ 0, 1, key_mode },
 	{ 3600, 3601, key_exit },
 };
-const put story_puts[] = {
-	{ 2, { -40, 60, -2768 }, 768 }, // east of Bob, facing Bob: the talk, then the run past
-	{ 560, { -330, 60, -2600 }, 956 }, // by Bob's first point
-	{ 1300, { 2230, 60, -420 }, 535 }, // by Jeff and Fred: they take turns
-	{ 2360, { 2672, 60, 272 }, 0 }, // over the sword in the shack, which Jeff told of: it is the player's
-	{ 2380, { 2170, 60, -830 }, 756 }, // by their first points, near enough to send them off
-};
-const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 bool story_mode = false;
 
 // The darklings' script, walking: to the oar by the lifeboat, then east of the darkling at
@@ -160,12 +144,6 @@ const step darkling_script[] = {
 	{ 360, 361, key_attack }, { 380, 381, key_attack }, { 400, 401, key_attack }, { 420, 421, key_attack },
 	{ 600, 601, key_exit },
 };
-const put darkling_puts[] = {
-	{ 20, { -512, 120, -3264 }, 256 }, // on the oar
-	{ 60, { 1760, 200, -1024 }, 768 }, // four metres east of the darkling, facing it
-	{ 75, { 1767, 140, -960 }, 0 }, // back a step, facing south: where it landed
-};
-const int darkling_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 bool darkling_mode = false;
 
 // The crossbow's script, walking, in the cathedral: onto the crossbow, then a bolt down the nave
@@ -193,12 +171,6 @@ const step golem_script[] = {
 	{ 740, 741, key_attack },
 	{ 800, 801, key_exit },
 };
-const put golem_puts[] = {
-	{ 5, { -608, 40, 48 }, 256 }, // on the crossbow
-	{ 20, { -1424, 530, 480 }, 512 }, // 14 m south of the golem, facing it
-	{ 60, { -1424, 530, 680 }, 512 }, // 9 m: it roars
-	{ 420, { -1040, 530, 960 }, 512 }, // into the portal it left
-};
 const int golem_saves[] = { 30, 70, 100, 130, 160, 172, 176, 200, 240, 300, 380, 410, 430, 468, 500, 540, 580,
 	                        620, 660, 690, 735, 745, 795 };
 bool golem_mode = false;
@@ -217,57 +189,9 @@ struct run_script {
 	table<step> steps;
 	table<put> puts;
 	table<int> saves;
-} run = { all(script), all(puts_), all(saves) };
+} run = { all(script), all(walk_puts), all(walk_saves) };
 
-// The props' script: for each, the map, then (flying) the camera a few metres from it.
-struct look {
-	int level;
-	int32_t eye[3];
-	int yaw;
-};
-const look prop_looks[] = {
-	{ 0, { 2542, 104, 272 }, 768 }, // sword
-	{ 0, { 2672, 104, 402 }, 0 }, // sword
-	{ 0, { 2802, 104, 272 }, 256 }, // sword
-	{ 0, { 2672, 104, 142 }, 512 }, // sword
-	{ 0, { -882, 40, 2208 }, 768 }, // talltorch
-	{ 0, { -752, 40, 2338 }, 0 }, // talltorch
-	{ 0, { -622, 40, 2208 }, 256 }, // talltorch
-	{ 0, { -752, 40, 2078 }, 512 }, // talltorch
-	{ 0, { -868, -66, -3424 }, 768 }, // lifeboat
-	{ 0, { -608, -66, -3164 }, 0 }, // lifeboat
-	{ 0, { -348, -66, -3424 }, 256 }, // lifeboat
-	{ 0, { -608, -66, -3684 }, 512 }, // lifeboat
-	{ 0, { -642, -6, -3264 }, 768 }, // oar
-	{ 0, { -512, -6, -3134 }, 0 }, // oar
-	{ 0, { -382, -6, -3264 }, 256 }, // oar
-	{ 0, { -512, -6, -3394 }, 512 }, // oar
-	{ 0, { -18, 88, -2800 }, 768 }, // candle
-	{ 0, { 112, 88, -2670 }, 0 }, // candle
-	{ 0, { 242, 88, -2800 }, 256 }, // candle
-	{ 0, { 112, 88, -2930 }, 512 }, // candle
-	{ 0, { 2030, 72, 64 }, 768 }, // book
-	{ 0, { 2160, 72, 194 }, 0 }, // book
-	{ 0, { 2290, 72, 64 }, 256 }, // book
-	{ 0, { 2160, 72, -66 }, 512 }, // book
-	{ 0, { -930, 88, 3056 }, 768 }, // torch
-	{ 0, { -800, 88, 3186 }, 0 }, // torch
-	{ 0, { -670, 88, 3056 }, 256 }, // torch
-	{ 0, { -800, 88, 2926 }, 512 }, // torch
-	{ 1, { -1154, 104, 512 }, 768 }, // torch
-	{ 1, { -1024, 104, 642 }, 0 }, // torch
-	{ 1, { -894, 104, 512 }, 256 }, // torch
-	{ 1, { -1024, 104, 382 }, 512 }, // torch
-	{ 1, { -802, -24, 48 }, 768 }, // talltorch
-	{ 1, { -672, -24, 178 }, 0 }, // talltorch
-	{ 1, { -542, -24, 48 }, 256 }, // talltorch
-	{ 1, { -672, -24, -82 }, 512 }, // talltorch
-	{ 1, { -738, -8, 48 }, 768 }, // crossbow
-	{ 1, { -608, -8, 178 }, 0 }, // crossbow
-	{ 1, { -478, -8, 48 }, 256 }, // crossbow
-	{ 1, { -608, -8, -82 }, 512 }, // crossbow
-};
-constexpr int look_frames = 8; // a look's frames: the map, fly, place, then save the last
+// The props' script (prop_looks): a look's frames are the map, fly, place, then save the last.
 bool props_mode = false;
 bool props_flying = false; // F4 pressed since the last map
 std::vector<uint8_t> pack; // the resource pack, read whole
@@ -424,11 +348,11 @@ int main(int argc, char ** argv) {
 	if (story_mode)
 		run = { all(story_script), all(story_puts), all(story_saves) };
 	else if (darkling_mode)
-		run = { all(darkling_script), all(darkling_puts), all(darkling_saves) };
+		run = { all(darkling_script), all(fight_puts), all(fight_saves) };
 	else if (crossbow_mode)
 		run = { all(crossbow_script), all(crossbow_puts), all(crossbow_saves) };
 	else if (golem_mode)
-		run = { all(golem_script), all(golem_puts), all(golem_saves) };
+		run = { all(golem_script), all(end_puts), all(golem_saves) };
 	std::vector<uint8_t> island = host::read_file(argv[1]), island_hulls = host::read_file(argv[2]);
 	std::vector<uint8_t> cathedral = host::read_file(argv[3]), cathedral_hulls = host::read_file(argv[4]);
 	pack = host::read_file(argv[5]);

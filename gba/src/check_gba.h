@@ -1,7 +1,7 @@
 // The check ROM's side of platform_gba.cpp (GBA_CHECK, `make check`): the keys from a script, a
 // clock that moves 1/30 s a frame, and the frames the script marks logged as "SHOT name" for
-// tools/mgba_run.c to save. The scripts are cg50/sim/main.cpp's, on the GBA's buttons, and its
-// clock is the simulator's, so they play out as they do there, one after the other:
+// tools/mgba_run.c to save. The scripts are cg50/sim/main.cpp's, on the GBA's buttons, its places
+// are the ones the simulator uses (check_places.h), and its clock is the simulator's, so they play out as they do there, one after the other:
 //   walk   from the island's start into the cathedral, which must be entered at the same frame
 //          (frame10NN); before it, the walk's check on each map (walk.h), logged as WALK_HASH for
 //          the Makefile to hold against the PC's
@@ -15,11 +15,14 @@
 //
 // Included by platform_gba.cpp alone, after its own helpers and before its platform functions.
 #pragma once
+#include "check_places.h"
 #include "hud.h"
 #include "story.h"
 #include "walk.h"
 
 namespace check {
+
+using namespace places;
 
 // Buttons held over frames (key_bits, and quit), and where the camera is put.
 constexpr uint16_t quit = 0x8000;
@@ -27,12 +30,6 @@ struct step {
 	int from, to;
 	uint16_t keys;
 };
-struct put {
-	int frame;
-	int32_t eye[3]; // map units
-	int yaw;
-};
-
 const step walk_script[] = {
 	// The island.
 	{ 0, 10, 0 }, // the player start, the lifeboat, with the key help and the map's name
@@ -50,54 +47,14 @@ const step walk_script[] = {
 	{ 191, 195, key_up | key_a },
 	{ 195, 205, key_up },
 };
-const put walk_puts[] = {
-	{ 96, { -1000, 150, 3260 }, 0 },
-};
-const int walk_saves[] = { 9, 39, 74, 94, 97, 110, 125, 141, 144, 160, 190, 204 };
 constexpr int walk_frames = 205;
 
 // The story: fly, then watch from where the puts put the camera.
 const step story_script[] = {
 	{ 0, 1, key_start },
 };
-const put story_puts[] = {
-	{ 2, { -40, 60, -2768 }, 768 }, // east of Bob, facing Bob: the talk, then the run past
-	{ 560, { -330, 60, -2600 }, 956 }, // by Bob's first point
-	{ 1300, { 2230, 60, -420 }, 535 }, // by Jeff and Fred: they take turns
-	{ 2360, { 2672, 60, 272 }, 0 }, // over the sword in the shack, which Jeff told of: it is the player's
-	{ 2380, { 2170, 60, -830 }, 756 }, // by their first points, near enough to send them off
-};
-const int story_saves[] = { 20, 300, 600, 700, 900, 1320, 1400, 1600, 1900, 2200, 2300, 2400, 2470, 2600, 3000, 3500 };
 constexpr int story_frames = 3600;
 
-// The props: for each, the map, then (flying) the camera a few metres from it, saved after 8 frames.
-struct look {
-	int level;
-	int32_t eye[3];
-	int yaw;
-};
-const look prop_looks[] = {
-	{ 0, { 2542, 104, 272 }, 768 }, { 0, { 2672, 104, 402 }, 0 }, // sword
-	{ 0, { 2802, 104, 272 }, 256 }, { 0, { 2672, 104, 142 }, 512 },
-	{ 0, { -882, 40, 2208 }, 768 }, { 0, { -752, 40, 2338 }, 0 }, // talltorch
-	{ 0, { -622, 40, 2208 }, 256 }, { 0, { -752, 40, 2078 }, 512 },
-	{ 0, { -868, -66, -3424 }, 768 }, { 0, { -608, -66, -3164 }, 0 }, // lifeboat
-	{ 0, { -348, -66, -3424 }, 256 }, { 0, { -608, -66, -3684 }, 512 },
-	{ 0, { -642, -6, -3264 }, 768 }, { 0, { -512, -6, -3134 }, 0 }, // oar
-	{ 0, { -382, -6, -3264 }, 256 }, { 0, { -512, -6, -3394 }, 512 },
-	{ 0, { -18, 88, -2800 }, 768 }, { 0, { 112, 88, -2670 }, 0 }, // candle
-	{ 0, { 242, 88, -2800 }, 256 }, { 0, { 112, 88, -2930 }, 512 },
-	{ 0, { 2030, 72, 64 }, 768 }, { 0, { 2160, 72, 194 }, 0 }, // book
-	{ 0, { 2290, 72, 64 }, 256 }, { 0, { 2160, 72, -66 }, 512 },
-	{ 0, { -930, 88, 3056 }, 768 }, { 0, { -800, 88, 3186 }, 0 }, // torch
-	{ 0, { -670, 88, 3056 }, 256 }, { 0, { -800, 88, 2926 }, 512 },
-	{ 1, { -1154, 104, 512 }, 768 }, { 1, { -1024, 104, 642 }, 0 }, // torch
-	{ 1, { -894, 104, 512 }, 256 }, { 1, { -1024, 104, 382 }, 512 },
-	{ 1, { -802, -24, 48 }, 768 }, { 1, { -672, -24, 178 }, 0 }, // talltorch
-	{ 1, { -542, -24, 48 }, 256 }, { 1, { -672, -24, -82 }, 512 },
-	{ 1, { -738, -8, 48 }, 768 }, { 1, { -608, -8, 178 }, 0 }, // crossbow
-	{ 1, { -478, -8, 48 }, 256 }, { 1, { -608, -8, -82 }, 512 },
-};
 // The fight (the simulator's darklings), walking: onto the oar by the lifeboat, then east of the
 // darkling at x 1920, z -1024 that goes for the player, facing it; then swings as it comes.
 constexpr uint16_t key_swing = key_b;
@@ -106,12 +63,6 @@ const step fight_script[] = {
 	{ 280, 281, key_swing }, { 300, 301, key_swing }, { 320, 321, key_swing }, { 340, 341, key_swing },
 	{ 360, 361, key_swing }, { 380, 381, key_swing }, { 400, 401, key_swing }, { 420, 421, key_swing },
 };
-const put fight_puts[] = {
-	{ 20, { -512, 120, -3264 }, 256 }, // on the oar
-	{ 60, { 1760, 200, -1024 }, 768 }, // four metres east of the darkling, facing it
-	{ 75, { 1767, 140, -960 }, 0 }, // back a step, facing south: where it landed
-};
-const int fight_saves[] = { 30, 61, 63, 65, 67, 70, 78, 84, 90, 100, 110, 125, 140, 160, 200, 205, 225, 300 };
 constexpr int fight_frames = 440;
 // The end (the simulator's golem), walking, from the cathedral's start.
 const step end_script[] = {
@@ -122,16 +73,9 @@ const step end_script[] = {
 	{ 630, 631, key_a }, { 670, 671, key_swing },
 	{ 740, 742, key_l }, // on the black: any button
 };
-const put end_puts[] = {
-	{ 5, { -608, 40, 48 }, 256 }, // on the crossbow
-	{ 20, { -1424, 530, 480 }, 512 }, // 14 m south of the golem, facing it
-	{ 60, { -1424, 530, 680 }, 512 }, // 9 m: it roars
-	{ 420, { -1040, 530, 960 }, 512 }, // into the portal it left
-};
 const int end_saves[] = { 100, 176, 178, 180, 182, 410, 500, 660, 735, 745, 795 };
 constexpr int end_frames = 800;
 
-constexpr int look_frames = 8;
 constexpr int num_looks = sizeof prop_looks / sizeof prop_looks[0];
 
 enum phase { walking, telling, looking, fighting, ending, done };

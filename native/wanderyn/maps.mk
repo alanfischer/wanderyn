@@ -1,6 +1,12 @@
-# The maps the builds convert, how the island is converted, and the sprite sheets: one copy, included by
-# gba/Makefile and cg50/Makefile (and through it cg50/CMakeLists.txt). Its paths are from gba/ or
-# cg50/, which sit side by side. Each is ?=, so a make command line can point elsewhere.
+# What the builds share: the maps they convert, how the island is converted, the sprite sheets, and
+# which way is up: one copy, included by gba/Makefile and cg50/Makefile (and through it
+# cg50/CMakeLists.txt). Its paths are from gba/ or cg50/, which sit side by side. Each path or
+# setting is ?=, so a make command line can point elsewhere.
+
+# Godot's axes, y up, in hop's and pmove's headers too (their default is a BSP's, z up): for every
+# compile that includes them.
+AXES := -DHOPBSP_UP=1 -DPMOVE_UP=1
+
 MAP_BSP  ?= ../assets/maps/cathedral.bsp
 MAP_WAD  ?= ../assets/maps/textures.wad
 ISLAND_BSP ?= ../assets/maps/island.bsp

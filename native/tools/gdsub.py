@@ -679,7 +679,7 @@ def statement_of(c, path, number, lines):
 INT, BOOL, REAL, VOID, VEC = "int", "bool", "float", "void", "Vector3"
 # What a Vector3 can be asked: its parameters' types and its result's.
 VEC_PARTS = ("x", "y", "z")
-VEC_NAMED = {"UP": (0, 1, 0), "DOWN": (0, -1, 0), "LEFT": (-1, 0, 0), "RIGHT": (1, 0, 0),
+VEC_NAMED = {"ZERO": (0, 0, 0), "UP": (0, 1, 0), "DOWN": (0, -1, 0), "LEFT": (-1, 0, 0), "RIGHT": (1, 0, 0),
              "FORWARD": (0, 0, -1), "BACK": (0, 0, 1)}
 VEC_FUNCS = {"distance_to": ([VEC], REAL), "length": ([], REAL)}
 
@@ -768,16 +768,14 @@ class Writer:
                 return f"{en.name}::{e.name}", en.name
             if e.obj.kind == "name" and e.obj.name == VEC:
                 self.vecs = True
-                if e.name in VEC_NAMED:
-                    return "vec::make(" + ", ".join(f"Host::lit({c}.0)" for c in VEC_NAMED[e.name]) + ")", VEC
-                if e.name != "ZERO":
+                if e.name not in VEC_NAMED:
                     self.fail(e, f"Vector3.{e.name} is not in the subset")
-                return "vec {}", VEC
+                return "vec::make(" + ", ".join(f"Host::lit({c}.0)" for c in VEC_NAMED[e.name]) + ")", VEC
             if e.obj.kind != "name" or e.obj.name not in self.enums:
                 obj, t = self.expr(e.obj)  # not declared: says so
                 if t == VEC:
                     if e.name in VEC_PARTS:
-                        return f"{'(' + obj + ')' if e.obj.kind in ('bin', 'neg') else obj}.get_{e.name}()", REAL
+                        return f"{self.receiver(e.obj, obj)}.get_{e.name}()", REAL
                     if e.name in VEC_FUNCS:
                         self.fail(e, f"call {e.name}()")
                     self.fail(e, f"a Vector3's {e.name} is not in the subset")
@@ -807,6 +805,10 @@ class Writer:
 
     PREC = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 3, "<=": 3, ">": 3, ">=": 3, "+": 4, "-": 4,
             "*": 5, "/": 5, "%": 5}
+
+    def receiver(self, node, text):
+        """node's C++, to take a . after it (a ternary's has its parentheses already)."""
+        return f"({text})" if node.kind in ("bin", "neg") else text
 
     def paren(self, node, text, parent=None, right=False):
         """node's C++, in parentheses where C++ would read it otherwise (or warn that it might)."""
@@ -918,9 +920,7 @@ class Writer:
             if at != w:
                 self.fail(e, f"{n}() takes a {w}, not {at}")
             args.append(text)
-        if e.fn.obj.kind in ("bin", "neg"):
-            obj = f"({obj})"
-        return f"{obj}.{n}({', '.join(args)})", ret
+        return f"{self.receiver(e.fn.obj, obj)}.{n}({', '.join(args)})", ret
 
     # Statements, as lines of C++.
     def block(self, body, depth, out, locals_=None):
@@ -1099,7 +1099,7 @@ class Writer:
                 self.fail(c, f"{c.name} is also an enum's value: in C++ they'd be the same name")
             self.consts[c.name] = want
             tail = self.tail(c)
-            if want == REAL or "Host::" in v:
+            if want in (REAL, VEC) or "Host::" in v:
                 members += doc_lines(c, "\t")
                 members.append(f"\tstatic constexpr {self.ctype(want, c)} {self.cname(c.name)} = {v};{tail}")
             else:

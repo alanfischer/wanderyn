@@ -78,14 +78,13 @@ template <typename T> struct facts {
 	bool sword = false; // the player holds a sword
 };
 
-// The game's space: how long a metre is in T, and which axis is up (y; a BSP's own is z).
+// The game's space: how long a metre is in T. Godot's axes, y up.
 template <typename T> struct space {
 	T metre;
-	int up;
 };
 
-constexpr space<float> godot_space { 1.0f, 1 };
-constexpr space<int32_t> map_space { 40 << 16, 1 }; // Q16 map units
+constexpr space<float> godot_space { 1.0f };
+constexpr space<int32_t> map_space { 40 << 16 }; // Q16 map units
 
 namespace detail {
 
@@ -96,7 +95,7 @@ template <typename T> bool within(const T * a, const T * b, int32_t mm, bool fla
 	using W = wide<T>;
 	W d2 {};
 	for (int i = 0; i < 3; ++i) {
-		if (flat && i == s.up)
+		if (flat && i == 1)
 			continue;
 		const W d = static_cast<W>(a[i]) - static_cast<W>(b[i]);
 		d2 += d * d;

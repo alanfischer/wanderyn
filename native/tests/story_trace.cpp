@@ -30,12 +30,11 @@ void put(float (&p)[3], double x, double y, double z) {
 	p[1] = static_cast<float>(y);
 	p[2] = static_cast<float>(z);
 }
-// Metres to Q16 map units, 40 units to
-// the metre, Q16.
+// Metres to Q16 map units, 40 to the metre.
 void put(int32_t (&p)[3], double x, double y, double z) {
-	const double g[3] = { x, y, z };
+	const double metres[3] = { x, y, z };
 	for (int i = 0; i < 3; ++i)
-		p[i] = static_cast<int32_t>(lround(g[i] * 40.0 * 65536.0));
+		p[i] = static_cast<int32_t>(lround(metres[i] * 40.0 * 65536.0));
 }
 
 void print(const command & c) {

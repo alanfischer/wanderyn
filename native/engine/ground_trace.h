@@ -60,32 +60,14 @@ inline field field_of(const map::ground & g, int hull) {
 	return f;
 }
 
-// Q16 map units: the surface's height under x and z (y here), and its slope (rise per unit,
-// Q16) along each. Off the grid, the nearest edge cell's plane.
-inline int32_t height(const field & f, int32_t x, int32_t y, int32_t * dx = nullptr, int32_t * dy = nullptr) {
-	const F u = f.cells(0, F::from_raw(x)), v = f.cells(1, F::from_raw(y));
-	const hopbsp::field_plane<F> p = hopbsp::field_plane_at(f, u, v);
-	if (dx) {
-		*dx = (p.a / f.cell[0]).raw;
-		*dy = (p.b / f.cell[1]).raw;
-	}
-	return p.at(u, v).raw;
-}
-
-// The surface's normal at x and z (y here), Q16 map units: up, unit length.
-inline void normal(const field & f, int32_t x, int32_t y, F n[3]) {
-	hopbsp::field_normal(f, hopbsp::field_plane_at(f, f.cells(0, F::from_raw(x)), f.cells(1, F::from_raw(y))), n);
+// Q16 map units: the surface's height under x and z. Off the grid, the nearest edge cell's plane.
+inline int32_t height(const field & f, int32_t x, int32_t z) {
+	const F u = f.cells(0, F::from_raw(x)), v = f.cells(1, F::from_raw(z));
+	return hopbsp::field_plane_at(f, u, v).at(u, v).raw;
 }
 
 // The water's level: the ground's lowest height, where tools/ground.py lays the water.
 inline F water_level(const map::ground & g) { return F::from_raw(g.base); }
-
-// A hull's centre swept from a to b over its grid, with the hull's bottom `below` (Q16 units)
-// under it: where it first meets the surface, as a hull trace, backed off it by DIST_EPSILON.
-// A sweep that starts below the surface may rise but not sink further.
-inline hopbsp::hull_trace<F> sweep(const field & f, const F a[3], const F b[3], int32_t below) {
-	return hopbsp::heightfield_sweep(f, a, b, F::from_raw(below));
-}
 
 // Does the ground stand between a and b? A sweep's answer without where or how, and far sooner on
 // a long line: a creature's sight across the island took the GBA 20 ms by sweep, which stops at

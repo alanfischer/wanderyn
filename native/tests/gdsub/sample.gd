@@ -10,6 +10,8 @@ const HALF := LIMIT / 2
 const STEP_SIZE := 0.25
 const START := Dir.EAST
 const READY: bool = true
+const NOWHERE := Vector3.ZERO
+const SKYWARD := Vector3(0.0, 1.5, 0.0)
 
 var count := 0
 var total: float = 0.0
@@ -70,6 +72,7 @@ func run() -> void:
 	out_real((place - moved).length())
 	out_real((-place).distance_to(corner(2) + moved))
 	out_vec(Vector3.ZERO)
+	out_vec(NOWHERE - SKYWARD)
 	out_vec(Vector3.UP * 2.5 + Vector3.RIGHT - Vector3.FORWARD * 0.5)
 	out_vec(Vector3.DOWN + Vector3.LEFT + Vector3.BACK)
 	out_vec(Vector3(place.z, -moved.x, total))

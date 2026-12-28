@@ -9,7 +9,6 @@ const IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 var brain := preload("res://scripts/brains/crossbow_brain.gd").new()
 var shooter: Node3D  # it passes them by
 
-var _model: Node3D
 var _targets: Array[Node] = []
 var _met: Node = null
 
@@ -24,9 +23,11 @@ func _init() -> void:
 	max_contacts_reported = 4
 	continuous_cd = true  # Prevent tunneling through targets
 
-	_model = ARROW.instantiate()
-	_model.scale = Vector3(0.025, 0.025, 0.025)
-	add_child(_model)
+	var model: Node3D = ARROW.instantiate()
+	model.scale = Vector3(0.025, 0.025, 0.025)
+	# The arrow model's tip points along +Y: rotate -90 on X to point it along -Z, forward
+	model.rotation.x = deg_to_rad(-90)
+	add_child(model)
 
 	var collision := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
@@ -42,7 +43,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	if body == shooter:
+	if body == shooter or not brain.flying:
 		return
 	_met = body
 	_targets = get_tree().get_nodes_in_group("creatures")
@@ -57,13 +58,8 @@ func launch(from: Vector3, velocity: Vector3) -> void:
 	# queued notification that a physics tick in between can overwrite, sending
 	# the bolt off from the world origin. The root's transform is identity, so
 	# local here is global.
-	transform = Transform3D(Basis.IDENTITY, from)
-	if velocity.length() > 0.01:
-		transform = transform.looking_at(from + velocity, Vector3.UP)
+	transform = Transform3D(Basis.looking_at(velocity), from)
 	shooter.get_tree().root.add_child(self)
-
-	# The arrow model's tip points along +Y: rotate -90 on X to point it along -Z, forward
-	_model.rotation.x = deg_to_rad(-90)
 	linear_velocity = velocity
 
 
@@ -92,16 +88,8 @@ func vanish() -> void:
 
 
 func explode(at: Vector3) -> void:
-	# Original: mortarhit.ogg
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = IMPACT_SOUND
-	audio.volume_db = 6.0  # Original: setGain(2) ~ +6dB
-	audio.max_distance = 20.0
-	audio.bus = "SFX"
-	get_tree().root.add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	# Original: mortarhit.ogg, setGain(2) ~ +6dB
+	AudioManager.play_at(get_tree().root, IMPACT_SOUND, at, 6.0, 20.0)
 
 	# Spawn explosion sprite effect (original: CrossbowExplode, 16fps, scale 80, additive)
 	# Original scale 80 * 0.025 = 2.0

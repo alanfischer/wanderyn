@@ -7,7 +7,7 @@ Every number is little-endian (big-endian with --big-endian, for the fx-CG50) an
 nearest. Distances are hop's fixed16 (Q16.16); normals are Q2.30, for the precision of the plane
 distance n.p (see hop_bsp_hull.h).
 
-    header   'HUL1', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
+    header   'HUL2', plane_count, node_count[4], root[4], planes_offset, nodes_offset[4]
     planes   plane_count x { int32 normal[3] (Q2.30), int32 dist (Q16.16), int32 type }
     nodes    per hull: node_count[h] x { int32 planenum, int16 children[2] }
 
@@ -19,13 +19,11 @@ import argparse
 import struct
 import sys
 
+from axes import q16, turned
+
 LUMPS = ["entities", "planes", "textures", "vertexes", "visibility", "nodes", "texinfo", "faces",
          "lighting", "clipnodes", "leafs", "marksurfaces", "edges", "surfedges", "models"]
 CONTENTS_SOLID = -2
-
-
-def q16(x):
-    return int(round(x * 65536.0))
 
 
 def q30(x):
@@ -65,17 +63,21 @@ def main():
         leaf = -1 - c
         return leafs[leaf][0] if 0 <= leaf < len(leafs) else CONTENTS_SOLID
 
-    # In Godot's axes, as convert.py's turned(): x, y, z are the map's -x, z, y. A plane along the
-    # map's x would then face along -x, but the trace reads a point's own x against an axial plane:
-    # so it is turned to face +x, and its nodes' children swapped. A point on a plane is in front of
-    # it; a raw step (1/65536) on the turned one's distance keeps such a point on the side it was.
+    # In Godot's axes (axes.py). A plane along the map's x would then face along -x, but the trace
+    # reads a point's own x against an axial plane: so it is turned to face +x, and its nodes'
+    # children swapped. A point on a plane is in front of it; a raw step (1/65536) on the turned
+    # one's distance keeps such a point on the side it was.
     AXES = {0: 0, 1: 2, 2: 1, 3: 3, 4: 5, 5: 4}
     flipped = [p[4] == 0 for p in planes]
-    planes = [((p[0], p[2], p[1]), 1 - q16(p[3]), AXES[p[4]]) if f else ((-p[0], p[2], p[1]), q16(p[3]), AXES[p[4]])
-              for p, f in zip(planes, flipped)]
 
-    def node(plane, front, back):
-        return (plane, back, front) if flipped[plane] else (plane, front, back)
+    def plane(p, flip):
+        x, y, z = turned(p[:3])
+        return ((-x, y, z), 1 - q16(p[3]), AXES[p[4]]) if flip else ((x, y, z), q16(p[3]), AXES[p[4]])
+
+    planes = [plane(p, f) for p, f in zip(planes, flipped)]
+
+    def node(n, front, back):
+        return (n, back, front) if flipped[n] else (n, front, back)
 
     trees = [[node(n[0], leaf_child(n[1]), leaf_child(n[2])) for n in nodes]]
     trees += [[node(*c) for c in clipnodes]] * 3
