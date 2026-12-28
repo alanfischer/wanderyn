@@ -2,7 +2,7 @@
 # Tests the code the builds share: ./native/tests/run.sh
 #
 # The story is one copy, scripts/story/story.gd, which Godot runs as it is and the native builds
-# run as the C++ native/tools/gdsub.py makes of it (native/src/story_gen.h). This checks:
+# run as the C++ native/tools/gdsub.py makes of it (native/wanderyn/story_gen.h). This checks:
 #
 #   - that story_gen.h is what gdsub.py makes of story.gd now, and lines_gen.h what lines.py makes of
 #     lines.gd (the captions);
@@ -14,9 +14,11 @@
 #     must say the same as the C++;
 #   - the game objects' brains the same way (the darkling's, scripts/darkling/darkling_brain.gd,
 #     the golem's, scripts/golem/golem_brain.gd,
-#     and scripts/brains/' pickup, weapon and health): their C++ (native/src/*_gen.h) up to date,
+#     and scripts/brains/' pickup, weapon and health): their C++ (native/wanderyn/*_gen.h) up to date,
 #     and each scenario in brains/ and FUZZ random ones (brain_fuzz.py) through it and, with
 #     Godot, through the GDScript, on a body that does as each scenario says it senses;
+#   - the engine (native/engine) compiles with nothing of a game's but a player_config.h, so that
+#     another game can use it (skipped without the submodules, which it walks with);
 #   - gdsub.py itself: gdsub/sample.gd, every construct of its subset, prints the same in C++ as
 #     in Godot, and gdsub/errors.py, scripts outside the subset, are each refused.
 set -euo pipefail
@@ -36,10 +38,10 @@ expect_same() { # got want what
     fi
 }
 
-python3 "$root/native/tools/gdsub.py" "$root/scripts/story/story.gd" "$root/native/src/story_gen.h" \
+python3 "$root/native/tools/gdsub.py" "$root/scripts/story/story.gd" "$root/native/wanderyn/story_gen.h" \
     --namespace story --check
-python3 "$root/native/tools/lines.py" "$root/scripts/story/lines.gd" "$root/native/src/lines_gen.h" --check
-"$cxx" "${flags[@]}" -I"$root/native/src" "$here/story_trace.cpp" -o "$out/story_trace"
+python3 "$root/native/tools/lines.py" "$root/scripts/story/lines.gd" "$root/native/wanderyn/lines_gen.h" --check
+"$cxx" "${flags[@]}" -I"$root/native/wanderyn" "$here/story_trace.cpp" -o "$out/story_trace"
 
 scenarios=("$here"/story/*.scenario)
 for s in "${scenarios[@]}"; do
@@ -63,14 +65,14 @@ done
 # The game objects' brains: their C++ up to date, then every scenario in brains/ and FUZZ random
 # ones through it (all at once: brain_trace takes many).
 gdsub_brain() { # script namespace
-    python3 "$root/native/tools/gdsub.py" "$root/$1" "$root/native/src/$2_gen.h" --namespace "$2" --forward --check
+    python3 "$root/native/tools/gdsub.py" "$root/$1" "$root/native/wanderyn/$2_gen.h" --namespace "$2" --forward --check
 }
 gdsub_brain scripts/darkling/darkling_brain.gd darkling
 gdsub_brain scripts/golem/golem_brain.gd golem
 for b in pickup weapon health; do
     gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
 done
-"$cxx" "${flags[@]}" -I"$root/native/src" "$here/brain_trace.cpp" -o "$out/brain_trace"
+"$cxx" "${flags[@]}" -I"$root/native/wanderyn" "$here/brain_trace.cpp" -o "$out/brain_trace"
 brains=("$here"/brains/*.scenario)
 mkdir -p "$out/brains" "$out/bfuzz" "$out/bfuzz.cpp"
 "$out/brain_trace" "$out/brains" "${brains[@]}"
@@ -80,6 +82,29 @@ for s in "${brains[@]}"; do
 done
 python3 "$here/brain_fuzz.py" "$out/bfuzz" "$fuzz" "${FUZZ_SEED:-1}"
 "$out/brain_trace" "$out/bfuzz.cpp" "$out"/bfuzz/*.scenario
+
+hop="$root/extern/hop-godot"
+if [ -d "$hop/extern/hop/include" ] && [ -d "$root/extern/pmove-godot/src" ]; then
+    mkdir -p "$out/engine"
+    python3 "$root/native/tools/gen_tables.py" "$out/engine/tables.h"
+    printf '#pragma once\n#include <pmove.h>\ninline constexpr pmove::config player_config() { return {}; }\n' \
+        > "$out/engine/player_config.h"
+    for f in "$root"/native/engine/*.h; do echo "#include \"$(basename "$f")\""; done > "$out/engine/headers.cpp"
+    for f in "$root"/native/engine/*.cpp "$out/engine/headers.cpp"; do
+        "$cxx" -std=c++20 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -I"$root/native/engine" -I"$out/engine" \
+            -I"$hop/extern/hop/include" -I"$hop/src" -I"$root/extern/pmove-godot/src" "$f" &
+    done
+    alone=1
+    for job in $(jobs -p); do
+        wait "$job" || alone=0
+    done
+    if [ "$alone" = 1 ]; then
+        echo "engine: compiles without a game"
+    else
+        echo "FAIL: native/engine doesn't compile without a game"
+        fails=$((fails + 1))
+    fi
+fi
 
 python3 "$root/native/tools/gdsub.py" "$here/gdsub/sample.gd" "$out/sample_gen.h" --namespace sample
 "$cxx" "${flags[@]}" -I"$out" "$here/gdsub/sample.cpp" -o "$out/sample"

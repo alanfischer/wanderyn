@@ -66,7 +66,7 @@ the root of the calculator's storage memory, with the add-in**. It holds a sheet
 credits screens (25 KB each, 224 × 224 in 16 colours, `native/tools/image.py`): 672 KB. Every
 sheet is drawn at 80 pixels to 2.2 m (the golem, at 48, is coarser), and the soldiers run in 4
 frames and talk in 2, so that the darklings fit too. It is where more models' sprites go later
-(`native/src/resources.h`, written by `native/tools/resources.py`). Each map reads the sheets it
+(`native/engine/resources.h`, written by `native/tools/resources.py`). Each map reads the sheets it
 uses into RAM as it loads, in place of the last map's: the island 328 KB (no golem), the
 cathedral 385 KB (no soldiers); a credits screen is read while it shows. gint leaves about 440 KB
 of RAM free after the add-in's own and the screen's, so they should fit with some 50 KB to spare
@@ -78,7 +78,7 @@ flies round the props, `... OUTDIR darklings` picks up the oar and fights the da
 waits for the player near Bob, `... OUTDIR crossbow` picks up the crossbow in the cathedral
 and fires two bolts, and `... OUTDIR golem` picks it up, fights the golem, walks into its portal,
 pages through the credits, and starts the game again. `make demo` (`sim/demo.sh [OUT.mp4]`) plays the whole game by
-its keys, an autopilot steering for whatever the story wants next (`../native/src/autopilot.h`,
+its keys, an autopilot steering for whatever the story wants next (`../native/wanderyn/autopilot.h`,
 the GBA's `make demo` too), and records it as a video (`build/demo.mp4`; it needs ffmpeg).
 
 ![The story on the PC simulator: Bob talking, then at the first point; Jeff and Fred taking turns, then Jeff by the first points](docs/soldiers.png)
@@ -101,7 +101,7 @@ each face one level. See "Depth between buildings and terrain", "Smoothing the t
 
 | | |
 |---|---|
-| Code | `native/src/game.cpp` (the game, shared with the GBA: the two levels, walk and flight, the story, HUD), `native/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
+| Code | `native/wanderyn/game.cpp` (the game, shared with the GBA: the two levels, the story, the credits), `native/engine/loop.cpp` (the frame loop: walk and flight, views, HUD), `native/engine/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `3fc49ad422e1b4d5` and cathedral `eb31e322b54f5728`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
 | SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 1,995,552-byte add-in (of the 2 MB an add-in may be), using 275,360 bytes of static RAM; 2,089,604 bytes with `--hop`. Not yet run on a calculator since the game moved to `native/` |
@@ -161,7 +161,7 @@ Then it runs `fxsdk build-cg` in `cg50/` (also `make g3a` there) and lists the t
 their sizes. `--clean` rebuilds from scratch.
 
 The build converts both maps and their hulls with `--big-endian` (it runs `make maps-be` here,
-so the maps' sources and the island's sky and fog are the GBA build's, from `native/maps.mk`),
+so the maps' sources and the island's sky and fog are the GBA build's, from `native/wanderyn/maps.mk`),
 generates the renderer's tables, and links the four blobs into the add-in, where they are read in
 place. The island's ground is converted with `--ground-trim` (below), which needs a host C++
 compiler for `grow_ground` (`HOSTCXX`, default `g++`).
@@ -186,7 +186,7 @@ make sim-be    # the same big-endian under qemu-ppc, checked against make sim
 ### Full hop or hop::lite
 
 The walk runs on `hop::lite` by default. One switch moves it to the full `hop` simulator, with the
-same level, player and code (`native/src/walk_player.h` picks the world):
+same level, player and code (`native/engine/walk_player.h` picks the world):
 
 ```sh
 ./build_casio.sh --hop                              # from the top: cg50/WandHop.g3a, "Wanderyn hop"
@@ -233,7 +233,7 @@ maps' `WALK_HASH` match. The GBA stays on lite: the cart has no IWRAM left for f
 | MENU | the calculator's main menu (Wanderyn carries on when you come back) | |
 | EXIT | quit | |
 
-The walk is the GBA walk's player (`native/src/walk_player.h`), Wanderyn's numbers: run 10 m/s,
+The walk is the GBA walk's player (`native/engine/walk_player.h`), Wanderyn's numbers: run 10 m/s,
 walk 5, jump 6, gravity 1.5 g, 40 map units to the metre. The world ticks 20 times a second, as
 on the GBA: the player, the soldiers, the darklings, the golem, the bolts and the story, each tick
 with the keys of the frame it falls in. The frame is drawn between the last two ticks, everyone
@@ -285,7 +285,7 @@ what that leaves. The second map adds none, because only one is loaded at a time
 
 The renderer draws the BSP first, each pixel once, and the terrain fills what it left. The
 GBA keeps only a coarse depth, a byte for each 4 x 4 pixels (`gba/ISLAND.md`, Limits).
-This build compiles the renderer with `RENDER_DEPTH` (`native/src/render.h`): on a map with terrain,
+This build compiles the renderer with `RENDER_DEPTH` (`native/engine/render.h`): on a map with terrain,
 each BSP pixel also stores its depth (as 262,140 / z, 16 bits) in a 38 KB buffer, and the
 terrain draws over a BSP pixel where it is nearer. The cathedral has no terrain, so it skips the
 buffer. Over the GBA benchmark's 64 island cameras this changes 10,350 pixels in 34 of them.
@@ -302,7 +302,7 @@ its own coarser depth.
 
 The terrain's grid has a cell every 0.8 m (32 map units), each one height and one colour. Drawn
 as it is, as on the GBA, each cell is a flat block with a step at its edge, which reads as big
-voxels up close. This build compiles the ground with `GROUND_SMOOTH` (`native/src/ground.cpp`):
+voxels up close. This build compiles the ground with `GROUND_SMOOTH` (`native/engine/ground.cpp`):
 each sample's height is blended from the four cells round it, from cell centre to cell centre,
 so slopes are smooth, and its colour is one of those four cells' colours, picked by an 8×8
 ordered dither. The colours are palette indices, so they can't be mixed, only dithered. The
@@ -340,15 +340,15 @@ calculator.
 
 The calculator keeps no copies of the GBA code, and neither build reaches into the other: what
 both need is in [../native](../native/README.md), and a change there reaches both builds. That is
-the game itself (`game.cpp`: the two maps and the way between them, walking and flying, the
+the game itself (`game.cpp` on the engine's `loop.cpp`: the two maps and the way between them, walking and flying, the
 story told, the HUD), the walk (`walk.cpp`), the renderer, ground and HUD, the story (`story.h`,
 `story_gen.h`, made from the Godot game's `story.gd`), the soldiers who play it and their sprites
 (`cast.h`, `sprites.h`), the free camera (`flight.h`), the player's world and its numbers
-(`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/maps.mk`), and
+(`walk_player.h`, `walk_script.h`), the map converters and their settings (`native/wanderyn/maps.mk`), and
 the PC tools. The renderer and ground differ here only by four calculator-only switches,
 `RENDER_DEPTH`, `RENDER_WIDE`, `RENDER_LIGHT` and `GROUND_SMOOTH`.
 
-The game asks its machine for everything through `native/src/platform.h`. What stays here is the
+The game asks its machine for everything through `native/engine/platform.h`. What stays here is the
 calculator's answer: its screen (`src/cg50.cpp`: scaling 120 or 240 columns to 396 × 224, RGB565,
 the sprites and spots drawn over it, the credits' pictures, the views and the key help), its keys,
 clock (and its 232 MHz switch) and resource pack (`src/platform_gint.cpp` on the calculator,
@@ -358,7 +358,7 @@ clock (and its 232 MHz switch) and resource pack (`src/platform_gint.cpp` on the
 
 | Path | What |
 |---|---|
-| `src/cg50.cpp`, `cg50.h` | the calculator's side of `native/src/platform.h` that the add-in and the simulator share: the frame scaled onto the screen with the sprites over it, the views, the keys as the game's actions, the key help |
+| `src/cg50.cpp`, `cg50.h` | the calculator's side of `native/engine/platform.h` that the add-in and the simulator share: the frame scaled onto the screen with the sprites over it, the views, the keys as the game's actions, the key help |
 | `src/platform_gint.cpp` | the rest of it on gint: the VRAM and its update, the keys, the clock, `Wanderyn.res`; `main()` |
 | `src/mapdata.S.in` | the blobs in the add-in (CMake fills in their paths) |
 | `sim/main.cpp` | the rest of it on the PC: a scripted walk and flight from the island into the cathedral, frames to PPM, each map's walk hash |

@@ -16,33 +16,34 @@
 
 SHELL   := /bin/bash
 NATIVE  := ../native
-NS      := $(NATIVE)/src
+NE      := $(NATIVE)/engine
+NW      := $(NATIVE)/wanderyn
 NT      := $(NATIVE)/tools
 PYTHON  ?= python3
 HOSTCXX ?= g++
 BECXX   ?= powerpc-linux-gnu-g++
 QEMU    ?= qemu-ppc
-# The maps and the island's settings, shared with the GBA build (../native/maps.mk). The add-in's
+# The maps and the island's settings, shared with the GBA build (../native/wanderyn/maps.mk). The add-in's
 # island has its ground trimmed to the island's own cells (--ground-trim): the GBA's margin of water
 # would take it past gint's 2 MB.
-include $(NATIVE)/maps.mk
+include $(NW)/maps.mk
 
 B := build
 EXT  := ../extern
-SRCS := src/cg50.cpp $(NS)/game.cpp $(NS)/walk.cpp $(NS)/render.cpp $(NS)/ground.cpp $(NS)/hud.cpp $(NS)/sprites.cpp sim/main.cpp
-HDRS := src/*.h $(NS)/*.h $(B)/tables.h
-# PHYSICS=hop walks with full hop in place of hop::lite (native/src/walk_player.h); the add-in takes
+SRCS := src/cg50.cpp $(NW)/game.cpp $(NE)/loop.cpp $(NE)/walk.cpp $(NE)/render.cpp $(NE)/ground.cpp $(NE)/hud.cpp $(NE)/sprites.cpp sim/main.cpp
+HDRS := src/*.h $(NE)/*.h $(NW)/*.h $(B)/tables.h
+# PHYSICS=hop walks with full hop in place of hop::lite (native/engine/walk_player.h); the add-in takes
 # it from CMake, `fxsdk build-cg -c -DPHYSICS=hop`. Rebuild from clean when switching.
 PHYSICS ?= lite
 WALK_PHYS := $(if $(filter hop,$(PHYSICS)),-DWALK_HOP)
-FLAGS := $(WALK_PHYS) -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NS) -I$(B) \
+FLAGS := $(WALK_PHYS) -DRENDER_DEPTH -DRENDER_WIDE -DRENDER_LIGHT -DGROUND_SMOOTH -O2 -std=c++20 -Wall -Wextra -Wno-unused-parameter -Isrc -I$(NE) -I$(NW) -I$(B) \
 	-I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(EXT)/pmove-godot/src
 # The maps, little-endian for the PC and big-endian (_be) as the calculator has them.
 MAPS_LE := $(B)/island_le.bin $(B)/island_hulls_le.bin $(B)/cathedral_le.bin $(B)/cathedral_hulls_le.bin
 MAPS_BE := $(B)/island_be.bin $(B)/island_hulls_be.bin $(B)/cathedral_be.bin $(B)/cathedral_hulls_be.bin
-# The resource pack (native/src/resources.h): what goes beside the add-in, not in it. Wanderyn.res
+# The resource pack (native/engine/resources.h): what goes beside the add-in, not in it. Wanderyn.res
 # is the calculator's, to copy next to Wanderyn.g3a; $(B)/resources_le.res is the PC's. Its
-# sheets are native/maps.mk's SHEETS, and its pictures the credits (CREDITS there), at most 224 x 224.
+# sheets are native/wanderyn/maps.mk's SHEETS, and its pictures the credits (CREDITS there), at most 224 x 224.
 RES_LE := $(B)/resources_le.res
 RES_BE := Wanderyn.res
 
@@ -54,8 +55,8 @@ $(B):
 $(B)/tables.h: $(NT)/gen_tables.py | $(B)
 	$(PYTHON) $< $@
 
-$(B)/grow_ground: $(NT)/grow_ground.cpp $(NS)/map.h | $(B)
-	$(HOSTCXX) -O2 -std=c++17 -I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(NS) $< -o $@
+$(B)/grow_ground: $(NT)/grow_ground.cpp $(NE)/map.h | $(B)
+	$(HOSTCXX) -O2 -std=c++17 -I$(EXT)/hop-godot/extern/hop/include -I$(EXT)/hop-godot/src -I$(NE) $< -o $@
 
 # Each map little-endian (_le, for the PC) and big-endian (_be): $(BE_le) or $(BE_be).
 BE_le :=

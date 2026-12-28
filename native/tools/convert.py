@@ -47,7 +47,7 @@ What goes in, and how it changes on the way:
              always gives the same samples.
   story      the map's story points (its wanderyn_story entities): a name of up to 11
              characters (targetname), its number, and where it is, Q16 map units. The story
-             (native/src/story.h) reads them, as the game's story_manager.gd does.
+             (native/wanderyn/story.h) reads them, as the game's story_manager.gd does.
   things     the map's soldiers, darklings, golem, props and effects (wanderyn_monster_soldier,
              _darkling and _golem, wanderyn_item_*, wanderyn_weapon_* and wanderyn_effect entities): its
              kind (the classname's last word, capitalised: "Soldier", "Torch", "Effect") and its
@@ -55,7 +55,7 @@ What goes in, and how it changes on the way:
              characters, its body (skin, -1 a darkling's random one; an effect's type), its yaw
              (1024 to a turn) and its origin, Q16 map units.
 
-The layout is described by `HEADER` below and mirrored by native/src/map.h. Every array starts on a
+The layout is described by `HEADER` below and mirrored by native/engine/map.h. Every array starts on a
 4-byte boundary. Little-endian throughout, as the ARM7 is.
 """
 

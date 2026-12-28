@@ -1,5 +1,5 @@
 // The demo ROM's side of platform_gba.cpp (GBA_DEMO, `make demo`): the whole game played by the
-// autopilot (../native/src/autopilot.h), as the PC simulator's `play` mode plays it on the
+// autopilot (../native/wanderyn/autopilot.h), as the PC simulator's `play` mode plays it on the
 // calculator's screen, but on the GBA's own clock, at its own speed, with its sound: tools/demo.sh
 // records every screen mGBA shows and all it plays, as a capture card would.
 //

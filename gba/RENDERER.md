@@ -90,7 +90,7 @@ writes one 177 KB blob that the ROM reads in place:
 - the 64 benchmark cameras
 - with `--fog START END`, a far plane and 16 fogged colormaps (see [WALK.md](WALK.md))
 
-**Renderer** (`../native/src/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
+**Renderer** (`../native/engine/render.cpp`). It is integer only, so the PC build draws exactly the GBA's
 pixels. On the GBA its hot code is ARM in IWRAM.
 
 1. Find the camera's leaf and mark the leaves its PVS row sees.

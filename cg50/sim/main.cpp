@@ -280,7 +280,7 @@ bool ticks_mode = false, ticks_golem = false;
 uint32_t frame_len_us = 33333, jitter_seed = 0;
 uint32_t last_tick_logged = 0;
 
-// The `play` mode: the whole game played by the autopilot (native/src/autopilot.h, the GBA demo's
+// The `play` mode: the whole game played by the autopilot (native/wanderyn/autopilot.h, the GBA demo's
 // too), its goal logged; sim/demo.sh makes a video of it.
 bool play_mode = false;
 } // namespace

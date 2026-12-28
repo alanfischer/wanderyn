@@ -1,4 +1,4 @@
-// The player's numbers and start, for the game's walk (walk.cpp), and the scripted player of the
+// The player's start and input, for the game's walk (walk.cpp), and the scripted player of the
 // walk's check (walk::script_hash, WALK_HASH): a wanderer that walks and sprints from the start,
 // turns when something stops it, strafes and jumps now and then. The script reads only the
 // player's own state, so the same ticks come out however the frames fall.
@@ -18,17 +18,6 @@
 namespace walk_script {
 
 using F = pmove::F;
-
-// Wanderyn's player (scripts/player.gd) in map units, 40 to the metre: walk 5 m/s, sprint 10,
-// jump 6, gravity 9.8 x 1.5. The rest are pmove's defaults, which are GoldSrc's.
-inline constexpr pmove::config player_config() {
-	pmove::config k;
-	k.max_speed = pmove::lit(400); // sprinting
-	k.walk_speed = pmove::lit(200);
-	k.gravity = pmove::lit(588);
-	k.jump_speed = pmove::lit(240);
-	return k;
-}
 
 // Where the walk starts: the renderer blob's camera 0, the player start, at eye height. On the
 // island, camera 1: the start is on a steep shore at the south tip, which leads the walk into the

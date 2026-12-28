@@ -1,4 +1,4 @@
-// The free camera's controls, for the game (game.cpp) on every native build: turning and looking
+// The free camera's controls, for the frame loop (loop.cpp) on every native build: turning and looking
 // up and down, and flying through walls. The platform gives the actions and the clock; the
 // arithmetic is here.
 //

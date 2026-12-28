@@ -4,7 +4,7 @@
 // What a darkling does: wait unseen till someone comes near, fall from the sky as a meteor and
 // roll at them, stand up, then chase, strike and leap. One copy for every build: Godot runs this
 // file as it is (scripts/darkling.gd), and the calculator runs the C++ native/tools/gdsub.py makes
-// of it (native/src/darkling_gen.h), as with the story.
+// of it (native/wanderyn/darkling_gen.h), as with the story.
 //
 // It only decides. Its host (darkling_brain_host.gd, and the C++ gdsub writes from it) is the
 // darkling's body: what it sees (its target, how far, the ground) and what it does (moves, plays
