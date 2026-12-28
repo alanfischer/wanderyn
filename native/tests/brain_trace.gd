@@ -15,6 +15,7 @@ const BRAINS := {
 	"pickup": "scripts/brains/pickup_brain.gd",
 	"weapon": "scripts/brains/weapon_brain.gd",
 	"health": "scripts/brains/health_brain.gd",
+	"crossbow": "scripts/brains/crossbow_brain.gd",
 }
 
 
@@ -67,6 +68,17 @@ class FakeBody:
 	func reappear() -> void: _note("reappear")
 	# The weapon's (and strike, above).
 	func swing() -> void: _note("swing")
+	# The crossbow's: who there is, each [where, there, struck].
+	var who: Array = []
+	func _text(v: Vector3) -> String: return "%.3f %.3f %.3f" % [v.x, v.y, v.z]
+	func launch(from: Vector3, velocity: Vector3) -> void: _note("launch %s at %s" % [_text(from), _text(velocity)])
+	func targets() -> int: return who.size()
+	func target_here(i: int) -> bool: return who[i][1]
+	func target_at(i: int) -> Vector3: return who[i][0]
+	func struck(i: int) -> bool: return who[i][2]
+	func hurt(i: int, damage: float) -> void: _note("hurt %d %.3f" % [i, damage])
+	func vanish() -> void: _note("vanish")
+	func explode(at: Vector3) -> void: _note("explode " + _text(at))
 	# The health's.
 	func hit() -> void: _note("hit")
 	func die() -> void: _note("die")
@@ -105,7 +117,8 @@ func _play(path: String) -> Variant:
 	var grab = scripts.pickup.new()
 	var blow = scripts.weapon.new()
 	var life = scripts.health.new()
-	for brain in [mind, boss, grab, blow, life]:
+	var shot = scripts.crossbow.new()
+	for brain in [mind, boss, grab, blow, life, shot]:
 		brain.body = body
 	var kind := ""
 	var trace := ""
@@ -123,6 +136,12 @@ func _play(path: String) -> Variant:
 				life.health = float(w[2])
 			else:
 				body.sense[w[1]] = float(w[2])
+			continue
+		if c == "nobody":
+			body.who.clear()
+			continue
+		if c == "target":
+			body.who.append([_vec(w, 1), w[4] == "1", w[5] == "1"])
 			continue
 		if kind == "darkling":
 			match c:
@@ -163,6 +182,12 @@ func _play(path: String) -> Variant:
 					grab.think(float(w[1]))
 				elif kind == "health":
 					life.think(float(w[1]))
+				elif kind == "crossbow":
+					shot.think(float(w[1]))
+			"fire":
+				shot.fire(_vec(w, 1), _vec(w, 4))
+			"met":
+				shot.met(_vec(w, 1))
 			"touched":
 				said = " -> 1" if grab.touched() else " -> 0"
 			"taken":
@@ -183,7 +208,13 @@ func _play(path: String) -> Variant:
 			state = "available %d retake %.3f respawn %.3f" % [int(grab.available), grab.retake_wait, grab.respawn_wait]
 		elif kind == "weapon":
 			state = "busy %d" % int(blow.busy)
+		elif kind == "crossbow":
+			state = "flying %d age %.3f" % [int(shot.flying), shot.age]
 		else:
 			state = "health %.3f dead %d cooldown %.3f" % [life.health, int(life.dead), life.cooldown]
 		trace += "%s%s:%s | %s\n" % [c, said, body.did if body.did else " -", state]
 	return trace
+
+
+func _vec(w: PackedStringArray, i: int) -> Vector3:
+	return Vector3(float(w[i]), float(w[i + 1]), float(w[i + 2]))

@@ -18,7 +18,15 @@ func near(metres: float) -> bool:
 
 # (the script after its extends line, the line that is wrong, what the error must say)
 CASES = [
-    ("func run() -> void:\n\tvar v := Vector3.ZERO\n", 3, "Vector3 isn't declared"),
+    ("func run() -> void:\n\tvar v := Vector3.UP\n", 3, "another way up"),
+    ("func run() -> void:\n\tvar v := Vector3(1.0, 0.0, 0.0)\n", 3, "another way up"),
+    ("func run(v: Vector3) -> void:\n\tvar h := v.y\n", 3, "another way up"),
+    ("func run(v: Vector3) -> void:\n\tvar w := v * 2\n", 3, "write the int as a float"),
+    ("func run(v: Vector3) -> void:\n\tvar w := v * v\n", 3, "no * for Vector3 and Vector3"),
+    ("func run(v: Vector3) -> void:\n\tvar w := v.cross(v)\n", 3, "cross() is not in the subset"),
+    ("func run(v: Vector3) -> void:\n\tvar d := v.distance_to(1.0)\n", 3, "takes a Vector3, not float"),
+    ("func run(v: Vector3) -> void:\n\tif v == v:\n\t\tpass\n", 3, "can't compare Vector3"),
+    ("func run() -> void:\n\tvar q := Basis.IDENTITY\n", 3, "Basis isn't declared"),
     ("func run(x) -> void:\n\tpass\n", 2, "give x a type"),
     ("func run() -> void:\n\tvar a := [1, 2]\n", 3, "'[' is not in the subset"),
     ("func run() -> void:\n\tawait say(1, 2)\n", 3, "'await' is not in the subset"),

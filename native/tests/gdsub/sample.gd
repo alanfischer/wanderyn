@@ -14,6 +14,8 @@ const READY: bool = true
 var count := 0
 var total: float = 0.0
 var facing: Dir = Dir.NORTH
+var place: Vector3
+var moved := Vector3.ZERO
 
 
 func run() -> void:
@@ -53,6 +55,21 @@ func run() -> void:
 	out(big)
 	out(fib(15))
 	out_real(scaled(3))
+	# A minus over a sum, and vectors.
+	out(-(count + 2))
+	out_real(-(total - 0.5))
+	place = corner(1)
+	moved = step_toward(place, corner(2), 0.25)
+	out_vec(moved)
+	out_vec(-(place - moved) * 2.0)
+	out_vec(0.5 * (place + corner(3)))
+	moved += place
+	moved -= corner(4) * STEP_SIZE
+	moved *= 3.0
+	out_vec(moved)
+	out_real((place - moved).length())
+	out_real((-place).distance_to(corner(2) + moved))
+	out_vec(Vector3.ZERO)
 	if count < 0:
 		out(1)
 	elif count == 21:
@@ -66,6 +83,11 @@ func run() -> void:
 			out(200)
 		_:
 			out(300)
+
+
+func step_toward(a: Vector3, b: Vector3, part: float) -> Vector3:
+	var way := b - a
+	return a + way * part
 
 
 func turn(d: Dir) -> Dir:

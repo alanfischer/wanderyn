@@ -48,6 +48,7 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `engine/space.h`, `floor.h`, `angle.h` | integer distances, directions, turning, dice; the floor under a place | the cast |
 | `engine/mover.h` | a creature's body in the player's world, moved by pmove; lines of sight | the cast |
 | `engine/shots.h` | what is thrown or fired: its flight, what it meets, its burst | the cast |
+| `engine/vec.h` | what a script's `Vector3` is in its C++ | the cast |
 | `engine/draw_list.h`, `caption.h` | a frame's sprites, sorted; a spoken line, wrapped and paged | the cast |
 | `wanderyn/game.cpp`, `game.h` | the game: the island and the cathedral and the way between them, the story told and its cast, the credits | both |
 | `wanderyn/player_config.h` | how fast the player walks, runs, jumps and falls | the walk |
@@ -64,7 +65,7 @@ story is templated on its scalar, so the devices run it in fixed point and the t
 | `wanderyn/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the game |
 | `wanderyn/darkling_gen.h` | what a darkling decides, made by `tools/gdsub.py` from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this. With `--forward`, gdsub writes its host too, from `darkling_brain_host.gd`: each function hands on to the C++ body's of the same name | the cast |
 | `wanderyn/golem_gen.h` | what the golem decides, made the same way from `scripts/golem/golem_brain.gd` (which Godot's `golem.gd` runs) | the cast |
-| `wanderyn/pickup_gen.h`, `weapon_gen.h`, `health_gen.h` | when a pickup can be taken, a weapon's swing and blow, and how a blow lands on a creature's health, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `creature.gd` run): edit those, not these; their hosts are written the same way | the cast |
+| `wanderyn/pickup_gen.h`, `weapon_gen.h`, `health_gen.h`, `crossbow_gen.h` | when a pickup can be taken, a weapon's swing and blow, how a blow lands on a creature's health, and what a crossbow's bolt does, made by `tools/gdsub.py` from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd`, `creature.gd` and `bolt.gd` run): edit those, not these; their hosts are written the same way | the cast |
 | `wanderyn/cast.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its darklings' and golem's bodies, its props and its fires, the player's oar, sword or crossbow, with its bolts and the golem's rocks, and the sprites and spots they show as | the game |
 | `engine/sprites.cpp`, `sprites.h` | the sprite sheets; where a sprite or a spot (a bolt, a rock, a burst) lands on the screen (`place`, `place_spot`); the scaling of a frame onto the screen (`raster`, through a platform's plotter); and drawing them in software at the screen's own resolution over the scaled-up frame, fogged and (with `RENDER_DEPTH`) hidden behind what is nearer | the game; `place`, `place_spot` and `raster`, both; the drawing, the calculator |
 | `engine/resources.h` | the resource pack: assets kept beside a build rather than in it (the calculator's `Wanderyn.res`): sprite sheets and pictures | the game |
@@ -103,7 +104,8 @@ python3 native/tools/gdsub.py scripts/story/story.gd native/wanderyn/story_gen.h
 Godot runs `story.gd` as it is: no extension to build, and an edit shows at the next run. The
 script keeps to a subset of GDScript that C++ can say the same way: enums, constants, typed
 variables and functions, `if`, `match`, `while`, `for` over a `range()`, and arithmetic on ints
-and floats. `gdsub.py`'s own docstring lists it; anything else (`Vector3`, arrays, strings,
+and floats, and `Vector3`s its host hands it (added, scaled and measured, but not taken apart: the
+native builds have z up). `gdsub.py`'s own docstring lists it; anything else (arrays, strings,
 signals, `await`, nodes) is refused with the file and line, so the script can't quietly step
 outside it.
 
@@ -133,6 +135,9 @@ the world can be picked up (by a live toucher who takes it, a second after it wa
 back after its respawn time if it has one), a weapon's one blow at a time, and a creature's
 health. What taking a pickup means stays the game's (a weapon held, a spell learnt, mana
 poured), so another game's pickups can use the same brain with a body of their own. The subset grows as a script needs it. A real times a real is refused for now,
-because a host's real may be a plain integer; a fixed-point real type would allow it. Vectors
-would come next, as a type the host gives.
+because a host's real may be a plain integer; a fixed-point real type would allow it.
+
+The crossbow's bolt is the first with vectors (`scripts/brains/crossbow_brain.gd`): where it starts,
+how fast it goes, whom it hurts and when it is gone are the script's; its body, `scripts/bolt.gd` in
+Godot (a `RigidBody3D`) and `cast.h`'s `bolt` here, says what it met and who is about.
 

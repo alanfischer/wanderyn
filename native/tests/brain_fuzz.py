@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Random brain scenarios, for ./run.sh: what each brain senses and is told changes at random,
 and the GDScript and C++ brains must do the same with it. They take turns: a darkling's, the
-golem's, a pickup's, a weapon's and a creature's health.
+golem's, a pickup's, a weapon's, a creature's health and a crossbow's bolt.
 
     brain_fuzz.py out_dir count seed
 
@@ -83,7 +83,23 @@ def health(rng):
     return lines
 
 
-BRAINS = [darkling, golem, pickup, weapon, health]
+def crossbow(rng):
+    # Places a quarter of a metre apart: none is within a millimetre of the splash's 0.8 m but not
+    # in it, where the C++ (whole millimetres) and Godot (floats) could differ.
+    def at(reach):
+        return " ".join(f"{rng.randint(-reach, reach) * 0.25:.2f}" for _ in range(3))
+    lines = []
+    for _ in range(rng.randint(2, 6)):
+        lines.append(f"fire {at(40)} {at(4)}")
+        lines += ["think " + rng.choice(STEPS[-2:]) for _ in range(rng.choice([0, 3, 10, 60]))]
+        if rng.random() < 0.8:
+            lines.append("nobody")
+            lines += [f"target {at(4)} {rng.choice('0111')} {rng.choice('0001')}" for _ in range(rng.randint(0, 6))]
+        lines += [f"met {at(3)}"] * rng.choice([0, 1, 1, 2])
+    return lines
+
+
+BRAINS = [darkling, golem, pickup, weapon, health, crossbow]
 
 
 def main():
