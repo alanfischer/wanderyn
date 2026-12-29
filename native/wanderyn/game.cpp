@@ -27,6 +27,7 @@ story::facts<int32_t> seen;
 cast::troupe troupe;
 sprites::item shown[cast::troupe::max_visible]; // this frame's sprites, for sprites_ahead()
 second second_now; // the last whole second's
+bool second_wanted = false; // someone reads it (last_second): the world's hash takes a while
 // In the cathedral, the next camera steps through these of its cameras (its busiest views).
 constexpr int tour[] = { 28, 44, 10, 63, 5, 57, 2 };
 constexpr int tour_len = sizeof tour / sizeof tour[0];
@@ -219,7 +220,10 @@ int darklings(char * out, int size) { return troupe.darklings_report(out, size);
 
 const char * golem(int32_t & health) { return troupe.golem_report(health); }
 
-const second & last_second() { return second_now; }
+const second & last_second() {
+	second_wanted = true;
+	return second_now;
+}
 
 uint64_t world_hash() {
 	uint64_t h = 14695981039346656037ull;
@@ -280,7 +284,7 @@ void attack() {
 
 void ticked() {
 	const uint32_t t = loop::ticks_run();
-	if (t % 20 == 0) {
+	if (second_wanted && t % 20 == 0) {
 		const renderer::camera & cam = loop::camera();
 		second_now = second { t, world_hash(), level_now, tale.get_step(), { cam.pos[0], cam.pos[1], cam.pos[2] },
 			                  cam.yaw, troupe.held_name() };
