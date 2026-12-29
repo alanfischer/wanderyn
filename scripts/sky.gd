@@ -42,7 +42,9 @@ const OvercastClouds = preload("res://addons/overcast/overcast_clouds.gd")
 ## The sun's path: overhead at noon, rising in -Z and setting in +Z.
 const NOON := Vector3.UP
 ## How many times over the maps take the night's light, sky and moon: a share of noon's as an eye used
-## to the dark sees it.
+## to the dark sees it. Only where nothing else is that eye: the desktop's auto exposure
+## (scripts/lighting.gd) opens up on the whole scene, and with this too the huts stood as bright at
+## midnight as at noon, on dark ground.
 const MAP_NIGHT := 3.0
 ## The sky's light on the scene by day and at night (Environment.ambient_light_energy).
 const DAY_AMBIENT := 0.6
@@ -368,7 +370,7 @@ func _step_probe(delta: float) -> void:
 			# Apart, so the hook can shade only the sun's share under the clouds.
 			_sky_to = sky_lit / _noon_light
 			_sun_to = (_lit - sky_lit) / _noon_light
-			var eye := lerpf(1.0, MAP_NIGHT, sky_material.night)
+			var eye := 1.0 if Quality.full_lighting() else lerpf(1.0, MAP_NIGHT, sky_material.night)
 			_sky_to *= eye
 			_sun_to *= eye
 			# Past half night it is the moon, which comes up from nothing there, so no step shows.
