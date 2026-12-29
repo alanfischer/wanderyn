@@ -790,12 +790,14 @@ public:
 		return n;
 	}
 
-	// While someone speaks: "BOB: " and the line, wrapped into rows, at most rows_max of them
-	// (up to caption::max_rows), paged through as the recording plays. Returns how many rows; 0 when
-	// nobody speaks.
+	// While someone speaks: "BOB: " and the line, wrapped into rows, at most rows_max of them and never
+	// more than two, which leaves the view to see by, paged through as the recording plays. Returns how
+	// many rows; 0 when nobody speaks.
+	static constexpr int caption_rows = 2;
+	static_assert(caption_rows <= caption::max_rows);
 	int caption(caption::rows & out, int rows_max) const {
 		static const char * const names[] = { "", "BOB: ", "JEFF: ", "FRED: " };
-		rows_max = rows_max < 1 ? 1 : rows_max > caption::max_rows ? caption::max_rows : rows_max;
+		rows_max = rows_max < 1 ? 1 : rows_max > caption_rows ? caption_rows : rows_max;
 		if (golem_.here && golem_.speak_ms && !golem_.life.dead) { // its roar, while it lasts: one row
 			strcpy(out[0], "GOLEM: ");
 			strcat(out[0], lines::golem_roar);
