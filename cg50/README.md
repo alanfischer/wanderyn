@@ -53,7 +53,9 @@ in, 5 for the next, and after the last a fade to black, where any key starts the
 The props the maps place are sprites too, rendered from their game scenes the same way and
 standing where the maps put them: the torches and tall torches (a wall torch with its fire), the
 candle, the book, the sword, the oar, the crossbow and the lifeboat, on both maps. The sword, the
-oar and the lifeboat, which fall into place in the game, drop to the floor under them. The
+oar and the lifeboat fall into place by physics, as in the game (`native/wanderyn/falling.h`), and a
+weapon swapped for another is thrown ahead of you; the crossbow hangs where the map has it until
+it is first taken, as the game's does. The
 portal is there too, hidden until the story shows it. In the cathedral the renderer now keeps
 depth as on the island, so walls hide the props there too. The fires burn: each wall torch's,
 the tall torches' and the campfires, as the game's flame sprites looping, their light added to
@@ -104,7 +106,7 @@ each face one level. See "Depth between buildings and terrain", "Smoothing the t
 | Code | `native/wanderyn/game.cpp` (the game, shared with the GBA: the two levels, the story, the credits), `extern/lite-godot/src/loop.cpp` (the frame loop: walk and flight, views, HUD), `extern/lite-godot/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `0d5d5d908ccfb283` and cathedral `8889314c893b48e6`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 2,047,708-byte add-in (of the 2 MB an add-in may be), using 277,728 bytes of static RAM. With `--hop` it is some 19 KB too big to link. Not yet run on a calculator since the game moved to `native/` |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 2,076,084-byte add-in (of the 2 MB an add-in may be), using 277,728 bytes of static RAM. With `--hop` it is some 19 KB too big to link. Not yet run on a calculator since the game moved to `native/` |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those, the island start, the darklings, the golem and the credits are built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -272,10 +274,10 @@ the island; the 232 MHz clock is there to pay for it.
 
 ## Memory
 
-From the SH4 build: 2,047,708 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 150 KB of
+From the SH4 build: 2,076,084 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 150 KB of
 code, the island's 1,409,304-byte blob (with its lightmaps and their entries) and its 122,980 bytes
 of hulls, and the cathedral's 266,312-byte blob and its 46,716 bytes of hulls, all read in place
-(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 48 KB,
+(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 21 KB,
 so the full port's data will have to move out to files. Static RAM is 277,728 bytes (the
 renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the walk's few KB,
 room for 24 bodies) of gint's 491 KB; the sprites take what is left, and each map's banner shows
