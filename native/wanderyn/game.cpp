@@ -131,6 +131,7 @@ const char * music_of(int m) {
 bool tell_story(uint32_t dt_us) {
 	loop::player(seen.pos[story::PLAYER]);
 	troupe.use_world(walk::world(), walk::generation());
+	troupe.face(loop::aim().yaw8 >> 8);
 	troupe.step(dt_us / 1000, seen);
 	troupe.report(seen);
 	seen.sword = troupe.held_name() && strcmp(troupe.held_name(), "Sword") == 0;

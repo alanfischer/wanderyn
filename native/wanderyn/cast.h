@@ -1,7 +1,7 @@
 // What a map's things do on a native build: the story's soldiers (Bob, Jeff and Fred on the
 // island), where the map puts them, the story's commands carried out (walking to its points,
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
-// puts them (the lifeboat and the weapons, which fall into place in the game, on the ground), and
+// puts them (the lifeboat and the weapons fall into place by physics, falling.h, as in the game), and
 // its fires (its wanderyn_effect fires, and each wall torch's own), which burn; and its
 // darklings, whose brain is the game's own (darkling_gen.h), with bodies here; and the player's oar,
 // sword or crossbow (whose bolts fly here). Who picks up what, what a swing does and how a blow lands are the game's own rules
@@ -22,6 +22,7 @@
 #include "crossbow_gen.h"
 #include "darkling_gen.h"
 #include "draw_list.h"
+#include "falling.h"
 #include "floor.h"
 #include "golem_gen.h"
 #include "health_gen.h"
@@ -85,6 +86,7 @@ struct prop {
 	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 	bool swirl = false; // the portal's swirl: shown when the story says
+	int8_t body = -1; // troupe::bodies_'s, if physics moves it (a RigidBody3D in the game)
 
 	// The pickup brain's body (scripts/item.gd's): the player alone takes it, dropping what they
 	// held, and it never comes back.
@@ -98,6 +100,9 @@ struct prop {
 	pickup::brain<prop> grab;
 };
 constexpr int max_props = 48;
+// Of them that physics moves: a map's weapons and lifeboat, and the weapon carried in. The island has
+// the most, three. Kept few, as the add-in has their room in it.
+constexpr int max_falling = 4;
 
 // What the player can pick up and use (scenes/entities/oar.tscn, sword.tscn, crossbow.tscn): the
 // blow's harm, and how long a use lasts (the melee swing as before; the crossbow's fire animation).
@@ -335,6 +340,7 @@ public:
 		for (soldier & s : cast_)
 			s = soldier {};
 		num_props_ = 0;
+		num_falling_ = 0;
 		num_darklings_ = 0;
 		golem_ = golem_body {};
 		has_swirl_ = false;
@@ -426,10 +432,14 @@ public:
 					                        p.pos[2] + mul(torch_fire_out, way_z(yaw)) };
 					add_fire("Torchfire", at);
 				}
-				// What falls into place in the game (its RigidBody3D) falls here too, to the first
-				// floor under it: the map's solid, or the ground or the water.
-				if (p.weapon || what.is("Lifeboat"))
-					floor_.drop(p.pos);
+				// What physics moves starts half a metre up and drops into place (level_loader.gd's
+				// _spawn), but the crossbow, which is frozen (crossbow.tscn) till it has been held.
+				if (what.is("Lifeboat"))
+					let_fall(p, falling::half, 3); // its keel at its origin; lifeboat.tscn's linear_damp
+				if (p.body >= 0 && !what.is("Crossbow")) {
+					p.pos[1] += metre / 2;
+					bodies_[p.body].put(p.pos, {});
+				}
 			}
 		}
 	}
@@ -498,6 +508,9 @@ public:
 		mix3(golem_.pos), mix(golem_.yaw), mix(golem_.mind.state), mix(golem_.life.health);
 		for (const bolt & b : bolts_)
 			mix3(b.pos), mix(b.flying), mix(b.age_ms);
+		for (int i = 0; i < num_props_; i++)
+			if (props_[i].body >= 0)
+				mix3(props_[i].pos), mix(props_[i].shown);
 		mix(held_), mix(swing_ms_), mix(dice_.seed), mix(clock_ms_);
 		return h;
 	}
@@ -602,6 +615,10 @@ public:
 					props_[i].shown = true;
 	}
 
+	// Which way the player looks across the ground (1024 to a turn): the way they throw what they
+	// drop.
+	void face(int yaw) { player_yaw_ = yaw; }
+
 	// One tick of dt_ms on: walking, turning, speaking, animating. f: where everyone and every
 	// point is. Where each was before it is kept, for visible() to draw them between.
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
@@ -624,6 +641,7 @@ public:
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].weapon)
 				props_[i].grab.think(static_cast<int32_t>(dt_ms));
+		step_falling(dt_ms);
 		pick_up();
 		step_darklings(dt_ms);
 		step_golem(dt_ms);
@@ -714,8 +732,14 @@ public:
 		}
 		for (int i = 0; i < num_props_; i++) {
 			const auto & p = props_[i];
-			if (p.shown) // each fire 211 ms on from the one before, so they don't flicker as one
-				list.add(p.sheet, [&] { return p.burns ? sprites::column_of(p.sheet, anims::idle, clock_ms_ + 211 * i) : 0; }, p.yaw, p.pos);
+			if (!p.shown)
+				continue;
+			int32_t pos[3];
+			memcpy(pos, p.pos, sizeof pos);
+			if (p.body >= 0)
+				space::between(bodies_[p.body].was, p.pos, a, pos);
+			// each fire 211 ms on from the one before, so they don't flicker as one
+			list.add(p.sheet, [&] { return p.burns ? sprites::column_of(p.sheet, anims::idle, clock_ms_ + 211 * i) : 0; }, p.yaw, pos);
 		}
 		int n = list.onto(out);
 		// The bolts over them, small enough not to need sorting: a pale tip and a wooden shaft a
@@ -802,6 +826,9 @@ private:
 	soldier cast_[story::actors];
 	prop props_[max_props];
 	int num_props_ = 0;
+	falling::body bodies_[max_falling]; // the props' that physics moves
+	int num_falling_ = 0;
+	int player_yaw_ = 0; // face()'s
 	darkling_body darklings_[max_darklings];
 	int num_darklings_ = 0;
 	golem_body golem_;
@@ -851,20 +878,53 @@ private:
 		}
 	}
 
-	// The player holds prop i (prop::give, the pickup brain's), dropping what they held at their
-	// feet, where they stand within its reach already.
+	// The player holds prop i (prop::give, the pickup brain's), throwing what they held forward
+	// from where it was held (player.gd's drop_item), within its reach already.
 	void hold(int i) {
-		const int32_t * o = facts_->pos[story::PLAYER];
 		if (held_ >= 0) {
 			prop & was = props_[held_];
 			was.shown = true;
-			was.pos[0] = o[0];
-			was.pos[1] = o[1] - player_half;
-			was.pos[2] = o[2];
-			was.grab.dropped();
 			was.near = true;
+			was.grab.dropped();
+			// As player.gd holds it: 0.3 m to the right of the eye, 0.3 m under it and 0.5 m ahead,
+			// or as far that way as there is room.
+			const int32_t fx = way_x(player_yaw_), fz = way_z(player_yaw_); // its right: (-fz, fx)
+			const int32_t * o = facts_->pos[story::PLAYER];
+			const int32_t eye[3] = { o[0], o[1] + (pmove::eye_above_origin << 16), o[2] };
+			was.pos[0] = eye[0] + mul(metre / 2, fx) - mul(metre * 3 / 10, fz);
+			was.pos[1] = eye[1] - metre * 3 / 10;
+			was.pos[2] = eye[2] + mul(metre / 2, fz) + mul(metre * 3 / 10, fx);
+			if (world_)
+				mover::probe_level(*world_, eye, was.pos);
+			was.yaw = player_yaw_;
+			using falling::F;
+			const F speed = F::from_int(5);
+			if (was.body >= 0) // way_x and way_z are Q14
+				bodies_[was.body].put(was.pos, { speed * F::from_raw(fx * 4), F {}, speed * F::from_raw(fz * 4) });
 		}
 		held_ = i;
+		if (props_[i].body >= 0)
+			bodies_[props_[i].body].hold();
+	}
+
+	// What physics moves of the props, a tick on. In water it floats where it went in: the game's
+	// shore keeps it out (shore.gd), and here it must not sink out of reach.
+	void step_falling(uint32_t dt_ms) {
+		for (int i = 0; i < num_props_; i++) {
+			prop & p = props_[i];
+			if (p.body < 0)
+				continue;
+			falling::body & b = bodies_[p.body];
+			memcpy(b.was, p.pos, sizeof b.was);
+			if (!b.awake || !world_)
+				continue;
+			b.step(dt_ms, world_->level, p.pos);
+			if (b.in_water(*world_->level)) {
+				memcpy(p.pos, b.was, sizeof p.pos);
+				floor_.drop(p.pos); // to the water's top
+				b.hold();
+			}
+		}
 	}
 
 	// The blow of what the player holds (scripts/weapon.gd's _do_attack): every darkling within
@@ -1111,6 +1171,15 @@ private:
 		p.world = this;
 		p.index = static_cast<int>(&p - props_);
 		p.grab.body = &p;
+		if (p.weapon)
+			let_fall(p, 0, 2); // its box about its origin; item.gd's linear_damp
+	}
+	// Physics moves p from now on, once it is put somewhere (falling::body's make).
+	void let_fall(prop & p, int32_t up, int damp) {
+		if (num_falling_ == max_falling)
+			return;
+		p.body = static_cast<int8_t>(num_falling_);
+		bodies_[num_falling_++].make(up, damp);
 	}
 
 	prop * add_fire(const char * sheet_name, const int32_t at[3]) {
