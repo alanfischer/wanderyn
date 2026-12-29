@@ -1356,7 +1356,7 @@
 {
 "classname" "wanderyn_weapon_oar"
 "angles" "0 0 0"
-"origin" "512 -3264 0"
+"origin" "512 -3264 40"
 }
 {
 "classname" "wanderyn_monster_darkling"
