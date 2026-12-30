@@ -1,4 +1,4 @@
-// Made by lite-godot's tools/gdsub.py from scripts/player_speeds.gd, which has no host: edit
+// Made by lite-godot's tools/gdsub.py from scripts/player_speeds.gd, which is its own host: edit
 // that, not this. gdsub.py --check says whether it is up to date.
 //
 // How the player moves, for every build: Godot's player.gd reads this, and the GBA and the calculator the C++

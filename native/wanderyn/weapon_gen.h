@@ -143,7 +143,7 @@ template <typename Host> struct Weapon : Host {
 		vec from = this->place_of(holder) + CHEST;
 		bool landed = false;
 		int32_t count = this->others();
-		for (int32_t i = 0; i < count; ++i) {
+		for (int32_t i = 0, i_end = count; i < i_end; ++i) {
 			node who = this->other(i);
 			if (this->in_open(who) && from.distance_to(this->place_of(who) + MIDDLE) < BLOW_REACH) {
 				this->hurt(who, damage, holder);
