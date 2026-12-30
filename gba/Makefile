@@ -23,6 +23,8 @@ NW       := $(NATIVE)/wanderyn
 include $(NW)/maps.mk
 GAME     := $(NW)
 MAPS     := build/island.bin build/cathedral.bin
+# The creatures' code is full of 64-bit products.
+GAME_ARCH := -marm
 include $(LITE)/gba/gba.mk
 
 all: $(B)/wanderyn.gba

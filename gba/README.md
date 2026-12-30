@@ -151,6 +151,8 @@ renderer's arrays with an entry for each face, node and leaf are as big as the R
 are copied there when a map loads if they fit (the cathedral's and the island's do), and 12 KB
 for the sprites' masks and the ground's tops for them. The maps are read in place from
 the cartridge.
+The hardware sprites' 16 KB of video memory, which the engine has no other use for, holds more of the code that
+runs each frame (`src/sprite_ram.ld`).
 
 ## Files
 
