@@ -35,7 +35,7 @@ const MODEL_FACING := PI / 2
 @export var bsp_name: String = ""
 @export var player_scene: PackedScene
 
-var soldiers: Dictionary = {}  # name -> Soldier
+var soldiers: Dictionary = {}  # name -> SoldierLook
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
 
 
@@ -132,7 +132,7 @@ func _spawn(at: Node3D, ent: Dictionary) -> void:
 	if node.has_method("setup"):
 		node.setup(ent)
 	add_child(node)
-	if node is Soldier and not node.soldier_name.is_empty():
+	if node is SoldierLook and not node.soldier_name.is_empty():
 		soldiers[node.soldier_name] = node
 	elif node is StoryPoint:
 		story_points[node.key] = node

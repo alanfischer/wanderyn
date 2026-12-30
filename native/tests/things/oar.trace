@@ -1,0 +1,3 @@
+take: taken; | held by Player
+use: swing; hurt imp 1.000 by Player; thud; | held by Player in use
+tick: rest; | held by Player

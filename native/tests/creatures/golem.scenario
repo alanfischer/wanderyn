@@ -1,0 +1,41 @@
+# The golem stands till the player is within ten metres, roars (and can't be hurt till the roar is over), walks at
+# them from further off, throws from within range (the rock 0.7 s in, then two seconds before the next), and lies where
+# it falls.
+creature golem
+start
+tick 0.099
+someone Player PLAYER 0 1 12
+tick 0.099
+hit 1.0 Player
+someone Player PLAYER 0 1 9
+tick 0.099
+hit 1.0 Player
+tick 0.099
+sense over 1
+tick 0.099
+hit 1.0 Player
+# walking
+someone Player PLAYER 6 1 9
+tick 0.099
+# a throw
+someone Player PLAYER 3 1 4
+facing 0.6 0 0.8
+sense over 0
+tick 0.099
+tick 0.396
+tick 0.396
+tick 0.396
+sense over 1
+tick 0.099
+# waiting for the next
+tick 0.495
+tick 0.495
+tick 0.495
+tick 0.495
+alive Player 0
+tick 0.099
+alive Player 1
+tick 0.099
+hit 39.0 Player
+hit 1.0 Player
+tick 5.005

@@ -1,0 +1,26 @@
+# A soldier stands till he is sent somewhere, runs there, walks the last of it, and stands. He talks while his line
+# lasts, then stands; sent off while talking, he goes.
+creature soldier
+someone Player PLAYER 0 0 -3
+tick 0.035
+walk_to 3 1 4
+tick 0.035
+tick 0.035
+at 1.5 0 3
+tick 0.035
+tick 0.035
+at 2.5 0 3.5
+tick 0.035
+tick 0.035
+sense speaking 1
+talk
+tick 0.035
+tick 0.035
+sense speaking 0
+tick 0.035
+tick 0.035
+sense speaking 1
+talk
+tick 0.035
+walk_to 2.5 0 5
+tick 0.035

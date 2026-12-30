@@ -1,0 +1,10 @@
+# The crossbow hurts nobody near: it shoots, and is ready sooner.
+weapon CROSSBOW
+someone Player PLAYER 0 0 0
+someone imp DARKLING 1 0 0
+take Player
+use
+tick 0.301
+use
+tick 0.203
+use

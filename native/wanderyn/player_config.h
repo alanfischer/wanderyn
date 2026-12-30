@@ -3,13 +3,19 @@
 #pragma once
 #include <pmove.h>
 
-// scripts/player.gd in map units, 40 to the metre: walk 5 m/s, sprint 10, jump 6, gravity 9.8 x 1.5.
-// The rest are pmove's defaults, which are GoldSrc's.
+#include "player_speeds_gen.h"
+
+// scripts/player_speeds.gd, in map units, 40 to the metre. The rest are pmove's defaults, which are GoldSrc's.
+struct map_units {
+	using real = double;
+	static constexpr real lit(double metres) { return metres * 40; }
+};
 inline constexpr pmove::config player_config() {
+	using speeds = player_speeds::PlayerSpeeds<map_units>;
 	pmove::config k;
-	k.max_speed = pmove::lit(400); // sprinting
-	k.walk_speed = pmove::lit(200);
-	k.gravity = pmove::lit(588);
-	k.jump_speed = pmove::lit(240);
+	k.max_speed = pmove::lit(speeds::SPRINT);
+	k.walk_speed = pmove::lit(speeds::WALK);
+	k.gravity = pmove::lit(speeds::GRAVITY);
+	k.jump_speed = pmove::lit(speeds::JUMP);
 	return k;
 }

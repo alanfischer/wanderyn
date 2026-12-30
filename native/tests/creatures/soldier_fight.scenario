@@ -1,0 +1,31 @@
+# Neither the player nor another soldier can hurt him. A darkling can: he runs at it, swings while it is within
+# reach, and stops once it is dead. A whole blow kills him.
+creature soldier
+someone Player PLAYER 0 0 -3
+someone Bob SOLDIER 1 0 0
+someone imp DARKLING 3 0 4
+tick 0.035
+hit 4.0 Player
+hit 1.0 Bob
+hit 0.5 imp
+tick 0.035
+someone imp DARKLING 0 0 1.5
+tick 0.035
+tick 0.035
+sense over 1
+tick 0.035
+sense over 0
+tick 0.035
+someone imp DARKLING 0 0 3
+tick 0.035
+someone imp DARKLING 0 0 1
+tick 0.504
+alive imp 0
+tick 0.035
+tick 0.035
+alive imp 1
+touching imp
+attacking imp 1
+tick 0.035
+hit 1.0 imp
+tick 5.005

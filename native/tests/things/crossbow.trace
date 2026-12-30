@@ -1,0 +1,6 @@
+take: taken; | held by Player
+use: swing; shoot 1.000 2.000 3.000 along 0.000 0.000 -1.000; | held by Player in use
+tick: - | held by Player in use
+use: - | held by Player in use
+tick: rest; | held by Player
+use: swing; shoot 1.000 2.000 3.000 along 0.000 0.000 -1.000; | held by Player in use

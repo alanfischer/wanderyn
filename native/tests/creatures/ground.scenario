@@ -1,0 +1,25 @@
+# A darkling that starts on its feet goes for the player at once; past its sight it gives up, and stands till it
+# sees them or they come near.
+creature darkling
+someone Player PLAYER 0 0 4
+start ground
+tick 0.035
+tick 0.035
+someone Player PLAYER 0 0 7
+sense sees 1
+tick 0.035
+sense sees 0
+tick 0.035
+tick 0.035
+tick 0.035
+someone Player PLAYER 0 0 5.5
+sense sees 1
+tick 0.035
+tick 0.035
+sense sees 0
+someone Player PLAYER 0 0 6
+tick 0.035
+tick 0.035
+someone Player PLAYER 1.75 0 0
+tick 0.035
+tick 0.035

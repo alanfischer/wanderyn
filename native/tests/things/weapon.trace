@@ -1,0 +1,28 @@
+tick: - | lying
+tick: - | lying
+tick: - | lying
+tick: offer Player; | lying near
+tick: - | lying near
+tick: - | lying
+tick: - | lying
+tick: offer Player; | lying near
+use: - | lying near
+take: taken; | held by Player near
+tick: - | held by Player near
+use: swing; hurt near 2.000 by Player; hurt under 2.000 by Player; thud; | held by Player near in use
+use: - | held by Player near in use
+tick: - | held by Player near in use
+use: - | held by Player near in use
+tick: - | held by Player near in use
+tick: rest; | held by Player near
+use: swing; | held by Player near in use
+tick: rest; | held by Player near
+use: swing; hurt hiding 2.000 by Player; thud; | held by Player near in use
+let_go: thrown 0.000 0.000 -5.000; | lying near in use
+use: - | lying near in use
+tick: - | lying near in use
+tick: rest; | lying near
+tick: - | lying
+tick: offer Player; | lying near
+tick: - | lying
+tick: offer Player; | lying near

@@ -1,0 +1,26 @@
+# A bolt: off along the aim, bursting on what it meets. Hurt: whoever it met, however far their place is, and whoever
+# stands within the splash; not one in hiding, nor the dead. A second meeting, after its burst, does nothing.
+bolt
+someone Player PLAYER 0 0 0
+someone struck DARKLING 0 0 -10
+someone by DARKLING 0.5 0 -8
+someone off DARKLING 1 0 -8
+someone hiding DARKLING 0 0 -8
+open hiding 0
+someone fallen DARKLING 0 0 -8
+alive fallen 0
+fire 0 1.5 0 0 0 -1 Player
+tick 0.301
+at 0 0 -8
+met struck
+met struck
+tick 0.301
+# Against a wall: only those by.
+fire 0 1.5 0 0 0 -1 Player
+met nobody
+# One that meets nothing is gone five seconds on, and then meets nothing.
+fire 1 2 3 0.5 0.5 0.25 Player
+tick 4.9
+tick 0.203
+tick 0.203
+met struck

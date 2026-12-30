@@ -1,0 +1,57 @@
+# The sword, picked up and thrown down: offered as the player comes within reach (1.6 m of the middle of them, which is
+# from 0.4 m to 1.4 m over their feet), and not again while they stay there; thrown, not for a second, nor till they
+# have been out of its reach. Not to the dead.
+weapon SWORD
+at 0 0 0
+tick 0.021
+someone Player PLAYER 1.75 0 0
+tick 0.021
+someone Player PLAYER 1.5 0 0
+alive Player 0
+tick 0.021
+alive Player 1
+tick 0.021
+tick 0.021
+someone Player PLAYER 1.5 0.5 0
+tick 0.021
+someone Player PLAYER 0 -3.25 0
+tick 0.021
+someone Player PLAYER 0 -2.75 0
+tick 0.021
+use
+take Player
+tick 0.021
+# A swing and its blow at a time, for everyone within 1.5 m of the player's chest: not those in hiding, nor the dead.
+someone Player PLAYER 0 0 0
+someone near DARKLING 1.25 0 0
+someone far DARKLING 1.5 0 0
+someone hiding DARKLING 0.5 0 0
+open hiding 0
+someone fallen DARKLING -0.5 0 0
+alive fallen 0
+someone under DARKLING 0 -0.5 0
+use
+use
+tick 0.301
+use
+tick 0.301
+tick 0.301
+someone near DARKLING 5 0 0
+someone under DARKLING 5 0 0
+use
+open hiding 1
+tick 0.749
+use
+# Thrown while the swing lasts: it comes to rest all the same.
+let_go 0 0 -1
+use
+tick 0.504
+tick 0.301
+someone Player PLAYER 9 0 0
+tick 0.105
+someone Player PLAYER 0 0 0
+tick 0.105
+someone Player PLAYER 9 0 0
+tick 0.105
+someone Player PLAYER 0 0 0
+tick 0.105

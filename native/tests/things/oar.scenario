@@ -1,0 +1,7 @@
+# The oar's blow is half the sword's.
+weapon OAR
+someone Player PLAYER 0 0 0
+someone imp DARKLING 1 0 0
+take Player
+use
+tick 0.749

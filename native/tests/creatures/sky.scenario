@@ -1,0 +1,54 @@
+# A darkling that falls from the sky: it waits unseen till the one it is to go for is near its spawn, rolls at
+# them till it meets something, gets up, chases, leaps, strikes, and stands when they are gone.
+creature darkling
+at 4 0 4
+someone Player PLAYER 4 0 14
+someone Bob SOLDIER 4 0 12
+first Player
+random 0.5 -1.0
+start sky
+tick 0.035
+tick 0.035
+someone Player PLAYER 4 0 9.25
+tick 0.035
+# falling
+floor 0
+tick 0.035
+at 4 5 6
+tick 0.035
+touching Player
+tick 0.035
+touching
+floor 1
+# getting up
+tick 0.035
+tick 0.035
+sense over 1
+tick 0.035
+# after them, and a leap
+at 4 0 4
+tick 0.035
+someone Player PLAYER 4 0 5.5
+tick 0.035
+tick 0.035
+floor 0
+tick 0.035
+tick 0.035
+floor 1
+tick 0.035
+# a strike
+someone Player PLAYER 4 0 5
+sense over 0
+tick 0.035
+tick 0.035
+sense time 0.25
+tick 0.035
+sense time 0.75
+tick 0.035
+tick 0.035
+sense over 1
+tick 0.035
+# nobody left
+alive Player 0
+tick 0.035
+tick 0.035

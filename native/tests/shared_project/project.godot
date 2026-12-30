@@ -1,0 +1,7 @@
+; Empty but for a stand-in actor and thing (addons/lite/): ../run.sh copies this and the game's shared
+; scripts together, for creature_trace.gd and thing_trace.gd to play them.
+config_version=5
+
+[application]
+
+config/name="shared_scripts"
