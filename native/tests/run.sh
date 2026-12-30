@@ -72,9 +72,10 @@ play_cpp() { # creature creatures
     "$out/$1_trace" "$out/$2/fuzz" "$out/$2"/random/*.scenario
     cp "$out/$2"/cpp/*.trace "$out/$2/fuzz/" # with the rest, for play_gd
 }
+python3 "$lite/tools/gen_tables.py" "$out/tables.h" # the engine's sines
 building=()
 for t in creature thing; do
-    "$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$lite/src" "$here/${t}_trace.cpp" -o "$out/${t}_trace" &
+    "$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$lite/src" -I"$out" "$here/${t}_trace.cpp" -o "$out/${t}_trace" &
     building+=($!)
 done
 for p in "${building[@]}"; do wait "$p"; done

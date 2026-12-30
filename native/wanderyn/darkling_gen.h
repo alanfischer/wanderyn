@@ -118,7 +118,7 @@ template <typename Host> struct Darkling : Host {
 	// Hurt by whoever is attacking and touches it, but its own kind.
 	void feel_touches() {
 		int32_t met = this->touched();
-		for (int32_t i = 0; i < met; ++i) {
+		for (int32_t i = 0, i_end = met; i < i_end; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) != kind() && this->attacks(who)) {
 				take_damage(TOUCH_DAMAGE, who);
@@ -288,7 +288,7 @@ template <typename Host> struct Darkling : Host {
 		target = this->player();
 		real nearest = (target != node {} ? distance_to(target) : Host::lit(0.0));
 		int32_t count = this->others();
-		for (int32_t i = 0; i < count; ++i) {
+		for (int32_t i = 0, i_end = count; i < i_end; ++i) {
 			node who = this->other(i);
 			if (this->here(who) && this->kind_of(who) == Kind::SOLDIER) {
 				real away = distance_to(who);
@@ -333,7 +333,7 @@ template <typename Host> struct Darkling : Host {
 	// Met the ground, a wall or someone; and any of its prey it met is hurt.
 	bool rolled_into_something() {
 		int32_t met = this->touched();
-		for (int32_t i = 0; i < met; ++i) {
+		for (int32_t i = 0, i_end = met; i < i_end; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) == Kind::PLAYER || this->kind_of(who) == Kind::SOLDIER) {
 				this->hurt(who, ROLL_DAMAGE);

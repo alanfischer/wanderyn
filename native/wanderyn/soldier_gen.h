@@ -100,7 +100,7 @@ template <typename Host> struct Soldier : Host {
 	// Hurt by whoever is attacking and touches it, but its own kind.
 	void feel_touches() {
 		int32_t met = this->touched();
-		for (int32_t i = 0; i < met; ++i) {
+		for (int32_t i = 0, i_end = met; i < i_end; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) != kind() && this->attacks(who)) {
 				take_damage(TOUCH_DAMAGE, who);

@@ -93,7 +93,7 @@ music is at half volume, the GBA's one step down. `make check` emulates 0.02% mo
 | Select + A | stand at the map's next camera | fly to it |
 | Start | fly from here | walk from here (from the map's start if you're in a wall) |
 
-The views are the renderer's three: HALF (120 × 80, each row shown twice: the default, the one
+The views are the renderer's three: HALF (120 × 80, each row shown twice, or 64 and then 53 rows while frames take over 90 ms: the default, the one
 that keeps the island at 15 fps or more almost everywhere), BAR (120 × 128, a 32-row bar below)
 and FULL (120 × 160).
 
