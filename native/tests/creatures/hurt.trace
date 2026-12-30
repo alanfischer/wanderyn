@@ -1,0 +1,19 @@
+start: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 2.000 target nobody
+hit -> 0: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 2.000 target nobody
+hit -> 1: pained; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.500 target giant
+hit -> 0: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.500 target giant
+tick: animate STANDING; turn_toward 0.000 0.000 2.000 at 5.000 for 0.301; move 0.301; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.500 target giant
+hit -> 0: - | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.500 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.301; animate WALKING; move 0.301; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 1.500 target giant
+hit -> 1: pained; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 1.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.504; animate WALKING; move 0.504; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 1.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.035; animate WALKING; move 0.035; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 1.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.035; animate WALKING; move 0.035; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 1.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.035; animate WALKING; move 0.035; pained; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 0.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.035; animate WALKING; move 0.035; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 1.750 health 0.250 target giant
+tick: turn_toward 0.000 0.000 2.000 at 5.000 for 0.504; animate WALKING; move 0.504; animate_once FALLING; died; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid
+hit -> 0: - | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid
+tick: - | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid
+hit -> 0: - | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid
+tick: - | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid
+tick: leave; | CHASE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.750 target giant dead not solid

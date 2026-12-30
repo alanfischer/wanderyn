@@ -1,0 +1,17 @@
+tick: animate STANDING; attend 0.035; move 0.035; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+walk_to: - | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+tick: move 0.035; | RUN at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+tick: turn_toward 3.000 0.000 4.000 at 5.000 for 0.035; animate RUNNING; move 0.035; | RUN at 0.000 0.000 0.000 v 2.850 0.000 3.800 health 1.000 target Player
+tick: move 0.035; | WALK at 1.500 0.000 3.000 v 2.850 0.000 3.800 health 1.000 target Player
+tick: turn_toward 1.500 0.000 1.000 at 5.000 for 0.035; animate WALKING; move 0.035; | WALK at 1.500 0.000 3.000 v 1.352 0.000 0.901 health 1.000 target Player
+tick: move 0.035; | IDLE at 2.500 0.000 3.500 v 1.352 0.000 0.901 health 1.000 target Player
+tick: animate STANDING; attend 0.035; move 0.035; | IDLE at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+talk: - | TALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: animate TALKING; attend 0.035; move 0.035; | TALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: animate TALKING; attend 0.035; move 0.035; | TALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: move 0.035; | IDLE at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: animate STANDING; attend 0.035; move 0.035; | IDLE at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+talk: - | TALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: animate TALKING; attend 0.035; move 0.035; | TALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+walk_to: - | WALK at 2.500 0.000 3.500 v 0.000 0.000 0.000 health 1.000 target Player
+tick: turn_toward 0.000 0.000 1.500 at 5.000 for 0.035; animate WALKING; move 0.035; | WALK at 2.500 0.000 3.500 v 0.000 0.000 1.625 health 1.000 target Player

@@ -1,0 +1,11 @@
+# A roll ends half a metre over where it waited, and is never flatter than its dive.
+creature darkling
+someone Bob SOLDIER 0 0 3
+start sky
+tick 0.035
+tick 0.035
+floor 0
+at 0 0.75 0
+tick 0.035
+at 0 0.5 1
+tick 0.035

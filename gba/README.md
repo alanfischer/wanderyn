@@ -196,8 +196,8 @@ or newer (`pip install clang-format` has one); Ubuntu 24.04's 18 rejects it.
 3. **The darklings' line of sight is slow.** Since the darklings and the golem came in, a frame
    takes about 60% more CPU than before (`make check` emulates 39,220 frames, against 24,135
    without them). The cast's step is about 59 ms a frame, and most of it is
-   `darkling_brain.gd`'s `sees_target()`: `troupe::clear_line()` samples
+   `creature.gd`'s `sees()`: `troupe::clear_line()` samples
    `renderer::point_leaf` every 8 units, about 150 µs each, for every idle or chasing darkling,
    every frame. The bodies add about 11%. The fix (one trace through the hulls, or a check every
    few frames) changes when a darkling notices the player, so it must change in
-   `darkling_brain.gd` for Godot too, and the brain tests, the simulator and `make check` follow.
+   `darkling.gd` for Godot too, and the creature tests, the simulator and `make check` follow.

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/darkling.gd" id="1_yg71a"]
+[ext_resource type="Script" path="res://scripts/darkling_look.gd" id="1_yg71a"]
 [ext_resource type="PackedScene" path="res://assets/models/Darkling/darkling.glb" id="2_13pg2"]
 
 [node name="Darkling" type="CharacterBody3D" unique_id=783720969]

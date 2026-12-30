@@ -8,41 +8,38 @@ var current_state: State = State.IDLE
 var idle_timer: float = 0.0
 
 
-func _ready() -> void:
-	super._ready()
+func _init() -> void:
 	# Frogs are small and not solid
-	collision_mask = 1  # Only collide with world
-	collision_layer = 0  # Don't block anything
+	hull_radius = 0.1
+	hull_height = 0.2
+	body_mask = 1  # Only collide with world
+	body_layer = 0  # Don't block anything
 
-	# Randomize skin (original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
-	_apply_random_skin()
 
-
-func _apply_random_skin() -> void:
-	# Frog has 2 coordinated skins
-	# Original: setMaterialSkin(randomInt(0, getNumMaterialSkins()))
-	var skin_map = {
+func _ready() -> void:
+	super()
+	# Two skins (original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
+	CreatureLook.skin(self, {
 		"frogskin": [
 			"res://assets/models/Frog/frogskin1.bmp",
 			"res://assets/models/Frog/frogskin2.bmp"
 		]
-	}
-	randomize_skin(skin_map, 2)  # 2 total skins
+	}, randi() % 2)
 
 
-func _setup_collision() -> void:
-	# Smaller collision for frog
-	if not has_node("CollisionShape3D"):
-		var collision = CollisionShape3D.new()
-		var capsule = CapsuleShape3D.new()
-		capsule.radius = 0.1
-		capsule.height = 0.2
-		collision.shape = capsule
-		collision.position.y = 0.1
-		add_child(collision)
+func kind() -> int:
+	return Kind.FROG
 
 
-func _think(delta: float) -> void:
+func pained() -> void:
+	pass
+
+
+func died() -> void:
+	pass
+
+
+func think(delta: float) -> void:
 	match current_state:
 		State.IDLE:
 			_idle_behavior(delta)

@@ -1,0 +1,21 @@
+# With nobody named, a darkling picks the nearest of its prey, the dead and its own kind aside. A roll that meets
+# nothing ends after three seconds.
+creature darkling
+someone Player PLAYER 5 0 0
+someone Bob SOLDIER 1 0 0
+someone Jeff SOLDIER 0 0 3
+someone imp DARKLING 0 0 1
+alive Bob 0
+start sky
+tick 0.035
+tick 0.035
+floor 0
+tick 0.301
+tick 1.001
+tick 1.001
+tick 0.7
+tick 0.035
+floor 1
+sense over 1
+tick 0.035
+tick 0.035

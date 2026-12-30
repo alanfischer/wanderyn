@@ -1,0 +1,24 @@
+start: - | STAND at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target nobody
+tick: animate STANDING; move 0.099; | STAND at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target nobody
+tick: animate STANDING; move 0.099; | STAND at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+hit -> 0: - | STAND at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+tick: animate STANDING; roar; move 0.099; | ROAR at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+hit -> 0: - | ROAR at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+tick: turn_toward 0.000 1.000 9.000 at 5.000 for 0.099; animate_once ROARING; move 0.099; | ROAR at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+tick: turn_toward 0.000 1.000 9.000 at 5.000 for 0.099; move 0.099; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 40.000 target Player
+hit -> 1: pained; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player
+tick: turn_toward 6.000 1.000 9.000 at 5.000 for 0.099; animate WALKING; move 0.099; | WALK at 0.000 0.000 0.000 v 0.967 0.000 1.450 health 39.000 target Player
+tick: move 0.099; | THROW at 0.000 0.000 0.000 v 0.967 0.000 1.450 health 39.000 target Player attacking
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.396; animate_once THROWING; move 0.396; | THROW at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player attacking
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.396; launch_rock -1.000 2.500 -0.500 at 14.709 -4.903 19.612; move 0.396; | THROW at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player attacking
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.396; move 0.396; | THROW at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player attacking
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.099; move 0.099; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.495; animate STANDING; move 0.495; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.495; animate STANDING; move 0.495; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player
+tick: turn_toward 3.000 1.000 4.000 at 5.000 for 0.495; animate STANDING; move 0.495; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player
+tick: move 0.495; | THROW at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player attacking
+tick: animate_once THROWING; move 0.099; | WALK at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target nobody
+tick: move 0.099; | THROW at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 39.000 target Player attacking
+hit -> 1: animate_once FALLING; died; | DIE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.000 target Player dead not solid
+hit -> 0: - | DIE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.000 target Player dead not solid
+tick: - | DIE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.000 target Player dead not solid

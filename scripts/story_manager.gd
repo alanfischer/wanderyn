@@ -28,13 +28,13 @@ var current_state: Story.Step:
 	set(value):
 		story.step = value
 var point_nodes: Dictionary = {}  # the story's point id -> StoryPoint, this think
-var soldiers: Dictionary = {}  # name -> Soldier
+var soldiers: Dictionary = {}  # name -> SoldierLook
 var story_points: Dictionary = {}  # "Name_N" -> StoryPoint
 var player: Node3D = null
 var audio_manager: Node = null
 var think_timer: float = 0.0
 var waiting_for_voice: bool = false
-var current_speaker: Soldier = null
+var current_speaker: SoldierLook = null
 var player_weapon: Node = null  # Actual weapon object, persists across level transitions
 var golem: Node = null  # Reference to the golem boss
 var portal_sprite: Node = null  # Reference to the portal sprite effect
@@ -86,7 +86,7 @@ func _pressed_to_go_on() -> bool:
 	return _pressed_since_think or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
-func register_soldier(soldier_name: String, soldier: Soldier) -> void:
+func register_soldier(soldier_name: String, soldier: SoldierLook) -> void:
 	soldiers[soldier_name] = soldier
 	soldier.voice_finished.connect(_on_voice_finished.bind(soldier))
 
@@ -107,10 +107,10 @@ func _find_audio_manager() -> Node:
 	return audio_manager
 
 
-func _get_soldier(soldier_name: String) -> Soldier:
+func _get_soldier(soldier_name: String) -> SoldierLook:
 	var soldier = soldiers.get(soldier_name)
 	if soldier and is_instance_valid(soldier) and not soldier.is_dead:
-		return soldier as Soldier
+		return soldier as SoldierLook
 	return null
 
 
@@ -121,7 +121,7 @@ func _get_player_position() -> Vector3:
 	return Vector3.ZERO
 
 
-func _start_talking(soldier: Soldier, line_number: int) -> void:
+func _start_talking(soldier: SoldierLook, line_number: int) -> void:
 	if soldier == null:
 		return
 
@@ -140,7 +140,7 @@ func _start_talking(soldier: Soldier, line_number: int) -> void:
 		show_caption("%s: %s" % [soldier.soldier_name, Lines.text(soldier.soldier_name, line_number)])
 
 
-func _on_voice_finished(soldier: Soldier) -> void:
+func _on_voice_finished(soldier: SoldierLook) -> void:
 	if soldier != current_speaker:
 		return
 
@@ -212,7 +212,7 @@ func _tell_story() -> void:
 	var portal_there: bool = portal_sprite != null and is_instance_valid(portal_sprite)
 	story.set_point(Story.Point.PORTAL, portal_there, portal_sprite.global_position if portal_there else Vector3.ZERO)
 	var golem_there: bool = golem != null and is_instance_valid(golem)
-	story.set_golem(golem_there, golem_there and golem.roaring(),
+	story.set_golem(golem_there, golem_there and golem.is_roaring(),
 			golem_there and golem.is_dead)
 	story.set_sword(p != null and p.held_item != null and p.held_item.scene_file_path.ends_with("sword.tscn"))
 	story.set_voice_waiting(waiting_for_voice)
@@ -236,7 +236,7 @@ func _actor_node(who: int) -> Node3D:
 ## One thing the story says should happen.
 func _carry_out(command: Dictionary) -> void:
 	var what: int = command.what
-	var soldier := _actor_node(command.who) as Soldier
+	var soldier := _actor_node(command.who) as SoldierLook
 	if what == Story.Act.FACE:
 		if soldier:
 			soldier.target = _actor_node(command.target)
@@ -245,7 +245,7 @@ func _carry_out(command: Dictionary) -> void:
 	elif what == Story.Act.WALK:
 		var point: StoryPoint = point_nodes.get(command.arg)
 		if soldier and point:
-			soldier.walk_to_story_point(point)
+			soldier.walk_to(point.global_position)
 	elif what == Story.Act.LOAD_LEVEL_2:
 		_load_level_2()
 	elif what == Story.Act.PLAY:
@@ -407,7 +407,7 @@ func _pause_gameplay() -> void:
 		p.set_physics_process(false)
 		p.set_process_input(false)
 
-	for creature in get_tree().get_nodes_in_group("creatures"):
+	for creature in get_tree().get_nodes_in_group("actors"):
 		creature.set_process(false)
 		creature.set_physics_process(false)
 
@@ -419,7 +419,7 @@ func _resume_gameplay() -> void:
 		p.set_physics_process(true)
 		p.set_process_input(true)
 
-	for creature in get_tree().get_nodes_in_group("creatures"):
+	for creature in get_tree().get_nodes_in_group("actors"):
 		creature.set_process(true)
 		creature.set_physics_process(true)
 

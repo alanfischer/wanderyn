@@ -17,5 +17,3 @@
 *(.text._ZN5mover4park*)
 *(.text.*mover4moveI*)
 *(.text.*9to_metres*)
-*(.text.*14darkling_body11face_target*)
-*(.text.*14step_darklings*)

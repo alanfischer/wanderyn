@@ -46,7 +46,7 @@ func _on_body_entered(body: Node) -> void:
 	if body == shooter or not brain.flying:
 		return
 	_met = body
-	_targets = get_tree().get_nodes_in_group("creatures")
+	_targets = get_tree().get_nodes_in_group("actors")
 	brain.met(global_position)
 
 

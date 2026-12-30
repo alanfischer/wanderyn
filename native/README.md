@@ -33,12 +33,11 @@ where its memory goes. The GBA's is lite-godot's `gba/`, which Wizard Wars uses 
 | `wanderyn/player_config.h` | how fast the player walks, runs, jumps and falls | the walk |
 | `wanderyn/story_gen.h` | the story's steps and what moves it on, made by gdsub from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
 | `wanderyn/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the game |
-| `wanderyn/darkling_gen.h` | what a darkling decides, made by gdsub from `scripts/darkling/darkling_brain.gd` (which Godot runs itself): edit that, not this. With `--forward`, gdsub writes its host too, from `darkling_brain_host.gd`: each function hands on to the C++ body's of the same name | the cast |
-| `wanderyn/golem_gen.h` | what the golem decides, made the same way from `scripts/golem/golem_brain.gd` (which Godot's `golem.gd` runs) | the cast |
-| `wanderyn/pickup_gen.h`, `weapon_gen.h`, `health_gen.h`, `crossbow_gen.h` | when a pickup can be taken, a weapon's swing and blow, how a blow lands on a creature's health, and what a crossbow's bolt does, made by gdsub from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd`, `creature.gd` and `bolt.gd` run): edit those, not these; their hosts are written the same way | the cast |
+| `wanderyn/soldier_gen.h`, `darkling_gen.h`, `golem_gen.h` | the creatures, whole: what any creature does (`scripts/creature.gd`: its health, blows, touches, death) and what a soldier, a darkling and the golem do on top of it, made by gdsub from `scripts/soldier.gd`, `darkling.gd` and `golem.gd` (which Godot runs themselves): edit those, not these. Each is a class over lite-godot's actor (`src/actor.h`, Godot's `addons/lite/actor.gd`) | the cast |
+| `wanderyn/pickup_gen.h`, `weapon_gen.h`, `crossbow_gen.h` | when a pickup can be taken, a weapon's swing and blow, and what a crossbow's bolt does, made by gdsub from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `bolt.gd` run): edit those, not these. With `--forward`, gdsub writes their hosts too: each function hands on to the C++ body's of the same name | the cast |
 | `wanderyn/falling.h` | what physics moves of the props, as Godot moves its `RigidBody3D`s: the lifeboat and the weapons fall, are thrown and come to rest, on hop::lite against the level | the cast |
-| `wanderyn/cast.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands carried out, what the story sees of them), its darklings' and golem's bodies, its props and its fires, the player's oar, sword or crossbow, with its bolts and the golem's rocks, and the sprites and spots they show as | the game |
-| `tests/run.sh` | checks every `*_gen.h` is up to date, runs lite-godot's own tests, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the game objects' brains (`tests/brains/`, the darkling's, the golem's and the small ones) through their C++ and GDScript: all must say the same | |
+| `wanderyn/cast.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands handed on, what the story sees of them), who there is for them, its darklings and its golem to see and how they look, its props and its fires, the player's oar, sword or crossbow, with its bolts and the golem's rocks, and the sprites and spots they show as | the game |
+| `tests/run.sh` | checks every `*_gen.h` is up to date, runs lite-godot's own tests, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the creatures (`tests/creatures/`, over a stand-in actor) and the small brains (`tests/brains/`) through their C++ and GDScript: all must say the same | |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Golem/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
 | `wanderyn/check_places.h` | where the checks' scripts put the camera, and the frames they save | `gba/`'s `make check`, the calculator's simulator |
 | `wanderyn/maps.mk` | the maps' sources, the island's sky, fog and convert options, the sprite sheets, and where the engine is | `gba/Makefile`, `cg50/Makefile` |
@@ -63,14 +62,18 @@ python3 extern/lite-godot/tools/gdsub.py scripts/story/story.gd native/wanderyn/
 
 - **The story** (`scripts/story/story.gd`). Its host is written twice, `scripts/story/story_host.gd` and
   `wanderyn/story.h`, which makes its floats whole millimetres.
-- **The darkling's and the golem's brains** (`scripts/darkling/darkling_brain.gd`,
-  `scripts/golem/golem_brain.gd`). The host is the creature's body, `scripts/darkling.gd` or
-  `scripts/golem.gd` in Godot and `cast.h`'s here, so each creature has a brain of its own.
+- **The creatures** (`scripts/creature.gd`, and `soldier.gd`, `darkling.gd` and `golem.gd`, which extend it): every rule, speed,
+  distance and move. They stand on lite-godot's actor, which is how a script sees and moves someone in the world:
+  `addons/lite/actor.gd` in Godot, a `PmoveCharacter3D`, and `src/actor.h` here, over the same pmove. What a script
+  leaves `@abstract` is what differs: in Godot `soldier_look.gd`, `darkling_look.gd` and `golem_look.gd` (skins, voices and sounds, a soldier's head and eyes, the meteor, the
+  rock's scene), here the small hosts in `cast.h` (which sprite, how long an animation lasts, who there is).
+  A soldier here has no head to turn, so he turns whole to whoever he is told to face.
 - **The small rules in `scripts/brains/`**: when something lying in the world can be picked up (by a live
   toucher who takes it, a second after it was dropped, and back after its respawn time if it has
-  one), a weapon's one blow at a time, a creature's health, and a crossbow bolt's flight. What taking
+  one), a weapon's one blow at a time, and a crossbow bolt's flight. What taking
   a pickup means stays the body's, so another game's pickups can use the same brain.
 
-`tests/run.sh` plays the same scenarios through both: the hand-written ones in `tests/story/` and
-`tests/brains/`, and a few hundred random ones, on a grid where float, double and Q16 distances are
-all exact, so the builds agree even on a tie.
+`tests/run.sh` plays the same scenarios through both: the hand-written ones in `tests/story/`,
+`tests/creatures/` and `tests/brains/`, and a few hundred random ones, on a grid where float, double and Q16
+distances are all exact, so the builds agree even on a tie. A creature's velocities are held only to 2 cm a second,
+since the C++ counts in whole millimetres.

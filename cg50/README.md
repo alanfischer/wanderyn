@@ -28,25 +28,25 @@ its words, written down from the game's recording, for as long as the recording 
 straight to each point over the ground, with nothing to stop them.
 
 The darklings are there too, where the maps put them, and do as they do in the game, because
-their brain is the game's own (`scripts/darkling/darkling_brain.gd`, which Godot runs too, as C++
+they are the game's own script (`scripts/darkling.gd`, on `scripts/creature.gd`, which Godot runs too, as C++
 here, as the story is): the island's wait unseen till you or the soldier they're after come near,
 fall from the sky and roll at you, get up, chase, strike and leap; the cathedral's stand and
 hunt. They and the soldiers are bodies in the player's own physics world, each moved by the
-player's move (pmove) at the velocity its brain asks for, as the game's creatures are: they fall,
+player's move (pmove) at the velocity its script asks for, as the game's creatures are: they fall,
 step up and slide along walls as the player does, and they and the player can't walk through each
 other. Walk over the oar (by the lifeboat) or the sword to pick it up and press **5** to swing it:
 two blows from the oar, one from the sword, take a darkling down. The cathedral's crossbow fires
 a bolt where you look instead, straight at 25 m/s until it meets a wall or a body, which it hurts
 (4: twice a darkling's health), with everyone whose feet are within 0.8 m of where it stops. As in
-the game, they can't hurt you; a soldier falls to one blow or bolt, and is gone.
-Picking up, the swing and how a blow lands are the game's own rules too, shared the same way
-(`scripts/brains/`: a pickup's, a weapon's and a creature's health).
+the game, they can't hurt you, and you can't hurt a soldier; he falls to one blow of a darkling's, and is gone.
+How a blow lands, on anyone, is `creature.gd`'s; picking up, the swing and a bolt's flight are the game's own
+rules too, shared the same way (`scripts/brains/`).
 
 The cathedral ends as the game does, with its golem. It stands till you come within 10 m, roars
 (it can't be hurt till the roar is over), then walks at you and, from 10 m, throws a rock every
 two seconds; as in the game, the rocks can't hurt you (they are drawn three times
 the game's size, or they'd be a grey pixel or two before the grey walls). Ten bolts (or many more blows) bring it
-down, its brain the game's own as the darklings' is (`scripts/golem/golem_brain.gd`, C++ here).
+down. It is the game's own script as the darklings are (`scripts/golem.gd`, C++ here).
 It leaves the portal, and walking into it plays the credits: the game's six screens, each fading
 in, 5 for the next, and after the last a fade to black, where any key starts the game again and EXIT leaves.
 
@@ -106,7 +106,7 @@ each face one level. See "Depth between buildings and terrain", "Smoothing the t
 | Code | `native/wanderyn/game.cpp` (the game, shared with the GBA: the two levels, the story, the credits), `extern/lite-godot/src/loop.cpp` (the frame loop: walk and flight, views, HUD), `extern/lite-godot/src/walk.cpp` (the player: pmove, hop::lite, the hulls), `src/cg50.cpp` (the screen: scaling, sprites, views, key help), `src/platform_gint.cpp` (gint), `CMakeLists.txt` (fxSDK) |
 | PC simulator (`make sim`) | Runs: the frames above, from the lifeboat to the hole by the tower (the cathedral loads at frame 142) and on in the cathedral. Its walk check prints the GBA walk's `WALK_HASH` for each map, island `0d5d5d908ccfb283` and cathedral `8889314c893b48e6`, the same as `gba/`'s `walk_host` |
 | Big-endian check (`make sim-be`) | Passes: the demo on a big-endian CPU (PowerPC under qemu), with the blobs the calculator gets, draws the PC's frames pixel for pixel and walks both maps bit for bit |
-| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 2,076,084-byte add-in (of the 2 MB an add-in may be), using 277,728 bytes of static RAM. With `--hop` it is some 19 KB too big to link. Not yet run on a calculator since the game moved to `native/` |
+| SH4 build (`fxsdk build-cg`) | Builds with no warnings (GCC 14.1, gint 2.11, the stable fxSDK) with `./build_casio.sh`: a 2,081,052-byte add-in (of the 2 MB an add-in may be), using 277,728 bytes of static RAM. With `--hop` it is some 19 KB too big to link. Not yet run on a calculator since the game moved to `native/` |
 | On a calculator | The cathedral runs, flying and walking: 25 fps walking in BIG view, before the 232 MHz clock, SHARP and lighting. Those, the island start, the darklings, the golem and the credits are built and checked, not yet run on one |
 
 The renderer and the hull trace are integer only and read their blobs in place, so what they
@@ -274,10 +274,10 @@ the island; the 232 MHz clock is there to pay for it.
 
 ## Memory
 
-From the SH4 build: 2,076,084 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 150 KB of
+From the SH4 build: 2,081,052 bytes in the add-in, of the 2 MB (2,097,152 bytes) an add-in may be: about 150 KB of
 code, the island's 1,409,304-byte blob (with its lightmaps and their entries) and its 122,980 bytes
 of hulls, and the cathedral's 266,312-byte blob and its 46,716 bytes of hulls, all read in place
-(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 21 KB,
+(the sprites and the credits' pictures are in `Wanderyn.res`, beside it). That leaves about 16 KB,
 so the full port's data will have to move out to files. Static RAM is 277,728 bytes (the
 renderer's buffers, the 35 KB frame, a byte a pixel, the 71 KB depth buffer, the walk's few KB,
 room for 24 bodies) of gint's 491 KB; the sprites take what is left, and each map's banner shows

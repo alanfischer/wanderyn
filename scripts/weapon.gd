@@ -87,7 +87,7 @@ func _do_attack() -> void:
 	var attack_origin = owner_entity.global_position + Vector3(0, 1.5, 0)  # Chest height
 
 	# Get all bodies in attack range
-	for body in get_tree().get_nodes_in_group("creatures"):
+	for body in get_tree().get_nodes_in_group("actors"):
 		if body == owner_entity:
 			continue
 

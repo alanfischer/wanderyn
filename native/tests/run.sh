@@ -12,11 +12,11 @@
 #   - FUZZ (300) random scenarios (story_fuzz.py), which float and Q16 must agree on;
 #   - with Godot (GODOT=path, or godot on the path), all of those through story.gd itself, which
 #     must say the same as the C++;
-#   - the game objects' brains the same way (the darkling's, scripts/darkling/darkling_brain.gd,
-#     the golem's, scripts/golem/golem_brain.gd,
-#     and scripts/brains/' pickup, weapon, health and crossbow): their C++ (native/wanderyn/*_gen.h) up to date,
-#     and each scenario in brains/ and FUZZ random ones (brain_fuzz.py) through it and, with
-#     Godot, through the GDScript, on a body that does as each scenario says it senses;
+#   - the creatures (scripts/soldier.gd, darkling.gd and golem.gd, on creature.gd): their C++ (native/wanderyn/*_gen.h) up to
+#     date, and each scenario in creatures/ and FUZZ random ones (creature_fuzz.py) through it and, with
+#     Godot, through the GDScript, over an actor that senses what each scenario says (creature_trace.cpp);
+#   - the items' and weapons' brains (scripts/brains/) the same way, on a body: brains/, brain_fuzz.py and
+#     brain_trace.cpp;
 #   - lite-godot, the engine, with this game's hop-godot and pmove-godot (its own tests/run.sh).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -62,15 +62,25 @@ for s in "$out"/fuzz/*.scenario; do
     expect_same "$out/fuzz/$n.q16" "$out/fuzz/$n.float" "random $n (q16 against float)"
 done
 
-# The game objects' brains: their C++ up to date, then every scenario in brains/ and FUZZ random
-# ones through it (all at once: brain_trace takes many).
-gdsub_brain() { # script namespace
-    python3 "$lite/tools/gdsub.py" "$root/$1" "$root/native/wanderyn/$2_gen.h" --namespace "$2" --forward --check
-}
-gdsub_brain scripts/darkling/darkling_brain.gd darkling
-gdsub_brain scripts/golem/golem_brain.gd golem
-for b in pickup weapon health crossbow; do
-    gdsub_brain "scripts/brains/${b}_brain.gd" "$b"
+# The creatures: their C++ up to date, then every scenario in creatures/ and FUZZ random ones through it (all at
+# once: creature_trace takes many).
+for c in soldier darkling golem; do
+    python3 "$lite/tools/gdsub.py" "$root/scripts/$c.gd" "$root/native/wanderyn/${c}_gen.h" --namespace "$c" --check
+done
+"$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$lite/src" "$here/creature_trace.cpp" -o "$out/creature_trace"
+creatures=("$here"/creatures/*.scenario)
+mkdir -p "$out/creatures" "$out/cfuzz" "$out/cfuzz.cpp"
+"$out/creature_trace" "$out/creatures" "${creatures[@]}"
+for s in "${creatures[@]}"; do
+    n="$(basename "$s" .scenario)"
+    expect_same "$out/creatures/$n.trace" "$here/creatures/$n.trace" "creature $n"
+done
+python3 "$here/creature_fuzz.py" "$out/cfuzz" "$fuzz" "${FUZZ_SEED:-1}"
+"$out/creature_trace" "$out/cfuzz.cpp" "$out"/cfuzz/*.scenario
+
+# The items' and weapons' brains, the same way.
+for b in pickup weapon crossbow; do
+    python3 "$lite/tools/gdsub.py" "$root/scripts/brains/${b}_brain.gd" "$root/native/wanderyn/${b}_gen.h" --namespace "$b" --forward --check
 done
 "$cxx" "${flags[@]}" -I"$root/native/wanderyn" -I"$lite/src" "$here/brain_trace.cpp" -o "$out/brain_trace"
 brains=("$here"/brains/*.scenario)
@@ -98,6 +108,15 @@ if [ -n "$godot" ]; then
         n="$(basename "$s" .scenario)"
         expect_same "$out/gdfuzz/$n.trace" "$out/fuzz/$n.float" "random $n (GDScript against C++)"
     done
+    # The shared creature scripts, in a project of their own with creature_trace.gd's actor.
+    cp -R "$here/creature_project" "$out/project"
+    mkdir -p "$out/project/scripts" "$out/cgd" "$out/cgdfuzz"
+    cp "$root"/scripts/{creature,soldier,darkling,golem}.gd "$out/project/scripts/"
+    run_godot "$here/creature_trace.gd" --path "$out/project" -- "$out/cgd" "${creatures[@]}"
+    run_godot "$here/creature_trace.gd" --path "$out/project" -- "$out/cgdfuzz" "$out"/cfuzz/*.scenario
+    # Near enough: the C++ counts in whole thousandths.
+    python3 "$here/near.py" "$here/creatures" "$out/cgd" || fails=$((fails + 1))
+    python3 "$here/near.py" "$out/cfuzz.cpp" "$out/cgdfuzz" || fails=$((fails + 1))
     mkdir -p "$out/bgd"
     run_godot "$here/brain_trace.gd" -- "$root" "$out/bgd" "${brains[@]}" "$out"/bfuzz/*.scenario
     for s in "${brains[@]}"; do
@@ -118,4 +137,5 @@ if [ "$fails" -gt 0 ]; then
     exit 1
 fi
 echo "story: ${#scenarios[@]} scenarios and $fuzz random ones say the same, through $played"
-echo "brains (darkling, golem, pickup, weapon, health, crossbow): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"
+echo "creatures (soldier, darkling, golem): ${#creatures[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"
+echo "brains (pickup, weapon, crossbow): ${#brains[@]} scenarios and $fuzz random ones do the same, through C++${godot:+ and GDScript}"

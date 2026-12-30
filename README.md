@@ -9,7 +9,7 @@ It is also the example project for four Godot libraries, each used the way its R
 |---|---|---|
 | [goldsrc-godot](https://github.com/alanfischer/goldsrc-godot) | Imports the `.bsp` maps (geometry, lightmaps, collision, entities) as scenes. A shader hook turns the maps' sunlight down with the time of day. | `assets/maps/*.bsp.import`, `scripts/level_loader.gd`, `shaders/goldsrc_hook.gdshaderinc` |
 | [hop-godot](https://github.com/alanfischer/hop-godot) | The physics engine (`physics/3d/physics_engine="Hop Physics"`): BSP clip hulls, the terrain's heightmap, rigid-body items. | `project.godot`, `scripts/import/terrain_import.gd` |
-| [pmove-godot](https://github.com/alanfischer/pmove-godot) | GoldSrc movement (stepping, sliding, friction, air control) for the player and the creatures. | `scripts/player.gd`, `scripts/creature.gd` |
+| [pmove-godot](https://github.com/alanfischer/pmove-godot) | GoldSrc movement (stepping, sliding, friction, air control) for the player and the creatures. | `scripts/player.gd`, lite-godot's `addons/lite/actor.gd` |
 | [overcast-godot](https://github.com/alanfischer/overcast-godot) | The sky, its day and night, clouds that shade the ground, and rain and snow that wet it and lie on it: the models and terrain through `OvercastMaterials`, the maps through the shader hook. | `scripts/sky.gd`, `scripts/weather.gd`, `shaders/goldsrc_hook.gdshaderinc` |
 
 ## Running it

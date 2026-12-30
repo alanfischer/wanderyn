@@ -1,0 +1,16 @@
+tick: animate STANDING; attend 0.035; move 0.035; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+hit -> 0: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+hit -> 0: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 1.000 target Player
+hit -> 1: pained; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: turn_toward 3.000 0.000 4.000 at 5.000 for 0.035; animate CHARGING; move 0.035; | COMBAT at 0.000 0.000 0.000 v 2.850 0.000 3.800 health 0.500 target imp
+tick: turn_toward 0.000 0.000 1.500 at 5.000 for 0.035; animate_once STRIKING; swing; move 0.035; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: turn_toward 0.000 0.000 1.500 at 5.000 for 0.035; move 0.035; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: turn_toward 0.000 0.000 1.500 at 5.000 for 0.035; animate_once STRIKING; swing; move 0.035; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: turn_toward 0.000 0.000 1.500 at 5.000 for 0.035; move 0.035; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: turn_toward 0.000 0.000 3.000 at 5.000 for 0.035; animate CHARGING; move 0.035; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 4.750 health 0.500 target imp
+tick: turn_toward 0.000 0.000 1.000 at 5.000 for 0.504; animate_once STRIKING; swing; move 0.504; | COMBAT at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target imp
+tick: move 0.035; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target Player
+tick: animate STANDING; attend 0.035; move 0.035; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health 0.500 target Player
+tick: animate STANDING; attend 0.035; move 0.035; animate_once FALLING; died; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.500 target Player dead not solid
+hit -> 0: - | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.500 target Player dead not solid
+tick: leave; | IDLE at 0.000 0.000 0.000 v 0.000 0.000 0.000 health -0.500 target Player dead not solid

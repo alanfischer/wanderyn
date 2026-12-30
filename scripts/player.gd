@@ -60,6 +60,11 @@ func _ready() -> void:
 	_restore_weapon()
 
 
+## Who the player is to the creatures (creature.gd's kind()).
+func kind() -> int:
+	return Creature.Kind.PLAYER
+
+
 func _make_movement_config() -> MovementConfig:
 	var cfg := MovementConfig.new()
 	# pmove's "walk" modifier slows to walk_mult of max_speed, so sprint is the

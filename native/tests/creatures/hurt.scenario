@@ -1,0 +1,30 @@
+# Blows and touches on a darkling: one lands, none for half a second after, none from its own kind, and it turns on
+# whoever struck it; whoever attacks and touches it hurts it too. Dead, it falls out of everyone's way, no blow lands,
+# and it is gone five seconds on.
+creature darkling
+someone Player PLAYER 0 0 5
+someone imp DARKLING 0 0 1
+someone giant GOLEM 0 0 2
+start ground
+hit 0.5 imp
+hit 0.5 giant
+hit 0.5 Player
+tick 0.301
+hit 0.5 Player
+tick 0.301
+hit 0.25 nobody
+tick 0.504
+touching imp
+attacking imp 1
+tick 0.035
+touching imp Player giant
+tick 0.035
+attacking giant 1
+tick 0.035
+tick 0.035
+tick 0.504
+hit 1.0 Player
+tick 2.002
+hit 1.0 Player
+tick 2.002
+tick 1.001
