@@ -61,7 +61,9 @@ sprites took too.
 
 **On a real GBA or Game Boy Micro**, the header needs the Nintendo logo, which the hardware
 checks. The Makefile runs devkitPro's `gbafix` when it is on `PATH`; otherwise the ROM only boots
-in emulators. Copy `build/wanderyn.gba` to the flash cart.
+in emulators. `../release_gba.sh` puts it on a SuperFW flash cart's SD card: it builds the ROM, gives it the logo
+(from a ROM on the card, without `gbafix`), copies it, deletes the patch SuperFW kept for the old one, and ejects
+the card. On another cart, copy `build/wanderyn.gba` by hand.
 
 ## Sound
 
