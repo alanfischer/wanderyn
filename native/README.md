@@ -30,14 +30,15 @@ where its memory goes. The GBA's is lite-godot's `gba/`, which Wizard Wars uses 
 | Path | What | Used by |
 |---|---|---|
 | `wanderyn/game.cpp`, `game.h` | the game: the island and the cathedral and the way between them, the story told and its cast, the credits | both |
-| `wanderyn/player_config.h` | how fast the player walks, runs, jumps and falls | the walk |
+| `wanderyn/player_config.h` | how fast the player walks, runs, jumps and falls, in pmove's terms, from `player_speeds_gen.h`: made by gdsub from `scripts/player_speeds.gd`, which Godot's `player.gd` reads | the walk |
 | `wanderyn/story_gen.h` | the story's steps and what moves it on, made by gdsub from `scripts/story/story.gd` (which Godot runs itself): edit that, not this | the game |
 | `wanderyn/story.h` | the story's host (`scripts/story/story_host.gd`'s twin): what the story sees (the player, the soldiers, the story points, the golem) and the commands it gives (who speaks, who walks where, when the cathedral loads) | the game |
 | `wanderyn/soldier_gen.h`, `darkling_gen.h`, `golem_gen.h` | the creatures, whole: what any creature does (`scripts/creature.gd`: its health, blows, touches, death) and what a soldier, a darkling and the golem do on top of it, made by gdsub from `scripts/soldier.gd`, `darkling.gd` and `golem.gd` (which Godot runs themselves): edit those, not these. Each is a class over lite-godot's actor (`src/actor.h`, Godot's `addons/lite/actor.gd`) | the cast |
-| `wanderyn/pickup_gen.h`, `weapon_gen.h`, `crossbow_gen.h` | when a pickup can be taken, a weapon's swing and blow, and what a crossbow's bolt does, made by gdsub from `scripts/brains/` (which Godot's `item.gd`, `weapon.gd` and `bolt.gd` run): edit those, not these. With `--forward`, gdsub writes their hosts too: each function hands on to the C++ body's of the same name | the cast |
+| `wanderyn/weapon_gen.h`, `bolt_gen.h` | a weapon, whole (how near it is picked up from, its harm, its reach, how long a use lasts, whom a swing hits, how it is thrown down), and a crossbow's bolt, made by gdsub from `scripts/weapon.gd` and `bolt.gd` (which Godot runs themselves): edit those, not these. Each is a class over lite-godot's thing (`src/thing.h`, Godot's `addons/lite/thing.gd`) | the cast |
 | `wanderyn/falling.h` | what physics moves of the props, as Godot moves its `RigidBody3D`s: the lifeboat and the weapons fall, are thrown and come to rest, on hop::lite against the level | the cast |
 | `wanderyn/cast.h` | a map's things on a native build: the story's soldiers (where the map puts them, the story's commands handed on, what the story sees of them), who there is for them, its darklings and its golem to see and how they look, its props and its fires, the player's oar, sword or crossbow, with its bolts and the golem's rocks, and the sprites and spots they show as | the game |
-| `tests/run.sh` | checks every `*_gen.h` is up to date, runs lite-godot's own tests, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the creatures (`tests/creatures/`, over a stand-in actor) and the small brains (`tests/brains/`) through their C++ and GDScript: all must say the same | |
+| `tests/run.sh` | checks every `*_gen.h` is up to date, runs lite-godot's own tests, and plays the story's scenarios (`tests/story/`) and random ones through its C++ in float and Q16 and, with Godot, through `story.gd`, and the creatures (`tests/creatures/`) and the weapons and bolts (`tests/things/`), over a stand-in actor and thing, through their C++ and GDScript: all must say the same | |
+| `tools/gen.sh` | makes every `*_gen.h` again after a shared script is edited; `--check` says whether they are up to date | |
 | `tools/render_sprites.gd` | renders the sprite sheets (`assets/sprites/Soldier/`, `Darkling/`, `Golem/`, `Props/`, `Fire/`) from the game's scenes in Godot: run it again when a model changes, or add a scene to it for more | |
 | `wanderyn/check_places.h` | where the checks' scripts put the camera, and the frames they save | `gba/`'s `make check`, the calculator's simulator |
 | `wanderyn/maps.mk` | the maps' sources, the island's sky, fog and convert options, the sprite sheets, and where the engine is | `gba/Makefile`, `cg50/Makefile` |
@@ -54,10 +55,10 @@ been removed for the game ROM; their numbers stand as measured then.
 ## The scripts it shares with Godot
 
 [gdsub](https://github.com/alanfischer/lite-godot#gdsub-gdscript-as-c) turns these into C++, and Godot
-runs them as they are:
+runs them as they are. After editing one, make its C++ again:
 
 ```sh
-python3 extern/lite-godot/tools/gdsub.py scripts/story/story.gd native/wanderyn/story_gen.h --namespace story
+native/tools/gen.sh
 ```
 
 - **The story** (`scripts/story/story.gd`). Its host is written twice, `scripts/story/story_host.gd` and
@@ -68,12 +69,13 @@ python3 extern/lite-godot/tools/gdsub.py scripts/story/story.gd native/wanderyn/
   leaves `@abstract` is what differs: in Godot `soldier_look.gd`, `darkling_look.gd` and `golem_look.gd` (skins, voices and sounds, a soldier's head and eyes, the meteor, the
   rock's scene), here the small hosts in `cast.h` (which sprite, how long an animation lasts, who there is).
   A soldier here has no head to turn, so he turns whole to whoever he is told to face.
-- **The small rules in `scripts/brains/`**: when something lying in the world can be picked up (by a live
-  toucher who takes it, a second after it was dropped, and back after its respawn time if it has
-  one), a weapon's one blow at a time, and a crossbow bolt's flight. What taking
-  a pickup means stays the body's, so another game's pickups can use the same brain.
+- **The weapons and the bolts** (`scripts/weapon.gd`, `bolt.gd`): every rule and number of the oar, the sword and the crossbow,
+  so a weapon is changed in one place. They stand on lite-godot's thing, a `RigidBody3D` in Godot (`addons/lite/thing.gd`,
+  and `src/thing.h` here). Their looks and sounds in Godot are `weapon_look.gd`'s and `bolt_look.gd`'s; here `cast.h` has their hosts.
+  Physics is each build's own: Godot's, and `falling.h` and lite-godot's `shots.h` here.
+- **The player's speeds** (`scripts/player_speeds.gd`): constants alone, with no host.
 
 `tests/run.sh` plays the same scenarios through both: the hand-written ones in `tests/story/`,
-`tests/creatures/` and `tests/brains/`, and a few hundred random ones, on a grid where float, double and Q16
+`tests/creatures/` and `tests/things/`, and a few hundred random ones, on a grid where float, double and Q16
 distances are all exact, so the builds agree even on a tie. A creature's velocities are held only to 2 cm a second,
 since the C++ counts in whole millimetres.

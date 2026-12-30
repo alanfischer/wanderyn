@@ -95,7 +95,6 @@ template <typename Host> struct Darkling : Host {
 	vec spawn = vec::make(Host::lit(0.0), Host::lit(0.0), Host::lit(0.0));
 	real roll_time = Host::lit(0.0);
 	bool rising = false;
-	bool has_landed = false; // never rolls again
 	bool jump_started = false;
 	bool was_in_air = false;
 	bool attack_started = false;
@@ -118,8 +117,8 @@ template <typename Host> struct Darkling : Host {
 
 	// Hurt by whoever is attacking and touches it, but its own kind.
 	void feel_touches() {
-		int32_t others = this->touched();
-		for (int32_t i = 0; i < others; ++i) {
+		int32_t met = this->touched();
+		for (int32_t i = 0; i < met; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) != kind() && this->attacks(who)) {
 				take_damage(TOUCH_DAMAGE, who);
@@ -276,7 +275,8 @@ template <typename Host> struct Darkling : Host {
 		}
 	}
 
-	// The one it was given, or failing that the one it has, or the nearest of its prey.
+	// The one it was given, or failing that the one it has, or the nearest of its prey: the
+	// player and the soldiers.
 	void choose_target() {
 		node first = this->first_target();
 		if (first != node {}) {
@@ -285,10 +285,12 @@ template <typename Host> struct Darkling : Host {
 		if (target != node {}) {
 			return;
 		}
-		real nearest = Host::lit(0.0);
-		for (int32_t i = 0; i < this->prey(); ++i) {
-			node who = this->prey_at(i);
-			if (who != node {}) {
+		target = this->player();
+		real nearest = (target != node {} ? distance_to(target) : Host::lit(0.0));
+		int32_t count = this->others();
+		for (int32_t i = 0; i < count; ++i) {
+			node who = this->other(i);
+			if (this->here(who) && this->kind_of(who) == Kind::SOLDIER) {
 				real away = distance_to(who);
 				if (target == node {} || away < nearest) {
 					nearest = away;
@@ -300,10 +302,6 @@ template <typename Host> struct Darkling : Host {
 
 	// Shown, over its spawn and off to one side, and falling its own way.
 	void start_roll() {
-		if (has_landed) {
-			doing = State::CHASE;
-			return;
-		}
 		this->visible = true;
 		this->solid = true;
 		real x = this->random(-Host::lit(1.0), Host::lit(1.0));
@@ -334,22 +332,20 @@ template <typename Host> struct Darkling : Host {
 
 	// Met the ground, a wall or someone; and any of its prey it met is hurt.
 	bool rolled_into_something() {
-		int32_t others = this->touched();
-		for (int32_t i = 0; i < others; ++i) {
+		int32_t met = this->touched();
+		for (int32_t i = 0; i < met; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) == Kind::PLAYER || this->kind_of(who) == Kind::SOLDIER) {
 				this->hurt(who, ROLL_DAMAGE);
 			}
 		}
-		return others > 0 || this->on_floor || this->on_wall();
+		return met > 0 || this->on_floor || this->on_wall();
 	}
 
 	void end_roll() {
 		this->crash();
 		this->weightless = false;
 		this->velocity = this->flat(-this->velocity.normalized()) * BOUNCE;
-		roll_time = Host::lit(0.0);
-		rising = false;
 		doing = State::ROLL_TO_STAND;
 	}
 
@@ -360,7 +356,6 @@ template <typename Host> struct Darkling : Host {
 			return;
 		}
 		if (this->animation_over()) {
-			has_landed = true;
 			act_normal = true;
 			doing = State::CHASE;
 		}
@@ -426,7 +421,6 @@ template <typename Host> struct Darkling : Host {
 		if (!jump_started) {
 			jump_started = true;
 			was_in_air = false;
-			attack_hit = false;
 			this->animate_once(Anim::LEAPING);
 			if (target != node {}) {
 				this->velocity = this->flat(way_to(target).normalized()) * LEAP_SPEED + vec::make(Host::lit(0.0), Host::lit(1.0), Host::lit(0.0)) * LEAP_RISE;
@@ -437,12 +431,8 @@ template <typename Host> struct Darkling : Host {
 			was_in_air = true;
 		}
 		if (was_in_air && this->on_floor) {
-			if (!attack_hit) {
-				attack_hit = true;
-				hurt_target();
-			}
+			hurt_target();
 			jump_started = false;
-			was_in_air = false;
 			doing = State::CHASE;
 		}
 	}

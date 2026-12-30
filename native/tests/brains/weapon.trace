@@ -1,7 +1,0 @@
-use: swing; strike; | busy 1
-use: - | busy 1
-finished: - | busy 0
-use: swing; strike; | busy 1
-finished: - | busy 0
-finished: - | busy 0
-use: swing; strike; | busy 1

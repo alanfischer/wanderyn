@@ -1,4 +1,4 @@
-// What physics moves of a map's props, as Godot moves its RigidBody3Ds (scripts/item.gd,
+// What physics moves of a map's props, as Godot moves its RigidBody3Ds (scripts/weapon_look.gd,
 // scenes/entities/lifeboat.tscn): the lifeboat and the weapons fall, are thrown, and come to rest,
 // on hop::lite against the level the player walks (lite_world.h).
 //

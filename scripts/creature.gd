@@ -59,8 +59,8 @@ func attacking() -> bool:
 
 ## Hurt by whoever is attacking and touches it, but its own kind.
 func feel_touches() -> void:
-	var others := touched()
-	for i in range(others):
+	var met := touched()
+	for i in range(met):
 		var who := touched_at(i)
 		if kind_of(who) != kind() and attacks(who):
 			take_damage(TOUCH_DAMAGE, who)

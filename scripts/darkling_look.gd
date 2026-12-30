@@ -1,6 +1,6 @@
 extends Darkling
 ## A darkling as Godot shows it: its scene's script, on darkling.gd, which is what it does. Here
-## are its skins, animations, meteor and sounds, and who there is for it to hunt.
+## are its skins, animations, meteor and sounds, and who it hunts first.
 
 @export_group("Darkling")
 @export var spawn_as_meteor: bool = true  # If true, spawn from sky as meteor
@@ -35,8 +35,6 @@ const SKINS := {
 	]
 }
 
-const SOLDIERS: Array[String] = ["Bob", "Jeff", "Fred"]
-
 var meteor_effect: MeshInstance3D = null
 var rumble_audio: AudioStreamPlayer3D = null
 
@@ -65,14 +63,6 @@ func _anim_name(anim: int) -> String:
 
 func first_target() -> Node3D:
 	return player() if initial_target_name == "Player" else _soldier(initial_target_name)
-
-
-func prey() -> int:
-	return 1 + SOLDIERS.size()
-
-
-func prey_at(i: int) -> Node3D:
-	return player() if i == 0 else _soldier(SOLDIERS[i - 1])
 
 
 ## A soldier alive, from the StoryManager (by its path, so that a scene loaded without the game's

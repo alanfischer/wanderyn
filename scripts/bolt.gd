@@ -1,99 +1,56 @@
-extends RigidBody3D
-## A crossbow's bolt in flight: the body of scripts/brains/crossbow_brain.gd, which decides what it
-## does (and which the native builds run too, on a body of their own). Based on the original
-## Wanderyn crossbow: straight, with splash damage.
+@abstract
+class_name Bolt
+extends "res://addons/lite/thing.gd"
+## A crossbow's bolt: it flies straight from the bow, and bursts on the first thing it meets, hurting whoever it struck and
+## whoever stands by. One copy for every build, as creature.gd: Godot runs this file as it is, and the GBA and
+## the calculator its C++ (native/wanderyn/bolt_gen.h). How it looks and sounds in Godot is bolt_look.gd's. Based on the
+## original's crossbow. Metres and seconds.
 
-const ARROW: PackedScene = preload("res://assets/models/Arrow/arrow.glb")
-const IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
+const SPEED := 25.0  # 200 of the original's units * 0.125
+const DAMAGE := 4.0
+const SPLASH := 0.8  # the original's box, 32 of its units * 0.025
+const MUZZLE := 0.1  # it starts this far ahead, clear of the bow
+const LIFE := 5.0  # and flies no longer than this
 
-var brain := preload("res://scripts/brains/crossbow_brain.gd").new()
-var shooter: Node3D  # it passes them by
-
-var _targets: Array[Node] = []
-var _met: Node = null
-
-
-func _init() -> void:
-	brain.body = self
-	collision_layer = 4  # Projectile layer
-	collision_mask = 1 | 2  # World and characters
-	gravity_scale = 0.0  # Original: setGravityAmount(0) - flies straight
-	linear_damp = 0.0  # Original: setFriction(0)
-	contact_monitor = true
-	max_contacts_reported = 4
-	continuous_cd = true  # Prevent tunneling through targets
-
-	var model: Node3D = ARROW.instantiate()
-	model.scale = Vector3(0.025, 0.025, 0.025)
-	# The arrow model's tip points along +Y: rotate -90 on X to point it along -Z, forward
-	model.rotation.x = deg_to_rad(-90)
-	add_child(model)
-
-	var collision := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.05  # Small collision for bolt
-	collision.shape = sphere
-	add_child(collision)
-
-	body_entered.connect(_on_body_entered)
+var in_flight := false
+var age := 0.0
+var shooter: Node3D = null  # it passes them by
 
 
-func _physics_process(delta: float) -> void:
-	brain.think(delta)
+## Off it goes, from there, straight. The build calls met() when it meets something.
+@abstract func launch(from: Vector3, velocity: Vector3) -> void
 
 
-func _on_body_entered(body: Node) -> void:
-	if body == shooter or not brain.flying:
+## Gone, having met nothing; and its burst, and it is gone.
+@abstract func vanish() -> void
+@abstract func burst_open() -> void
+
+
+## Shot from a place, the way aim points (a metre long).
+func fire(from: Vector3, aim: Vector3, by: Node3D) -> void:
+	shooter = by
+	in_flight = true
+	age = 0.0
+	launch(from + aim * MUZZLE, aim * SPEED)
+
+
+func tick(dt: float) -> void:
+	if not in_flight:
 		return
-	_met = body
-	_targets = get_tree().get_nodes_in_group("actors")
-	brain.met(global_position)
+	age += dt
+	if age >= LIFE:
+		in_flight = false
+		vanish()
 
 
-# The brain's body.
-
-func launch(from: Vector3, velocity: Vector3) -> void:
-	# Place the bolt before adding it to the scene. Entering the tree hands the
-	# physics server its transform immediately, whereas moving it afterwards is a
-	# queued notification that a physics tick in between can overwrite, sending
-	# the bolt off from the world origin. The root's transform is identity, so
-	# local here is global.
-	transform = Transform3D(Basis.looking_at(velocity), from)
-	shooter.get_tree().root.add_child(self)
-	linear_velocity = velocity
-
-
-func targets() -> int:
-	return _targets.size()
-
-
-func target_here(i: int) -> bool:
-	return is_instance_valid(_targets[i]) and _targets[i].has_method("take_damage") and not _targets[i].is_dead
-
-
-func target_at(i: int) -> Vector3:
-	return _targets[i].global_position
-
-
-func struck(i: int) -> bool:
-	return _targets[i] == _met
-
-
-func hurt(i: int, damage: float) -> void:
-	_targets[i].take_damage(damage, shooter if is_instance_valid(shooter) else null)
-
-
-func vanish() -> void:
-	queue_free()
-
-
-func explode(at: Vector3) -> void:
-	# Original: mortarhit.ogg, setGain(2) ~ +6dB
-	AudioManager.play_at(get_tree().root, IMPACT_SOUND, at, 6.0, 20.0)
-
-	# Spawn explosion sprite effect (original: CrossbowExplode, 16fps, scale 80, additive)
-	# Original scale 80 * 0.025 = 2.0
-	var frames := SpriteEffect.get_frames("res://assets/sprites/CrossbowExplode/crossbowExplode%03d.bmp", 15)
-	SpriteEffect.spawn(get_tree().root, at, frames, 2.0, 16.0, 1.5, 1.0)
-
-	queue_free()
+## It met someone, or a wall or the ground (which are nobody to hurt).
+func met(whom: Node3D) -> void:
+	if not in_flight:
+		return
+	in_flight = false
+	var count := others()
+	for i in range(count):
+		var who := other(i)
+		if in_open(who) and (who == whom or place_of(who).distance_to(place()) <= SPLASH):
+			hurt(who, DAMAGE, shooter)
+	burst_open()

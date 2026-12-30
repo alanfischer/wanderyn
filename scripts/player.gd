@@ -14,14 +14,6 @@ extends PmoveCharacter3D
 ##
 ## On a touch screen the TouchControls autoload presses the same actions and calls look().
 
-@export_group("Movement")
-@export var walk_speed: float = 5.0
-@export var sprint_speed: float = 10.0
-@export var jump_velocity: float = 6.0
-
-@export_group("Physics")
-@export var gravity_multiplier: float = 1.5
-
 @export_group("Camera")
 @export var mouse_sensitivity: float = 0.003
 
@@ -36,7 +28,7 @@ var mouse_captured: bool = true
 var is_underwater: bool = false
 var cached_environment: Environment = null
 var water_node: Node3D = null
-var held_item: Item = null
+var held_item: WeaponLook = null
 
 const STEP_HEIGHT: float = 0.45  # GoldSrc sv_stepsize, 18 map units at 0.025 m; the cathedral's stairs rise 16
 
@@ -49,11 +41,10 @@ const UNDERWATER_FOG := {
 ## The level's own fog, put back on coming up.
 var _air_fog := {}
 
-var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-
 
 func _ready() -> void:
 	config = _make_movement_config()
+	Creature.gravity = config.gravity  # everyone falls as the player does
 	super()
 	add_to_group("player")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -69,10 +60,10 @@ func _make_movement_config() -> MovementConfig:
 	var cfg := MovementConfig.new()
 	# pmove's "walk" modifier slows to walk_mult of max_speed, so sprint is the
 	# cap and not sprinting is walking.
-	cfg.max_speed = sprint_speed
-	cfg.walk_mult = walk_speed / sprint_speed
-	cfg.jump_speed = jump_velocity
-	cfg.gravity = gravity * gravity_multiplier
+	cfg.max_speed = PlayerSpeeds.SPRINT
+	cfg.walk_mult = PlayerSpeeds.WALK / PlayerSpeeds.SPRINT
+	cfg.jump_speed = PlayerSpeeds.JUMP
+	cfg.gravity = PlayerSpeeds.GRAVITY
 	cfg.step_height = STEP_HEIGHT
 	# The size is pmove's default, as in Wizard Wars: GoldSrc's player hull, 32 x 32 x 72 map
 	# units (the capsule in player.tscn), with the eye 64 above the floor (its camera).
@@ -148,7 +139,7 @@ func _read_input() -> void:
 	walk = not Input.is_action_pressed(&"sprint")
 
 
-func pickup_item(item: Item, silent: bool = false) -> void:
+func pickup_item(item: WeaponLook, silent: bool = false) -> void:
 	# Drop current item if holding one
 	if held_item:
 		drop_item()
@@ -160,15 +151,17 @@ func pickup_item(item: Item, silent: bool = false) -> void:
 	camera.add_child(item)
 
 	# Position in front of camera (lower right, like holding a weapon)
-	item.position = Vector3(0.3, -0.3, -0.5)
+	item.position = Weapon.HELD_AT
 	item.rotation = Vector3(0, deg_to_rad(180), 0)
 
-	item.equipped(self, silent)
+	item.take(self)
+	if not silent:
+		item.sound_taken()
 
 
 func use_item() -> void:
 	if held_item:
-		held_item.use()
+		held_item.use(held_item.global_position, -camera.global_transform.basis.z)
 
 
 func drop_item() -> void:
@@ -187,11 +180,7 @@ func drop_item() -> void:
 	item.transform = level.global_transform.affine_inverse() * world_xform
 	level.add_child(item)
 
-	item.dropped()
-
-	# Give it some velocity (throw forward)
-	if item is RigidBody3D:
-		item.linear_velocity = -global_transform.basis.z * 5.0
+	item.let_go(-global_transform.basis.z)
 
 
 func _update_underwater_state() -> void:

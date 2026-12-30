@@ -8,8 +8,6 @@ const THROW_SOUND: AudioStream = preload("res://assets/sounds/mortar.ogg")
 const ROCK_IMPACT_SOUND: AudioStream = preload("res://assets/sounds/mortarhit.ogg")
 const DEATH_SOUND: AudioStream = preload("res://assets/sounds/biggun3.ogg")
 const ROCK_SCENE: PackedScene = preload("res://assets/models/Rocks/rocka.glb")
-const ROCK_DAMAGE := 5.0
-const ROCK_LIFE := 5.0
 
 const ANIMS := {
 	Anim.STANDING: "stand",
@@ -21,9 +19,8 @@ const ANIMS := {
 
 
 func _init() -> void:
-	# Much taller than other creatures
-	hull_radius = 0.4
-	hull_height = 4.0
+	hull_radius = RADIUS
+	hull_height = HEIGHT
 
 
 func _ready() -> void:
@@ -76,8 +73,6 @@ func launch_rock(from: Vector3, at_velocity: Vector3) -> void:
 func _on_rock_hit(body: Node, rock: RigidBody3D) -> void:
 	if body == self:
 		return
-	if body.is_in_group("player") and body.has_method("take_damage"):
-		body.take_damage(ROCK_DAMAGE, self)
 
 	var at := rock.global_position
 	AudioManager.play_at(get_tree().root, ROCK_IMPACT_SOUND, at, 6.0, 30.0)

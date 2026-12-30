@@ -10,12 +10,15 @@ extends "creature.gd"
 enum State { STAND, ROAR, WALK, THROW, DIE }
 
 const HEALTH := 40.0
+const HEIGHT := 4.0  # much taller than anyone else
+const RADIUS := 0.4
 const WALK_SPEED := 1.75  # 14 of the original's units a second * 0.125
 const ATTACK_RANGE := 10.0  # throws from this near
 const SPOT_RANGE := 10.0  # roars when the target comes this near
 const THROW_AT := 0.7  # the rock leaves its hand this far into the throw
 const THROW_COOLDOWN := 2.0  # and the next no sooner than this
 const ROCK_SPEED := 25.0  # 200 of the original's units a second * 0.125
+const ROCK_LIFE := 5.0  # and it is gone, if it meets nothing
 const HAND_UP := 2.5  # its hand as it throws: this far over its feet,
 const HAND_AHEAD := -1.0  # this far ahead of them
 const HAND_ASIDE := -0.5  # and this far along its +X

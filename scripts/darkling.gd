@@ -38,7 +38,6 @@ var act_normal := false  # hunting: after landing, or once roused
 var spawn := Vector3.ZERO
 var roll_time := 0.0
 var rising := false
-var has_landed := false  # never rolls again
 var jump_started := false
 var was_in_air := false
 var attack_started := false
@@ -47,12 +46,6 @@ var attack_hit := false
 
 ## Who the map says it goes for first, if they're there and alive.
 @abstract func first_target() -> Node3D
-
-
-## Whom else it hunts, the player and the soldiers: how many there could be, and number i, null if they
-## aren't there or alive.
-@abstract func prey() -> int
-@abstract func prey_at(i: int) -> Node3D
 
 
 ## A meteor about it, rumbling; the crash that ends that; and the sound of a strike.
@@ -122,17 +115,20 @@ func waiting() -> void:
 		start_roll()
 
 
-## The one it was given, or failing that the one it has, or the nearest of its prey.
+## The one it was given, or failing that the one it has, or the nearest of its prey: the
+## player and the soldiers.
 func choose_target() -> void:
 	var first := first_target()
 	if first != null:
 		target = first
 	if target != null:
 		return
-	var nearest := 0.0
-	for i in range(prey()):
-		var who := prey_at(i)
-		if who != null:
+	target = player()
+	var nearest := distance_to(target) if target != null else 0.0
+	var count := others()
+	for i in range(count):
+		var who := other(i)
+		if here(who) and kind_of(who) == Kind.SOLDIER:
 			var away := distance_to(who)
 			if target == null or away < nearest:
 				nearest = away
@@ -141,9 +137,6 @@ func choose_target() -> void:
 
 ## Shown, over its spawn and off to one side, and falling its own way.
 func start_roll() -> void:
-	if has_landed:
-		doing = State.CHASE
-		return
 	visible = true
 	solid = true
 	var x := random(-1.0, 1.0)
@@ -171,20 +164,18 @@ func rolling(dt: float) -> void:
 
 ## Met the ground, a wall or someone; and any of its prey it met is hurt.
 func rolled_into_something() -> bool:
-	var others := touched()
-	for i in range(others):
+	var met := touched()
+	for i in range(met):
 		var who := touched_at(i)
 		if kind_of(who) == Kind.PLAYER or kind_of(who) == Kind.SOLDIER:
 			hurt(who, ROLL_DAMAGE)
-	return others > 0 or on_floor or on_wall()
+	return met > 0 or on_floor or on_wall()
 
 
 func end_roll() -> void:
 	crash()
 	weightless = false
 	velocity = flat(-velocity.normalized()) * BOUNCE
-	roll_time = 0.0
-	rising = false
 	doing = State.ROLL_TO_STAND
 
 
@@ -194,7 +185,6 @@ func getting_up() -> void:
 		animate_once(Anim.STANDING_UP)
 		return
 	if animation_over():
-		has_landed = true
 		act_normal = true
 		doing = State.CHASE
 
@@ -250,7 +240,6 @@ func leaping() -> void:
 	if not jump_started:
 		jump_started = true
 		was_in_air = false
-		attack_hit = false
 		animate_once(Anim.LEAPING)
 		if target != null:
 			velocity = flat(way_to(target).normalized()) * LEAP_SPEED + Vector3.UP * LEAP_RISE
@@ -258,11 +247,8 @@ func leaping() -> void:
 	if not on_floor:
 		was_in_air = true
 	if was_in_air and on_floor:
-		if not attack_hit:
-			attack_hit = true
-			hurt_target()
+		hurt_target()
 		jump_started = false
-		was_in_air = false
 		doing = State.CHASE
 
 

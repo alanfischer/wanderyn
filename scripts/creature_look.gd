@@ -1,6 +1,6 @@
 class_name CreatureLook
-## What the creatures' looks share in Godot (darkling_look.gd, golem_look.gd, soldier.gd, frog.gd): their
-## skins and their sounds.
+## What the creatures' looks share in Godot (darkling_look.gd, golem_look.gd, soldier_look.gd, frog.gd): their
+## skins; and their sounds, and the weapons'.
 
 const PAIN_SOUNDS := 5  # monster_pain1 to 5
 
@@ -25,16 +25,8 @@ static func skin(node: Node3D, skin_map: Dictionary, index: int) -> void:
 
 ## A sound from node, once.
 static func sound(node: Node3D, stream: AudioStream, volume_db: float = 0.0, max_distance: float = 20.0) -> void:
-	if stream == null:
-		return
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = stream
-	audio.volume_db = volume_db
-	audio.max_distance = max_distance
-	audio.bus = "SFX"
-	node.add_child(audio)
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	if stream:
+		AudioManager.play_at(node, stream, node.global_position, volume_db, max_distance)
 
 
 ## A monster's cry.

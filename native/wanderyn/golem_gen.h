@@ -62,12 +62,15 @@ template <typename Host> struct Golem : Host {
 	static constexpr real TURN_SPEED = Host::lit(5.0);
 	static constexpr vec EYES = vec::make(Host::lit(0.0), Host::lit(0.5), Host::lit(0.0)); // over its feet, to see and be seen by
 	static constexpr real HEALTH = Host::lit(40.0);
+	static constexpr real HEIGHT = Host::lit(4.0); // much taller than anyone else
+	static constexpr real RADIUS = Host::lit(0.4);
 	static constexpr real WALK_SPEED = Host::lit(1.75); // 14 of the original's units a second * 0.125
 	static constexpr real ATTACK_RANGE = Host::lit(10.0); // throws from this near
 	static constexpr real SPOT_RANGE = Host::lit(10.0); // roars when the target comes this near
 	static constexpr real THROW_AT = Host::lit(0.7); // the rock leaves its hand this far into the throw
 	static constexpr real THROW_COOLDOWN = Host::lit(2.0); // and the next no sooner than this
 	static constexpr real ROCK_SPEED = Host::lit(25.0); // 200 of the original's units a second * 0.125
+	static constexpr real ROCK_LIFE = Host::lit(5.0); // and it is gone, if it meets nothing
 	static constexpr real HAND_UP = Host::lit(2.5); // its hand as it throws: this far over its feet,
 	static constexpr real HAND_AHEAD = -Host::lit(1.0); // this far ahead of them
 	static constexpr real HAND_ASIDE = -Host::lit(0.5); // and this far along its +X
@@ -101,8 +104,8 @@ template <typename Host> struct Golem : Host {
 
 	// Hurt by whoever is attacking and touches it, but its own kind.
 	void feel_touches() {
-		int32_t others = this->touched();
-		for (int32_t i = 0; i < others; ++i) {
+		int32_t met = this->touched();
+		for (int32_t i = 0; i < met; ++i) {
 			node who = this->touched_at(i);
 			if (this->kind_of(who) != kind() && this->attacks(who)) {
 				take_damage(TOUCH_DAMAGE, who);

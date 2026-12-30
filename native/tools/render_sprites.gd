@@ -86,7 +86,7 @@ const SHEETS := [
 	{ "name": "Crossbow", "folder": "Props", "scene": "res://scenes/entities/crossbow.tscn", "above": 30.0,
 		"bold": true },
 	# The weapons in the player's hand, as the player sees them (player.gd's pickup_item and
-	# weapon.gd's equipped): from its camera, held and then swung or fired. A cell is the right
+	# weapon_look.gd's taken): from its camera, held and then swung or fired. A cell is the right
 	# end of the view, as tall as the view and as wide: the native builds draw it there, over
 	# everything but the HUD's text.
 	{ "name": "Heldsword", "folder": "Props", "scene": "res://scenes/entities/sword.tscn", "held": true,
@@ -198,9 +198,9 @@ func _render(s: Dictionary) -> Array:
 	var up := Vector3.UP # the camera's up, for a sheet seen from above
 	var centre := 0.0 # how far up the cell's middle is from the origin, along up
 	if held:
-		# player.gd's pickup_item and weapon.gd's equipped, from its camera (player.tscn's fov):
+		# player.gd's pickup_item and weapon_look.gd's taken, from its camera (player.tscn's fov):
 		# the cell is the square at the right end of a view HELD_ASPECT wide to 1 tall.
-		thing.position = Vector3(0.3, -0.3, -0.5)
+		thing.position = Weapon.HELD_AT
 		thing.rotation = Vector3(0, PI, 0)
 		thing.scale *= thing.get("equipped_scale") if "equipped_scale" in thing else 1.0
 		# A weapon that swings further left (the oar) has a bigger square, `reach` times the

@@ -1,0 +1,12 @@
+fire: launch 0.000 1.500 -0.100 at 0.000 0.000 -25.000; | flying
+tick: - | flying
+met: hurt struck 4.000 by Player; hurt by 4.000 by Player; burst; | spent
+met: - | spent
+tick: - | spent
+fire: launch 0.000 1.500 -0.100 at 0.000 0.000 -25.000; | flying
+met: hurt by 4.000 by Player; burst; | spent
+fire: launch 1.050 2.050 3.025 at 12.500 12.500 6.250; | flying
+tick: - | flying
+tick: vanish; | spent
+tick: - | spent
+met: - | spent

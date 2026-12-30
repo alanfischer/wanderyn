@@ -3,11 +3,11 @@
 // turning, speaking) and what the story sees of them; and its props, which stand where the map
 // puts them (the lifeboat and the weapons fall into place by physics, falling.h, as in the game), and
 // its fires (its wanderyn_effect fires, and each wall torch's own), which burn; and its
-// darklings and golem; and the player's oar, sword or crossbow (whose bolts fly here). What a soldier, a
-// darkling and the golem do is the game's own scripts (scripts/soldier.gd, darkling.gd, golem.gd, on creature.gd, as
-// the C++ in *_gen.h), each on the engine's actor (actor.h); here are who there is, for them to
-// see, and how each looks. Who picks up what, what a swing does and what a bolt does are the game's own rules
-// too (pickup_gen.h, weapon_gen.h, crossbow_gen.h), with their bodies here. All are drawn as sprites. The
+// darklings and golem; and the player's oar, sword or crossbow (whose bolts fly here). What they all do is the
+// game's own scripts, as the C++ in *_gen.h: a soldier, a darkling and the golem (scripts/soldier.gd, darkling.gd,
+// golem.gd, on creature.gd), each on the engine's actor (actor.h); a weapon and a bolt (scripts/weapon.gd, bolt.gd),
+// each on its thing (thing.h). Here are who there is, for them to
+// see, and how each looks. All are drawn as sprites. The
 // game's story_manager.gd and level_loader.gd do the rest in Godot; this is the same as
 // far as a demo needs. They are all bodies in the player's own world (walk_player.h's simulator), each moved by
 // pmove toward the velocity its script asks for, as in Godot (addons/lite/actor.gd): so they meet
@@ -21,8 +21,8 @@
 #include "actor.h"
 #include "anims.h"
 #include "angle.h"
+#include "bolt_gen.h"
 #include "caption.h"
-#include "crossbow_gen.h"
 #include "darkling_gen.h"
 #include "draw_list.h"
 #include "falling.h"
@@ -32,13 +32,13 @@
 #include "lines_gen.h"
 #include "map.h"
 #include "mover.h"
-#include "pickup_gen.h"
 #include "shots.h"
 #include "soldier_gen.h"
 #include "space.h"
 #include "vec.h"
 #include "sprites.h"
 #include "story.h"
+#include "thing.h"
 #include "walk_player.h"
 #include "weapon_gen.h"
 
@@ -46,7 +46,6 @@ namespace cast {
 
 using space::cos1024;
 using space::distance;
-using space::length;
 using space::metre;
 using space::mul;
 using space::sin1024;
@@ -98,74 +97,56 @@ struct prop {
 	int32_t pos[3] {}; // Q16 map units: where its origin stands
 	int yaw = 0; // 1024 to a turn: its sprite's row 0
 	bool shown = true;
-	const char * weapon = nullptr; // "Oar", "Sword" or "Crossbow": the player picks it up
-	int32_t damage = 0; // a weapon's blow, thousandths (sword.tscn's 2, oar.tscn's 1)
-	uint32_t swing_ms = 0; // how long a use lasts
-	bool shoots = false; // the crossbow: its blow is a bolt (troupe::fire)
-	int held_sheet = -1; // a weapon's, as the player holds it: on the screen
-	bool near = false; // the player within its reach, last step
 	bool burns = false; // a fire: its frames loop, each fire at its own place in them
 	bool swirl = false; // the portal's swirl: shown when the story says
 	int8_t body = -1; // troupe::bodies_'s, if physics moves it (a RigidBody3D in the game)
-
-	// The pickup brain's body (scripts/item.gd's): the player alone takes it, dropping what they
-	// held, and it never comes back.
-	troupe * world = nullptr;
-	int index = 0;
-	bool toucher_alive() const { return true; }
-	bool give();
-	int32_t respawn_time() const { return 0; }
-	void disappear() { shown = false; }
-	void reappear() { shown = true; }
-	pickup::brain<prop> grab;
 };
 constexpr int max_props = 48;
 // Of them that physics moves: a map's weapons and lifeboat, and the weapon carried in. The island has
 // the most, three. Kept few, as the add-in has their room in it.
 constexpr int max_falling = 4;
 
-// What the player can pick up and use (scenes/entities/oar.tscn, sword.tscn, crossbow.tscn): the
-// blow's harm, and how long a use lasts (the melee swing as before; the crossbow's fire animation).
-// And its sheet as the player holds it (render_sprites.gd's held weapons, drawn on the screen).
+// A weapon (scripts/weapon.gd): a prop, which physics moves till the player holds it.
+struct weapon_host : thing::thing<troupe, who> {
+	int prop = 0; // troupe::props_'s
+	int held_sheet = -1; // as the player holds it: on the screen
+
+	vec place() const;
+	void offer(who);
+	void taken();
+	void thrown(const vec & velocity);
+	void shoot(const vec & from, const vec & aim);
+	void swing() {}
+	void rest() {}
+	void thud() {}
+};
+using weapon_body = weapon::Weapon<weapon_host>;
+constexpr int max_weapons = max_falling;
+// By weapon.gd's Make: what the map calls each, and its sheet as the player holds it (render_sprites.gd's held weapons).
 struct weapon_kind {
 	const char * kind;
-	int32_t damage; // a blow's, thousandths; a shooter's is its shot's own (crossbow_brain.gd)
-	uint32_t swing_ms;
-	bool shoots;
 	const char * held;
+	bool frozen = false; // it stays where the map puts it till it has been held (its scene's freeze)
 };
-constexpr weapon_kind weapon_kinds[] = {
-	{ "Oar", 1000, 500, false, "Heldoar" },
-	{ "Sword", 2000, 500, false, "Heldsword" },
-	{ "Crossbow", 0, 483, true, "Heldbow" },
-};
+constexpr weapon_kind weapon_kinds[] = { { "Oar", "Heldoar" }, { "Sword", "Heldsword" }, { "Crossbow", "Heldbow", true } };
 
-// A crossbow bolt (scripts/bolt.gd's body here), or a rock the golem throws (golem.gd's): straight,
+// A crossbow bolt (scripts/bolt.gd), or a rock the golem throws (golem.gd's): straight,
 // with no gravity, until it meets the level or a body, or five seconds pass; then its burst (a
-// bolt's) or puff of smoke (a rock's) shows a while. What a bolt does is its brain's
-// (scripts/brains/crossbow_brain.gd); whom it can hurt, a number each, are the darklings, then the
-// soldiers, then the golem (troupe::target).
-struct bolt : shots::shot {
-	using real = int32_t; // the brain's: thousandths
+// bolt's) or puff of smoke (a rock's) shows a while.
+struct bolt_host : thing::thing<troupe, who>, shots::shot {
 	bool rock = false; // the golem's: it hurts nobody here (the game's player has no health)
-	bool golem_struck = false; // it met the golem's height, taller than its body (troupe::step_bolts)
-	troupe * world = nullptr;
-	crossbow::brain<bolt, vec> mind; // a bolt's
 
+	vec place() const { return vec::of(pos); }
 	void launch(const vec & from, const vec & velocity) {
 		from.onto(pos);
 		velocity.onto(vel);
 	}
-	int32_t targets() const;
-	bool target_here(int32_t i) const;
-	vec target_at(int32_t i) const;
-	bool struck(int32_t i) const;
-	void hurt(int32_t i, real damage);
 	void vanish() { flying = false; }
-	void explode(const vec &) {} // shots.h shows its burst
+	void burst_open() {} // shots.h shows its burst
 };
+using bolt_body = bolt::Bolt<bolt_host>;
 constexpr int max_bolts = 8;
-constexpr uint32_t rock_life_ms = 5000, burst_ms = 400, smoke_ms = 750;
+constexpr uint32_t burst_ms = 400, smoke_ms = 750;
 
 // A wall torch's fire, from the torch's origin (scenes/entities/torch.tscn's Flame): up, and out
 // along the torch's +Z (its sprite's row 0), in Q16 map units.
@@ -242,8 +223,6 @@ struct darkling_host : actor::actor<troupe, who, darkling_look> {
 	who named; // who the map says it goes for first
 
 	who first_target() const { return here(named) ? named : who {}; }
-	int32_t prey() const { return story::actors; }
-	who prey_at(int32_t i) const { return here(who::of(i)) ? who::of(i) : who {}; }
 	void become_meteor() {}
 	void crash() {}
 	void swing() {}
@@ -270,8 +249,8 @@ struct golem_host : actor::actor<troupe, who, golem_look> {
 	void died() {}
 };
 using golem_body = golem::Golem<golem_host>;
-// Its height for a bolt (its capsule's 4 m, 0.4 m round).
-constexpr int32_t golem_height = metre * 4, golem_half = metre * 2 / 5;
+// Its size for a bolt.
+constexpr int32_t golem_height = vec::make(golem_body::HEIGHT, 0, 0).x, golem_half = vec::make(golem_body::RADIUS, 0, 0).x;
 
 class troupe {
 	// f of whoever w is, one of the cast (not the player).
@@ -314,6 +293,16 @@ public:
 		if (w.n > story::PLAYER)
 			with(w, [&](auto & a) { return a.take_damage(amount, by); });
 	}
+	// The actors (onlooker.h's): the darklings, the soldiers and the golem.
+	int32_t others() const { return num_darklings_ + num_soldiers + 1; }
+	who other(int32_t i) const {
+		return who::of(i < num_darklings_                  ? who::first_darkling + i
+		               : i < num_darklings_ + num_soldiers ? story::BOB + i - num_darklings_
+		                                                   : who::the_golem);
+	}
+	bool in_open(who w) const {
+		return w.n > story::PLAYER && here(w) && with(w, [](const auto & a) { return a.solid; });
+	}
 	int touching(who me, who * out, int most) const {
 		const vec feet = place_of(me);
 		int n = 0;
@@ -353,13 +342,10 @@ public:
 		num_darklings_ = 0;
 		golem_ = golem_body {};
 		has_swirl_ = false;
+		num_weapons_ = 0;
 		held_ = -1;
-		swing_ms_ = 0;
-		for (bolt & b : bolts_)
-			b = bolt {};
-		blade_.world = this;
-		blow_ = weapon::brain<blade> {};
-		blow_.body = &blade_;
+		for (bolt_body & b : bolts_)
+			b = bolt_body {};
 		floor_.enter(blob);
 		int n;
 		const map::entity * entities = map::entities(blob, n);
@@ -412,17 +398,17 @@ public:
 				num_props_++;
 				memcpy(p.pos, e.pos, sizeof p.pos);
 				p.yaw = yaw;
-				arm(p, what.word());
+				const int weapon = arm(p, what.word());
 				if (what.is("Torch")) {
 					const int32_t at[3] = { p.pos[0] + mul(torch_fire_out, way_x(yaw)), p.pos[1] + torch_fire_up,
 					                        p.pos[2] + mul(torch_fire_out, way_z(yaw)) };
 					add_fire("Torchfire", at);
 				}
 				// What physics moves starts half a metre up and drops into place (level_loader.gd's
-				// _spawn), but the crossbow, which is frozen (crossbow.tscn) till it has been held.
+				// _spawn), but a frozen weapon.
 				if (what.is("Lifeboat"))
 					let_fall(p, falling::half, 3); // its keel at its origin; lifeboat.tscn's linear_damp
-				if (p.body >= 0 && !what.is("Crossbow")) {
+				if (p.body >= 0 && (weapon < 0 || !kind_of(weapons_[weapon]).frozen)) {
 					p.pos[1] += metre / 2;
 					bodies_[p.body].put(p.pos, {});
 				}
@@ -439,24 +425,18 @@ public:
 		prop & p = props_[num_props_];
 		p = prop {};
 		p.sheet = sprites::sheet_of(kind);
-		arm(p, kind);
-		if (!p.weapon)
+		held_ = arm(p, kind);
+		if (held_ < 0)
 			return;
 		num_props_++;
-		p.grab.taken();
-		held_ = p.index;
+		weapons_[held_].take(who::of(story::PLAYER));
 	}
 
 	// The player uses what they hold (scripts/weapon.gd's use()), from eye looking yaw and pitch
-	// (1024 to a turn, as the camera's): the oar or the sword hurts every darkling within reach of
-	// their chest; the crossbow fires a bolt that way. Nothing while the last use lasts, or with
-	// nothing held.
+	// (1024 to a turn, as the camera's).
 	void swing(const int32_t eye[3], int yaw, int pitch) {
-		memcpy(aim_eye_, eye, sizeof aim_eye_);
-		aim_yaw_ = yaw;
-		aim_pitch_ = pitch;
 		if (held_ >= 0 && facts_)
-			blow_.use();
+			weapons_[held_].use(vec::of(eye), vec::ahead(yaw, pitch));
 	}
 
 	// What the golem is doing (golem::State_names), and its health in
@@ -492,12 +472,12 @@ public:
 			mix3(at(d.global_position)), mix(d.yaw), mix(d.there), mix(d.doing), mix(d.health), mix(d.anim_ms);
 		}
 		mix3(at(golem_.global_position)), mix(golem_.yaw), mix(golem_.doing), mix(golem_.health);
-		for (const bolt & b : bolts_)
+		for (const bolt_body & b : bolts_)
 			mix3(b.pos), mix(b.flying), mix(b.age_ms);
 		for (int i = 0; i < num_props_; i++)
 			if (props_[i].body >= 0)
 				mix3(props_[i].pos), mix(props_[i].shown);
-		mix(held_), mix(swing_ms_), mix(dice_.seed), mix(clock_ms_);
+		mix(held_), mix(held_ < 0 ? 0 : weapons_[held_].use_left), mix(dice_.seed), mix(clock_ms_);
 		return h;
 	}
 	// The nearest live darkling (shown) or golem within reach map units across the ground that an
@@ -535,15 +515,15 @@ public:
 	}
 	// Where a weapon of this kind lies, not yet taken, into out; false if none. For the simulator.
 	bool weapon_at(const char * kind, int32_t out[3]) const {
-		for (int i = 0; i < num_props_; i++)
-			if (props_[i].weapon && props_[i].shown && i != held_ && strcmp(props_[i].weapon, kind) == 0) {
-				memcpy(out, props_[i].pos, 3 * sizeof(int32_t));
+		for (int i = 0; i < num_weapons_; i++)
+			if (!weapons_[i].held && strcmp(kind_of(weapons_[i]).kind, kind) == 0) {
+				weapons_[i].place().onto(out);
 				return true;
 			}
 		return false;
 	}
 	// What the player holds ("Oar", "Sword"), or null.
-	const char * held_name() const { return held_ < 0 ? nullptr : props_[held_].weapon; }
+	const char * held_name() const { return held_ < 0 ? nullptr : kind_of(weapons_[held_]).kind; }
 
 	// Anything to draw: the renderer then keeps depth even without ground (render.h's keep_depth).
 	bool has_sprites() const {
@@ -612,22 +592,15 @@ public:
 	// point is. Where each was before it is kept, for visible() to draw them between.
 	void step(uint32_t dt_ms, const story::facts<int32_t> & f) {
 		each_body([](auto & a) { a.was = a.global_position; });
-		for (bolt & b : bolts_)
+		for (bolt_body & b : bolts_)
 			memcpy(b.was, b.pos, sizeof b.was);
 		clock_ms_ += dt_ms;
 		facts_ = &f;
 		if (world_ && world_gen_ != world_made_) // the world is new: everyone's body in it again
 			embody();
-		if (swing_ms_) {
-			swing_ms_ = swing_ms_ > dt_ms ? swing_ms_ - dt_ms : 0;
-			if (!swing_ms_)
-				blow_.finished();
-		}
-		for (int i = 0; i < num_props_; i++)
-			if (props_[i].weapon)
-				props_[i].grab.think(static_cast<int32_t>(dt_ms));
 		step_falling(dt_ms);
-		pick_up();
+		for (int i = 0; i < num_weapons_; i++)
+			weapons_[i].tick(static_cast<int32_t>(dt_ms));
 		for (int i = 0; i < num_darklings_; i++)
 			if (darklings_[i].there)
 				actor::tick(darklings_[i], dt_ms);
@@ -642,7 +615,7 @@ public:
 				continue;
 			s.speak_ms = s.speak_ms > dt_ms ? s.speak_ms - dt_ms : 0;
 			// Walking plays the run slower, as far as the feet go.
-			actor::tick(s, dt_ms, s.anim == soldier::WALKING ? dt_ms * 13 / 38 : dt_ms);
+			actor::tick(s, dt_ms, s.anim == soldier::WALKING ? dt_ms * soldier_body::WALK_SPEED / soldier_body::RUN_SPEED : dt_ms);
 		}
 	}
 
@@ -660,35 +633,19 @@ public:
 	// between where it was and where it is.
 	int visible(const int32_t eye[3], int32_t a, sprites::item * out) const {
 		sprites::draw_list<max_bodies> list(eye);
-		for (int a = story::BOB; a < story::actors; a++) {
-			const soldier_body & s = cast_[a];
-			if (!s.there || s.sheet < 0)
-				continue;
+		each_body([&](const auto & b) {
+			if (!b.there || !b.visible || b.sheet < 0)
+				return;
 			int32_t pos[3];
-			space::between(at(s.was), at(s.global_position), a, pos);
-			if (!s.is_dead) {
-				list.add(s.sheet, [&] { return s.column(); }, s.yaw >> 8, pos);
-				continue;
+			space::between(at(b.was), at(b.global_position), a, pos);
+			if (b.is_dead && kind_of(b.me) == soldier::SOLDIER) {
+				// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
+				const int z_yaw = ((b.yaw >> 8) - model_facing) & 1023;
+				pos[0] += mul(soldier_fall_forward, way_x(z_yaw));
+				pos[2] += mul(soldier_fall_forward, way_z(z_yaw));
 			}
-			// Fallen: forward along his +Z, which faces his yaw less a quarter turn (model_facing).
-			const int z_yaw = ((s.yaw >> 8) - model_facing) & 1023;
-			const int32_t fell[3] = { pos[0] + mul(soldier_fall_forward, way_x(z_yaw)), pos[1],
-				                      pos[2] + mul(soldier_fall_forward, way_z(z_yaw)) };
-			list.add(s.sheet, [&] { return s.column(); }, s.yaw >> 8, fell);
-		}
-		for (int i = 0; i < num_darklings_; i++) {
-			const darkling_body & d = darklings_[i];
-			if (d.there && d.visible && d.sheet >= 0) {
-				int32_t pos[3];
-				space::between(at(d.was), at(d.global_position), a, pos);
-				list.add(d.sheet, [&] { return d.column(); }, d.yaw >> 8, pos);
-			}
-		}
-		if (golem_.there && golem_.sheet >= 0) {
-			int32_t pos[3];
-			space::between(at(golem_.was), at(golem_.global_position), a, pos);
-			list.add(golem_.sheet, [&] { return golem_.column(); }, golem_.yaw >> 8, pos);
-		}
+			list.add(b.sheet, [&] { return b.column(); }, b.yaw >> 8, pos);
+		});
 		for (int i = 0; i < num_props_; i++) {
 			const auto & p = props_[i];
 			if (!p.shown)
@@ -706,7 +663,7 @@ public:
 		auto spot = [&](const int32_t * pos, int32_t radius, uint16_t colour, bool glow = false, int level = 256) {
 			out[n++] = sprites::spot_item(pos, radius, colour, glow, level);
 		};
-		for (const bolt & bt : bolts_) {
+		for (const bolt_body & bt : bolts_) {
 			if (!bt.flying && !bt.burst)
 				continue;
 			shots::shot b = bt;
@@ -738,13 +695,13 @@ public:
 				spot(b.pos, metre * 3 / 10 + mul(metre / 2, grown << 6), 0x8242, true, 256 - grown);
 			}
 		}
-		if (held_ >= 0 && props_[held_].held_sheet >= 0) {
-			const prop & p = props_[held_];
+		if (held_ >= 0 && weapons_[held_].held_sheet >= 0) {
+			const weapon_body & w = weapons_[held_];
 			sprites::item & o = out[n++];
 			o = sprites::item {};
-			o.sheet = static_cast<int16_t>(p.held_sheet);
-			o.column = static_cast<int16_t>(swing_ms_ ? sprites::column_through(p.held_sheet, anims::attack, p.swing_ms - swing_ms_, p.swing_ms)
-			                                          : sprites::column_of(p.held_sheet, anims::idle, 0));
+			o.sheet = static_cast<int16_t>(w.held_sheet);
+			o.column = static_cast<int16_t>(w.use_left > 0 ? sprites::column_through(w.held_sheet, anims::attack, w.use_time - w.use_left, w.use_time)
+			                                               : sprites::column_of(w.held_sheet, anims::idle, 0));
 		}
 		return n;
 	}
@@ -782,7 +739,7 @@ public:
 
 private:
 	friend struct golem_host;
-	friend struct bolt;
+	friend struct weapon_host;
 	soldier_body cast_[story::actors];
 	prop props_[max_props];
 	int num_props_ = 0;
@@ -795,76 +752,41 @@ private:
 	int32_t swirl_[3] {}; // the portal's swirl (wanderyn_effect type 3): the story's portal point
 	bool has_swirl_ = false;
 	const story::facts<int32_t> * facts_ = nullptr; // this step's: where the player is
-	int held_ = -1; // the prop the player holds
-	uint32_t swing_ms_ = 0;
-	// The weapon brain's body (scripts/weapon.gd's): the swing lasts its time, and the blow hurts
-	// every darkling within reach of the player's chest.
-	struct blade {
-		troupe * world = nullptr;
-		void swing() { world->swing_ms_ = world->props_[world->held_].swing_ms; }
-		void strike() { world->props_[world->held_].shoots ? world->fire() : world->strike(); }
-	};
-	friend struct blade;
-	friend struct prop;
-	blade blade_;
-	weapon::brain<blade> blow_;
+	weapon_body weapons_[max_weapons];
+	int num_weapons_ = 0;
+	int held_ = -1; // which of them the player holds
 	space::dice dice_; // the darklings'
 	walk_player::player_world * world_ = nullptr; // the player's (use_world), null till given
 	uint32_t world_gen_ = 0, world_made_ = UINT32_MAX; // its making now, and when we last embodied
 
-	bolt bolts_[max_bolts];
-	int32_t aim_eye_[3] {}; // where the last use looked from, and which way
-	int aim_yaw_ = 0, aim_pitch_ = 0;
-	static constexpr int32_t weapon_reach = metre * 3 / 2; // scripts/weapon.gd's attack_range
-	static constexpr int32_t pickup_reach = metre * 13 / 10; // item.gd's 1 m, to the player's side
+	bolt_body bolts_[max_bolts];
 	// The player's origin is the middle of its box: its feet are half the box's 72 units under.
-	static constexpr int32_t player_half = 36 << 16;
-	static constexpr int32_t player_chest_up = metre * 3 / 2 - player_half; // weapon.gd: feet + 1.5 m
+	static constexpr int32_t player_half = mover::body_feet;
 	// Two bodies this near across the ground touch: their boxes (hull 1's, 0.8 m across) meet at
 	// 0.8 m side on and 1.13 m corner on.
 	static constexpr int32_t touch = metre * 6 / 5;
 
-	// The oar and the sword: picked up as the player comes within reach (item.gd's area), what
-	// they held dropped at their feet.
-	void pick_up() {
-		const int32_t * o = facts_->pos[story::PLAYER];
-		for (int i = 0; i < num_props_; i++) {
-			prop & p = props_[i];
-			const bool near = p.weapon && distance(o, p.pos, true) < pickup_reach &&
-			                  o[1] - player_half - p.pos[1] < 2 * metre && p.pos[1] - o[1] < 2 * metre;
-			if (near && !p.near) // coming into its reach (item.gd's body_entered)
-				p.grab.touched();
-			p.near = near;
-		}
-	}
+	static const weapon_kind & kind_of(const weapon_body & w) { return weapon_kinds[static_cast<int>(w.make)]; }
 
-	// The player holds prop i (prop::give, the pickup brain's), throwing what they held forward
-	// from where it was held (player.gd's drop_item), within its reach already.
-	void hold(int i) {
+	// The player holds w, throwing what they held forward (player.gd's pickup_item and drop_item).
+	void hold(weapon_body & w) {
 		if (held_ >= 0) {
-			prop & was = props_[held_];
-			was.shown = true;
-			was.near = true;
-			was.grab.dropped();
-			// As player.gd holds it: 0.3 m to the right of the eye, 0.3 m under it and 0.5 m ahead,
-			// or as far that way as there is room.
+			prop & was = props_[weapons_[held_].prop];
+			// From where they hold it, or as far that way from the eye as there is room.
+			constexpr vec from = weapon_body::HELD_AT;
 			const int32_t fx = way_x(player_yaw_), fz = way_z(player_yaw_); // its right: (-fz, fx)
 			const int32_t * o = facts_->pos[story::PLAYER];
 			const int32_t eye[3] = { o[0], o[1] + (pmove::eye_above_origin << 16), o[2] };
-			was.pos[0] = eye[0] + mul(metre / 2, fx) - mul(metre * 3 / 10, fz);
-			was.pos[1] = eye[1] - metre * 3 / 10;
-			was.pos[2] = eye[2] + mul(metre / 2, fz) + mul(metre * 3 / 10, fx);
+			was.pos[0] = eye[0] + mul(-from.z, fx) - mul(from.x, fz);
+			was.pos[1] = eye[1] + from.y;
+			was.pos[2] = eye[2] + mul(-from.z, fz) + mul(from.x, fx);
 			if (world_)
 				mover::probe_level(*world_, eye, was.pos);
 			was.yaw = player_yaw_;
-			using falling::F;
-			const F speed = F::from_int(5);
-			if (was.body >= 0) // way_x and way_z are Q14
-				bodies_[was.body].put(was.pos, { speed * F::from_raw(fx * 4), F {}, speed * F::from_raw(fz * 4) });
+			weapons_[held_].let_go(vec::ahead(player_yaw_));
 		}
-		held_ = i;
-		if (props_[i].body >= 0)
-			bodies_[props_[i].body].hold();
+		held_ = static_cast<int>(&w - weapons_);
+		w.take(player());
 	}
 
 	// What physics moves of the props, a tick on. In water it floats where it went in: the game's
@@ -887,48 +809,26 @@ private:
 		}
 	}
 
-	// The blow of what the player holds (scripts/weapon.gd's _do_attack): every darkling within
-	// reach of their chest is hurt.
-	void strike() {
-		const int32_t damage = props_[held_].damage;
-		int32_t chest[3];
-		memcpy(chest, facts_->pos[story::PLAYER], sizeof chest);
-		chest[1] += player_chest_up;
-		for (int i = 0; i < num_darklings_; i++) {
-			darkling_body & d = darklings_[i];
-			if (d.there && d.visible && distance(chest, centre_of(d), false) < weapon_reach)
-				d.take_damage(damage, player());
-		}
-		if (golem_.there && distance(chest, centre_of(golem_), false) < weapon_reach)
-			golem_.take_damage(damage, player());
-	}
-
-	// Three quarters of a metre up someone (weapon.gd's creature_center).
-	template <class A> static at centre_of(const A & a) { return vec { a.global_position.x, a.global_position.y + metre * 3 / 4, a.global_position.z }; }
-
-	// The crossbow's shot: a bolt from the eye, along the look.
-	void fire() {
-		const int32_t across = cos1024(aim_pitch_);
-		bolt & b = shots::free_of(bolts_);
+	// The crossbow's shot.
+	void shoot(const vec & from, const vec & aim) {
+		bolt_body & b = shots::free_of(bolts_);
 		b.world = this;
-		b.mind.body = &b;
-		b.mind.fire(vec::of(aim_eye_), { mul(metre, mul(across, way_x(aim_yaw_))), mul(metre, sin1024(aim_pitch_)),
-		                                        mul(metre, mul(across, way_z(aim_yaw_))) });
+		b.fire(from, aim, player());
 	}
 
 	// The golem's rock (golem.gd's launch_rock).
 	void launch_rock(const vec & from, const vec & velocity) {
-		bolt & b = shots::free_of(bolts_);
+		bolt_body & b = shots::free_of(bolts_);
 		b.rock = true;
-		from.onto(b.pos);
-		velocity.onto(b.vel);
+		b.launch(from, velocity);
 	}
 
 	// Each bolt or rock flies on, stopped by the first thing it meets, the level or a body: a
 	// bolt's trace leaves the player out (the player's world), a rock's the golem (its own); and a
 	// bolt meets the golem's whole height, taller than its body's box.
 	void step_bolts(uint32_t dt_ms) {
-		for (bolt & b : bolts_) {
+		for (bolt_body & b : bolts_) {
+			bool golem_struck = false;
 			auto meets_golem = [&](const int32_t from[3], int32_t to[3]) {
 				if (b.rock || !golem_.there || golem_.is_dead)
 					return false;
@@ -936,37 +836,43 @@ private:
 				constexpr int32_t slack = 2 << 16; // a little wider than its body, which may have stopped the trace
 				const int32_t lo[3] = { g.x - golem_half - slack, g.y - slack, g.z - golem_half - slack };
 				const int32_t hi[3] = { g.x + golem_half + slack, g.y + golem_height + slack, g.z + golem_half + slack };
-				return b.golem_struck = space::segment_box(from, to, lo, hi, to);
+				return golem_struck = space::segment_box(from, to, lo, hi, to);
 			};
 			walk_player::player_world * const through = !b.rock ? world_ : golem_.physical.in ? &golem_.physical.world : nullptr;
-			// A bolt's life is its brain's.
-			const bool met = shots::step(b, dt_ms, b.rock ? rock_life_ms : UINT32_MAX, b.rock ? smoke_ms : burst_ms, through, meets_golem);
+			// A bolt's life is its script's.
+			const bool met = shots::step(b, dt_ms, b.rock ? static_cast<uint32_t>(golem_body::ROCK_LIFE) : UINT32_MAX, b.rock ? smoke_ms : burst_ms, through, meets_golem);
 			if (b.rock)
 				continue;
 			if (met)
-				b.mind.met(vec::of(b.pos));
-			else if (b.flying)
-				b.mind.think(static_cast<int32_t>(dt_ms));
+				b.met(golem_struck ? who::of(who::the_golem) : struck_by(b));
+			else
+				b.tick(static_cast<int32_t>(dt_ms));
 		}
 	}
 
-	// Whom a bolt can hurt (bolt::targets), target i: a darkling, a soldier or, neither, the golem,
-	// whose roar may turn a blow.
-	int targets() const { return num_darklings_ + num_soldiers + 1; }
-	who target(int i) const {
-		return who::of(i < num_darklings_                  ? who::first_darkling + i
-		               : i < num_darklings_ + num_soldiers ? story::BOB + i - num_darklings_
-		                                                   : who::the_golem);
+	// Whom a bolt stopped at, or nobody: each body is a box over its feet (mover.h's), so the one whose box it
+	// is.
+	who struck_by(const bolt_body & b) const {
+		constexpr int32_t half = 16 << 16, height = 2 * mover::body_feet, slack = 2 << 16; // hull 1's box
+		for (int32_t i = 0; i < others(); i++) {
+			const vec feet = place_of(other(i));
+			if (within(b.pos[0] - feet.x, half + slack) && within(b.pos[2] - feet.z, half + slack) &&
+			    b.pos[1] > feet.y - slack && b.pos[1] < feet.y + height + slack && in_open(other(i)))
+				return other(i);
+		}
+		return {};
 	}
 	static constexpr int num_soldiers = story::actors - story::BOB;
 
 	// f of each of the cast.
-	template <class F> void each_body(F f) {
+	template <class F> void each_body(F f) { each_body(*this, f); }
+	template <class F> void each_body(F f) const { each_body(*this, f); }
+	template <class Troupe, class F> static void each_body(Troupe & t, F f) {
 		for (int a = story::BOB; a < story::actors; a++)
-			f(cast_[a]);
-		for (int i = 0; i < num_darklings_; i++)
-			f(darklings_[i]);
-		f(golem_);
+			f(t.cast_[a]);
+		for (int i = 0; i < t.num_darklings_; i++)
+			f(t.darklings_[i]);
+		f(t.golem_);
 	}
 	// f(who, their feet) of everyone standing in the world but me, the player first, while it says true; false if it
 	// didn't of someone.
@@ -1012,22 +918,22 @@ private:
 		return strcmp(name, "Bob") == 0 ? story::BOB : strcmp(name, "Jeff") == 0 ? story::JEFF
 		     : strcmp(name, "Fred") == 0 ? story::FRED : story::nobody;
 	}
-	// Prop p, one of props_, as the kind of thing it is: a weapon's blow and held sheet, and
-	// its pickup brain.
-	void arm(prop & p, const char * kind) {
-		for (const weapon_kind & w : weapon_kinds)
-			if (strcmp(kind, w.kind) == 0) {
-				p.weapon = w.kind;
-				p.damage = w.damage;
-				p.swing_ms = w.swing_ms;
-				p.shoots = w.shoots;
-				p.held_sheet = sprites::sheet_of(w.held);
-			}
-		p.world = this;
-		p.index = static_cast<int>(&p - props_);
-		p.grab.body = &p;
-		if (p.weapon)
-			let_fall(p, 0, 2); // its box about its origin; item.gd's linear_damp
+	// Prop p, one of props_, as a weapon, if it is of that kind: which of weapons_, or -1.
+	int arm(prop & p, const char * kind) {
+		for (const weapon_kind & k : weapon_kinds) {
+			if (strcmp(kind, k.kind) != 0 || num_weapons_ == max_weapons)
+				continue;
+			weapon_body & w = weapons_[num_weapons_];
+			w = weapon_body {};
+			w.world = this;
+			w.prop = static_cast<int>(&p - props_);
+			w.make = static_cast<weapon::Make>(&k - weapon_kinds);
+			w.held_sheet = sprites::sheet_of(k.held);
+			w.start();
+			let_fall(p, 0, weapon_body::DAMP / 1000); // its box about its origin
+			return num_weapons_++;
+		}
+		return -1;
 	}
 	// Physics moves p from now on, once it is put somewhere (falling::body's make).
 	void let_fall(prop & p, int32_t up, int damp) {
@@ -1050,37 +956,30 @@ private:
 	}
 };
 
-inline bool prop::give() {
-	world->hold(index);
-	return true;
-}
-
 inline void golem_host::launch_rock(const vec & from, const vec & velocity) { world->launch_rock(from, velocity); }
 
-// A bolt's body, as scripts/bolt.gd's functions of the same names.
+// A weapon's body, as scripts/weapon_look.gd's functions of the same names.
 
-inline int32_t bolt::targets() const { return world->targets(); }
+inline vec weapon_host::place() const { return vec::of(world->props_[prop].pos); }
 
-// There, alive, and in the open.
-inline bool bolt::target_here(int32_t i) const {
-	const who w = world->target(i);
-	return world->here(w) && world->with(w, [](const auto & a) { return a.solid; });
+inline void weapon_host::offer(who) { world->hold(static_cast<weapon_body &>(*this)); }
+
+inline void weapon_host::taken() {
+	cast::prop & p = world->props_[prop];
+	p.shown = false;
+	if (p.body >= 0)
+		world->bodies_[p.body].hold();
 }
 
-inline vec bolt::target_at(int32_t i) const { return world->place_of(world->target(i)); }
-
-// Each body is a box over its feet (mover.h's), so the one whose box the bolt stopped at is the
-// one it struck; the golem, struck when the bolt met its height.
-inline bool bolt::struck(int32_t i) const {
-	const who w = world->target(i);
-	if (w.n == who::the_golem)
-		return golem_struck;
-	const vec feet = world->place_of(w);
-	constexpr int32_t half = 16 << 16, height = 72 << 16, slack = 2 << 16; // hull 1's box
-	return pos[0] - feet.x < half + slack && feet.x - pos[0] < half + slack && pos[2] - feet.z < half + slack &&
-	       feet.z - pos[2] < half + slack && pos[1] > feet.y - slack && pos[1] < feet.y + height + slack;
+inline void weapon_host::thrown(const vec & velocity) {
+	cast::prop & p = world->props_[prop];
+	p.shown = true;
+	using falling::F;
+	const F v[3] = { F::from_raw(velocity.x), F::from_raw(velocity.y), F::from_raw(velocity.z) };
+	if (p.body >= 0)
+		world->bodies_[p.body].put(p.pos, lite_world::to_metres(v));
 }
 
-inline void bolt::hurt(int32_t i, real damage) { world->hurt(world->target(i), damage, world->player()); }
+inline void weapon_host::shoot(const vec & from, const vec & aim) { world->shoot(from, aim); }
 
 } // namespace cast

@@ -17,3 +17,4 @@
 *(.text._ZN5mover4park*)
 *(.text.*mover4moveI*)
 *(.text.*9to_metres*)
+*(.text.*each_other*)

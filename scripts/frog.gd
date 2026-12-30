@@ -5,7 +5,6 @@ class_name Frog
 enum State { IDLE, HOP }
 
 var current_state: State = State.IDLE
-var idle_timer: float = 0.0
 
 
 func _init() -> void:
@@ -39,34 +38,31 @@ func died() -> void:
 	pass
 
 
-func think(delta: float) -> void:
+func think(_delta: float) -> void:
 	match current_state:
 		State.IDLE:
-			_idle_behavior(delta)
+			_idle_behavior()
 		State.HOP:
-			_hop_behavior(delta)
+			_hop_behavior()
 
 
-func _idle_behavior(delta: float) -> void:
+func _idle_behavior() -> void:
 	velocity.x = 0
 	velocity.z = 0
 
 	play_animation("frogIdle")
-
-	idle_timer += delta
 
 	# Randomly hop
 	if randf() < 0.01:  # ~1% chance per frame
 		_start_hop()
 
 
-func _hop_behavior(_delta: float) -> void:
+func _hop_behavior() -> void:
 	play_animation("frogHop", false)
 
 	# Check if landed
 	if on_floor and velocity.y <= 0:
 		current_state = State.IDLE
-		idle_timer = 0.0
 
 
 func _start_hop() -> void:
