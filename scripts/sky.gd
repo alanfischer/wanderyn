@@ -172,6 +172,12 @@ func _setup_sky() -> void:
 		# Two here as well: what the other two cost pays for the smooth edges (scripts/frame_budget.gd).
 		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun_light.directional_shadow_split_1 = 0.2
+	if _in_srgb():
+		# That renderer takes no softness from the sun's size, only from this filter: below HIGH it is
+		# one sample (VERY_LOW) or five, and the shadow map's texels show as steps. It samples both
+		# cascades at every pixel whether or not they blend, so blending them costs next to nothing.
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+		sun_light.directional_shadow_blend_splits = true
 	sun_light.light_angular_distance = 1.0  # Soft sun shadows
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # Overcast draws its own sun
 	# The maps (goldsrc-godot draws them on layer 2) have the sun in their lightmaps already, unless

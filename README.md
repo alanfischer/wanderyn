@@ -67,7 +67,9 @@ That renderer lights in sRGB rather than linear, so some things are set for it a
   brighter (`PLAIN_MOON_LIGHT`, `PLAIN_NIGHT_AMBIENT`), and the maps take less of the day's sun
   (`PLAIN_MAP_SUN`);
 - it has no temporal smoothing, so on a computer it draws with 2x multisampling
-  (`scripts/frame_budget.gd`), paid for by two shadow cascades rather than four.
+  (`scripts/frame_budget.gd`), paid for by two shadow cascades rather than four;
+- it takes no softness from the sun's size, so there `scripts/sky.gd` asks for the 13-sample shadow
+  filter and blends the cascades, on phones too, or the shadows' edges come out in steps.
 
 Before the export, `web/build.sh` runs `tools/bake_level.gd`, which works out where rain stops on the
 island and where its grass and stones lie, and saves both beside the scene, out of git: in the
