@@ -295,6 +295,7 @@ func _render(s: Dictionary) -> Array:
 func _render_fire(s: Dictionary) -> Array:
 	var flame: Node3D = (load("res://scripts/flame.gd") as GDScript).new()
 	flame.setup({ "type": str(s["fire"]) })
+	flame.sprites = true
 	flame.sparks = false
 	flame.sound = false
 	viewport.add_child(flame)

@@ -47,8 +47,8 @@ Godot's Compatibility renderer, so the volumetric fog of Forward+ is not there.
 
 A phone or tablet draws less (`scripts/quality.gd`): the 3D at no more than 720 pixels high, scaled
 up to the screen (`scripts/frame_budget.gd`), two shadow cascades over 50 m rather than four over
-100, no glow, half the grass drawn to 60% of the distance, fires without shadows, and the terrain's
-and models' coarser levels of detail sooner. Add
+100, no glow, half the grass drawn to 60% of the distance, fires without shadows and drawn in fewer
+steps, and the terrain's and models' coarser levels of detail sooner. Add
 `?quality=low` or `?quality=high` to the page's address to choose either way, and `?fps` to see the
 frame rate and the 3D's resolution in the corner.
 
@@ -69,7 +69,9 @@ That renderer lights in sRGB rather than linear, so some things are set for it a
 - it has no temporal smoothing, so on a computer it draws with 2x multisampling
   (`scripts/frame_budget.gd`), paid for by two shadow cascades rather than four;
 - it takes no softness from the sun's size, so there `scripts/sky.gd` asks for the 13-sample shadow
-  filter and blends the cascades, on phones too, or the shadows' edges come out in steps.
+  filter and blends the cascades, on phones too, or the shadows' edges come out in steps;
+- it has no decals, so the charring under the big fires (`scripts/scorch.gd`) is a copy of the level's
+  own triangles there, drawn over them.
 
 Before the export, `web/build.sh` runs `tools/bake_level.gd`, which works out where rain stops on the
 island and where its grass and stones lie, and saves both beside the scene, out of git: in the
