@@ -464,6 +464,11 @@ def create_gltf(xmsh_data: dict, output_path: Path, texture_dir: Optional[Path] 
                         has_alpha = True
                         print(f"  Combined {texture_file} + {alpha_path.name} -> {png_name}")
 
+                # Put the texture beside the model, which names it
+                beside = output_path.parent / final_texture_name
+                if not beside.exists():
+                    shutil.copy2(tex_path, beside)
+
                 # Add image reference
                 img_index = len(gltf["images"])
                 gltf["images"].append({"uri": final_texture_name})
@@ -809,16 +814,6 @@ def convert_batch(input_dir: Path, output_dir: Path, texture_dir: Optional[Path]
 
         # Use provided texture_dir or fall back to model's parent directory
         tex_dir = texture_dir if texture_dir else xmsh_file.parent
-
-        # Copy textures from texture directory
-        for tex_file in tex_dir.glob('*.bmp'):
-            tex_dest = output_path.parent / tex_file.name
-            if not tex_dest.exists():
-                shutil.copy2(tex_file, tex_dest)
-        for tex_file in tex_dir.glob('*.BMP'):
-            tex_dest = output_path.parent / tex_file.name
-            if not tex_dest.exists():
-                shutil.copy2(tex_file, tex_dest)
 
         try:
             convert_single(xmsh_file, output_path, tex_dir)

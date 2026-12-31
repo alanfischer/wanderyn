@@ -38,8 +38,12 @@ const SKINS := {
 	],
 }
 
+## Each leg's hip, knee and ankle.
+const LEGS := [["Bip01 L Leg", "Bip01 L Leg1", "Bip01 L Foot"], ["Bip01 R Leg", "Bip01 R Leg1", "Bip01 R Foot"]]
+
 var idle_time: float = 0.0
 var voice_player: AudioStreamPlayer3D = null
+var mouth: Mouth = null
 var has_sword: bool = false
 var sword_node: Node3D = null
 var sword_swing_player: AudioStreamPlayer3D = null
@@ -68,6 +72,11 @@ func _ready() -> void:
 	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
 	_setup_voice_player()
 	_setup_head_tracking()
+	if skeleton:
+		mouth = Mouth.new()
+		mouth.soldier = self
+		skeleton.add_child(mouth)
+		FootIK.stand(self, skeleton, LEGS)
 
 	# All soldiers except Bob hold a sword (C++ Soldier.cpp:361)
 	if soldier_name != "Bob":
@@ -325,7 +334,8 @@ func died() -> void:
 
 ## Says his line number, talking while it plays; voice_finished once it has.
 func speak(line_number: int) -> void:
-	var voice_path = "res://assets/voices/%sLine%d.ogg" % [soldier_name.to_lower(), line_number]
+	var line := "%sLine%d" % [soldier_name.to_lower(), line_number]
+	var voice_path := "res://assets/voices/%s.ogg" % line
 
 	var stream = load(voice_path) as AudioStream
 	if stream == null:
@@ -335,6 +345,8 @@ func speak(line_number: int) -> void:
 
 	voice_player.stream = stream
 	voice_player.play()
+	if mouth:
+		mouth.say(line)
 	talk()
 
 

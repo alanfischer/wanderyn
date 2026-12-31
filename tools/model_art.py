@@ -696,6 +696,7 @@ S_SPINE, S_SPINE1, S_SPINE2, S_SPINE3, S_NECK, S_HEAD, S_JAW = 3, 4, 5, 6, 7, 8,
 S_CLAV, S_ARM, S_FORE, S_HAND, S_FINGERS = (13, 17), (14, 18), (15, 19), (16, 20), (30, 29)
 S_THIGH, S_CALF, S_FOOT, S_EYE = (21, 24), (22, 25), (23, 26), (28, 27)
 EYE = np.array((1.95, -3.0, 90.8))
+EYE_ACROSS, EYE_ROWS = 14, 7  # an eye's faces across, and its rings of corners: with fewer its iris is a box
 
 
 def front(solid, x, z, y=-20.0, to=4.0):
@@ -1033,17 +1034,19 @@ def visage():
 
 def eyeball():
     """An eye wider than high, so that it shows between lids of its own shape however it turns."""
-    size = np.array((0.88, 0.88, 0.44))
+    size = np.array((0.88, 0.88, 0.385))
     s = Solid()
     s.ball(EYE, size, 0, S_EYE, "eye")
-    a = np.radians(np.linspace(-115, 115, 11))
+    a = np.radians(np.linspace(-115, 115, EYE_ACROSS + 1))
     V = [EYE + (0, 0, size[2]), EYE - (0, 0, size[2])]
-    for z in (0.42, -0.42):
-        V += [EYE + size * (np.sin(t) * (1 - z * z) ** 0.5, -np.cos(t) * (1 - z * z) ** 0.5, z) for t in a]
-    F = []
-    for i in range(10):
-        u, d = 2 + i, 13 + i
-        F += [[0, u, u + 1], [u, d, d + 1], [u, d + 1, u + 1], [1, d + 1, d]]
+    for up in np.radians(np.linspace(90, -90, EYE_ROWS + 2)[1:-1]):
+        V += [EYE + size * (np.sin(t) * np.cos(up), -np.cos(t) * np.cos(up), np.sin(up)) for t in a]
+    F, last = [], 2 + (EYE_ROWS - 1) * (EYE_ACROSS + 1)
+    for i in range(EYE_ACROSS):
+        F += [[0, 2 + i, 3 + i], [1, last + i + 1, last + i]]
+        for u in range(2 + i, last + i, EYE_ACROSS + 1):
+            d = u + EYE_ACROSS + 1
+            F += [[u, d, d + 1], [u, d + 1, u + 1]]
     V, F = np.array(V), np.array(F)
     n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     F = np.where(((n * (V[F].mean(1) - EYE)).sum(1) < 0)[:, None], F[:, ::-1], F)
@@ -1111,6 +1114,11 @@ def soldier():
         N[True][at], out[True][at] = N[False][at], out[False][at]
         for s, w in solid.stuffs(P[at], 0.08 if k < 2 else 0.05).items():
             stuffs[s][at] = w
+    # his mouth, behind his lips: its shape is so near his face's that it is taken for skin
+    behind = (P[:, 1] > -3.55) & (np.abs(P[:, 0]) < 2.0)
+    inside = behind & ((piece == S_FACE) & (P[:, 2] < 86.73) | (piece == S_CHIN) & (N[False][:, 2] > 0.6) & (P[:, 2] > 86.0))
+    for s in stuffs:
+        stuffs[s][inside] = s == "dark"
     man.mail = True
     at = np.zeros(n, bool)
     at[np.nonzero(piece == S_BODY)[0]] = stuffs["shirt"][piece == S_BODY] > 0.01
@@ -1202,8 +1210,8 @@ def soldier():
         skin = mix(skin, skin * (0.42, 0.34, 0.32), 0.85 * lid)
         hue["skin"] = skin * (1 + 0.05 * speck)[:, None]
         hue["lip"] = mix(skin * (0.86, 0.68, 0.63), skin * 0.5, 0.4 * soft(speck, 0, 0.6))
-        teeth = np.isin(piece, (S_FACE, S_CHIN)) * soft(y, -2.6, -3.0) * soft(np.abs(x), 1.5, 1.2) * soft(np.abs(z - 86.6), 0.5, 0.2)
-        hue["dark"] = mix((26, 19, 16), (196, 186, 164), 0.9 * teeth)
+        teeth = np.isin(piece, (S_FACE, S_CHIN)) * soft(y, -2.6, -3.0) * soft(np.abs(x), 1.5, 1.2) * soft(np.abs(z - 86.7), 0.42, 0.28)
+        hue["dark"] = mix((17, 9, 8), (190, 178, 154), 0.95 * teeth)
         d = np.linalg.norm((P - EYE)[:, [0, 2]], axis=1)
         eye = mix((206, 198, 188), (150, 96, 84), 0.5 * soft(d, 0.45, 0.8))
         eye = mix(eye, mix(c["iris"], np.array(c["iris"]) * 0.35, soft(np.abs(d - 0.2), 0.1, 0.2)), soft(d, 0.40, 0.36) * (y < EYE[1]))
@@ -1221,6 +1229,7 @@ def soldier():
         shade = soft(light, 0.0, 0.95) * 0.78 + 0.22
         shade = np.where(np.isin(piece, (S_FACE, S_CHIN, S_EYEBALL)), 0.45 + 0.55 * shade, shade)
         shade = shade * (1 - 0.32 * deep)
+        shade = np.maximum(shade, 0.62 * teeth * stuffs["dark"])  # or they are as dark as the mouth
         colour = colour * mix((0.80, 0.86, 1.0), 1.0, shade) * (0.2 + 0.8 * shade)[:, None]
         rough = sum(stuffs[s] * a for s, a in {
             "shirt": 0.88 + 0.08 * speck if not mail else 0.62 - 0.18 * ring, "trousers": 0.86 if not mail else 0.52 + 0.2 * speck, "collar": 0.8,

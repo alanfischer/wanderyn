@@ -353,33 +353,18 @@ func _transition_to_controls() -> void:
 	current_state = State.CONTROLS_SCREEN
 	controls_shown_msec = Time.get_ticks_msec()
 
-	# The controls picture shows the keys; on a touch screen the controls are told in words.
-	var touch: bool = TouchControls.active
-	var tex = null if touch else load("res://assets/textures/wanderynControls.bmp") as Texture2D
-	if tex == null and not touch:
+	# Both pictures are in Georgia Italic, 28 pixels high for the title and 22 for the rest.
+	var picture := "wanderynControlsTouch" if TouchControls.active else "wanderynControls"
+	var tex := load("res://assets/textures/%s.bmp" % picture) as Texture2D
+	if tex == null:
 		_start_game()
 		return
 
 	# Fade out title, fade in controls
 	var tween = get_tree().create_tween()
 	tween.tween_property(title_rect, "modulate:a", 0.0, 0.5)
-	tween.tween_callback(func():
-		title_rect.texture = tex
-		if touch:
-			title_rect.add_child(_touch_controls_label())
-	)
+	tween.tween_callback(func(): title_rect.texture = tex)
 	tween.tween_property(title_rect, "modulate:a", 1.0, 0.5)
-
-
-func _touch_controls_label() -> Label:
-	var label := Label.new()
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 40)
-	label.add_theme_constant_override("line_spacing", 12)
-	label.text = "Controls\n\nLeft thumb - Move\nDrag - Look\nButtons - Jump, Attack, Run\n\nTap to begin"
-	return label
 
 
 func _start_game() -> void:

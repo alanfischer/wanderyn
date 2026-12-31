@@ -33,7 +33,10 @@ func lay(level: Node, radius: float, noise: Texture2D) -> void:
 			a = inward * (out * a)
 			b = inward * (out * b)
 			c = inward * (out * c)
-			var normal := (b - a).cross(c - a).normalized()
+			var normal := (c - a).cross(b - a).normalized()  # Godot's fronts wind clockwise
+			# What the fire stands on hides its own underside from it: a tower's floor is charred on top alone.
+			if normal.y < -0.5 and maxf(a.y, maxf(b.y, c.y)) <= 0.0:
+				continue
 			verts.append_array([a, b, c])
 			normals.append_array([normal, normal, normal])
 	if verts.is_empty():
