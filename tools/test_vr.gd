@@ -111,6 +111,7 @@ func _play() -> void:
 	await shot("start")
 
 	await _walks(rig)
+	await _leans(rig)
 	await _swings(rig)
 	await _shoots(rig)
 	await _killed_talking(story)
@@ -149,6 +150,43 @@ func _walks(rig: Node3D) -> void:
 	await frames(5)
 	check(absf(angle_difference(yaw, rig.yaw()) + PI / 4.0) < 0.02, "the right stick turns them once, to the right")
 	check(eyes.distance_to(rig.camera.global_position) < 0.05, "about their own head")
+
+
+## Walked into a wall, with a head that is never quite still, they neither climb it nor stay stuck to it.
+func _leans(rig: Node3D) -> void:
+	var back := player.global_transform
+	var climbed := 0.0
+	var least := INF
+	# Before walls of the village, each with the way to face it.
+	for spot: Array in [[Vector3(46.93979, 0.600221, -4.791728), 2.03836], [Vector3(70.88153, 0.578387, -1.84384), 0.326256],
+			[Vector3(51.16128, 0.595503, -13.35106), -1.946422], [Vector3(46.60546, 0.558633, 2.646916), 2.407672]]:
+		look(Vector3(0.0, EYE, 0.0), 0.0)
+		player.global_position = spot[0]
+		player.velocity = Vector3.ZERO
+		await frames(2)
+		rig.face(spot[1])
+		await frames(12)
+		hands[&"left_hand"].set_input(&"primary", Vector2(0.0, 1.0))
+		var was := 0.0
+		for i in 110:
+			look(Vector3(0.03 * sin(i * 0.035), EYE, 0.03 * sin(i * 0.022)), 0.0)
+			await frames(1)
+			if i == 50:
+				was = player.global_position.y
+		climbed = maxf(climbed, player.global_position.y - was)
+		var there := player.global_position
+		hands[&"left_hand"].set_input(&"primary", Vector2(0.0, -1.0))
+		await frames(12)
+		hands[&"left_hand"].set_input(&"primary", Vector2.ZERO)
+		least = minf(least, player.global_position.distance_to(there))
+	check(climbed < 0.06, "walked into a wall, they don't creep up it (%.2f m)" % climbed)
+	check(least > 0.1, "and walk away from it (%.2f m)" % least)
+	player.global_transform = back
+	player.velocity = Vector3.ZERO
+	look(Vector3(0.4, EYE, 0.3), 2.0)
+	await frames(3)
+	rig.face(back.basis.get_euler().y)
+	await frames(10)
 
 
 ## A darkling that only stands there, this far ahead of the player.

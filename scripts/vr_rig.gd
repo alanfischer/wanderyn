@@ -19,6 +19,7 @@ const LET_GO := 0.4
 const HEAD := 0.12  # metres of room round the eyes
 const STRIDE := 0.01  # the body follows the head once it is this far off,
 const LIFT := 0.3  # over what is no higher, for the ground is seldom flat,
+const FURTHER := 0.002  # when that gets it this much further,
 const LEAN := 0.6  # and where it can't, the eyes go no further past it than this
 const NEAR := 0.05
 
@@ -159,14 +160,31 @@ func step() -> void:
 	_head_was = head
 
 
+## Straight across, or over what is low where that gets the body further and leaves it standing. Never up for nothing:
+## leant on a wall, a body lifted and let down each tick climbs it.
 func _follow_head() -> void:
 	var from := _player.global_position
-	_player.move_and_collide(Vector3.UP * LIFT)
-	var lifted := _player.global_position.y - from.y
-	_player.move_and_collide(_lean)
-	_player.move_and_collide(Vector3.DOWN * lifted)
-	var went := _player.global_position - from
-	_lean = (_lean - Vector3(went.x, 0.0, went.z)).limit_length(LEAN)
+	_push(_lean)
+	var across := _player.global_position
+	var got := _flat(across - from).length()
+	if got < _lean.length() - FURTHER:
+		_player.global_position = from
+		_push(Vector3.UP * LIFT)
+		var lifted := _player.global_position.y - from.y
+		_push(_lean)
+		var ground := _push(Vector3.DOWN * (lifted + 0.01))
+		if _flat(_player.global_position - from).length() < got + FURTHER \
+				or not _player.simulation.lands_walkable(_player, ground):
+			_player.global_position = across if got > FURTHER else from
+	_lean = (_lean - _flat(_player.global_position - from)).limit_length(LEAN)
+
+
+func _push(way: Vector3) -> KinematicCollision3D:
+	return _player.move_and_collide(way, false, _player.safe_margin)
+
+
+static func _flat(way: Vector3) -> Vector3:
+	return Vector3(way.x, 0.0, way.z)
 
 
 func _process(_delta: float) -> void:

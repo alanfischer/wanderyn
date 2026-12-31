@@ -6,4 +6,3 @@
 - [ ] IK for the frogs, so they are actually on the ground.
 - [ ] Better lighting in the cathedral.
 - [ ] Smooth out the ground right by the cellar entrance.
-- [ ] You can get stuck in walls, and then slide up until you are unstuck. Wizard Wars doesn't do this.

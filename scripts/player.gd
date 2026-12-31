@@ -50,6 +50,10 @@ func _ready() -> void:
 	config = _make_movement_config()
 	Creature.gravity = config.gravity  # everyone falls as the player does
 	super()
+	# As in Wizard Wars. Godot's own millimetre leaves the body, pressed on a wall, so near it that the map's hulls
+	# refuse it every way it could go, back too.
+	safe_margin = 0.01
+	floor_block_on_wall = false
 	add_to_group("player")
 	if VR.active:
 		_put_on_headset()
