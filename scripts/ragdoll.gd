@@ -15,8 +15,6 @@ const STIFFEST := 10.0
 const STILL := 0.015  # it has come to rest when no part goes further than this, metres,
 const STILL_FOR := 0.3  # in so long, seconds
 const KNOCKED := Vector3(0.0, 1.5, 2.5)  # a blow that kills: how fast up, and away from who struck
-const THINNEST := 0.08  # metres, of a thing dropped: hop lets a thinner box through the ground. Not since its
-	# simulator::add_core_point, so this can go once extern/hop-godot has that
 
 ## The joints of a person (fall says what of): pelvis, chest and head; upper arm, forearm and hand; thigh, calf and foot.
 const TRUNK := [{swing = 0.0, twist = 0.0, bend = 0.0}, {swing = 30.0, twist = 30.0, bend = 0.0},
@@ -91,7 +89,7 @@ static func drop(who: Node3D, thing: Node3D, mask: int, velocity: Vector3) -> vo
 	var model: MeshInstance3D = thing.find_children("*", "MeshInstance3D", true, false)[0]
 	var box := model.mesh.get_aabb()
 	var at := model.global_transform
-	var body := _loose(at, box, (box.size * at.basis.get_scale()).max(Vector3.ONE * THINNEST), mask, velocity)
+	var body := _loose(at, box, box.size * at.basis.get_scale(), mask, velocity)
 	who.add_child(body)
 	thing.reparent(body)
 
