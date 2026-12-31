@@ -40,8 +40,8 @@ func say(line: String) -> void:
 
 
 func _process_modification_with_delta(delta: float) -> void:
-	if _jaw < 0 or _head < 0 or soldier.is_dead:
-		return  # his jaw falls as he does
+	if _jaw < 0 or _head < 0:
+		return
 	var drop := 0.0
 	var draw := 0.0
 	if soldier.is_speaking() and not _drop.is_empty():
