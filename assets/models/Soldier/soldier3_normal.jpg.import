@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bugv4nmn43hu"
-path.s3tc="res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.s3tc.ctex"
-path.etc2="res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.etc2.ctex"
+uid="uid://cn8khw1t138xj"
+path.s3tc="res://.godot/imported/soldier3_normal.jpg-fc1d63d796dff37d6a1aee68f5a7b438.s3tc.ctex"
+path.etc2="res://.godot/imported/soldier3_normal.jpg-fc1d63d796dff37d6a1aee68f5a7b438.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Soldier/glove1a.bmp"
-dest_files=["res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.s3tc.ctex", "res://.godot/imported/glove1a.bmp-c0013ed40f213430fce5ce973089ac69.etc2.ctex"]
+source_file="res://assets/models/Soldier/soldier3_normal.jpg"
+dest_files=["res://.godot/imported/soldier3_normal.jpg-fc1d63d796dff37d6a1aee68f5a7b438.s3tc.ctex", "res://.godot/imported/soldier3_normal.jpg-fc1d63d796dff37d6a1aee68f5a7b438.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

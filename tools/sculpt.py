@@ -149,6 +149,12 @@ class Solid:
             return d
         return self._put(fn, k, bone, stuff, cut)
 
+    def plate(self, over, thick, region, k=0.0, bone=None, stuff="steel", round=0.25):
+        """What lies `thick` over another solid, where region(p) is less than 0."""
+        def fn(p):
+            return -smin(-(over._far(p.reshape(-1, 3)).reshape(p.shape[:-1]) - thick), -region(p), round)
+        return self._put(fn, k, bone, stuff, False)
+
     def without(self, stuff):
         """The solid less what is cut in it of a stuff: for a light mesh, which the finest cuts would only tear."""
         out = Solid(self.mirror)
@@ -188,8 +194,15 @@ class Solid:
     def stuffs(self, p, blur=0.12):
         """What a place is made of: {stuff: 0..1}."""
         p = self._in(p)
+        # as in _far, shapes too far off to matter are left out: worth it where the places are close together
+        mid = (p.min(0) + p.max(0)) / 2
+        reach = np.linalg.norm(p - mid, axis=1).max()
+        at = [abs(float(fn(mid[None])[0])) if cut else float(fn(mid[None])[0]) for fn, _, _, _, cut in self.shapes]
+        low = min(a for a, s in zip(at, self.shapes) if not s[4]) + 1.6 * reach
         near = {}
-        for fn, _, _, stuff, cut in self.shapes:
+        for a, (fn, _, _, stuff, cut) in zip(at, self.shapes):
+            if a - 1.6 * reach > low + 12 * blur:
+                continue
             d = fn(p)
             if cut:
                 if stuff is not None:
@@ -452,14 +465,14 @@ class Bake:
         t, b = low.F[self.face[self.on]], self.bary[self.on][..., None]
         self.P = (low.P[t] * b).sum(1)
         self.N = unit((low.N[t] * b).sum(1))
-        T = unit((low.T[t] * b).sum(1))
-        self.B = np.cross(self.N, T) * low.w[t[:, 0]][:, None]
-        self.T = T
+        self.T = unit((low.T[t] * b).sum(1))
+        self.B = unit(((np.cross(low.N, low.T) * low.w[:, None])[t] * b).sum(1))
         self.piece = low.face_piece[self.face[self.on]]
 
-    def onto(self, solid, where, reach=2.0, scale=1.0):
+    def onto(self, solid, where, reach=2.0, scale=1.0, among=()):
         """The solid's own place, normal and shade for the texels `where`: how open to the sky a place is, and how far
-        it lies in from (or stands out from, less than 0) what is round it, with its detail and without. scale: the size of what casts shade."""
+        it lies in from (or stands out from, less than 0) what is round it, with its detail and without. scale: the size of what casts shade.
+        among: other solids, which shade it too."""
         p0, n0 = self.P[where], self.N[where]
         t = np.zeros(len(p0))
         going = np.arange(len(t))
@@ -478,7 +491,8 @@ class Bake:
         shut = np.zeros(len(p))
         for k, far in enumerate((0.4, 0.9, 1.8, 3.2, 5.5)):
             far *= scale
-            shut += np.clip(far - solid.far(p + smooth * far), 0, far) / far * 0.75 ** k
+            q = p + smooth * far
+            shut += np.clip(far - np.min([s.far(q) for s in (solid, *among)], axis=0), 0, far) / far * 0.75 ** k
         e = 0.35 * scale
         lies = [(sum(f(p + e * a) + f(p - e * a) for a in np.eye(3)) - 6 * f(p)) / e for f in (solid.fine, solid.far)]
         return p, n, np.clip(1 - 0.42 * shut, 0, 1), lies[0], lies[1]
@@ -492,7 +506,14 @@ class Bake:
         return out[tuple(at)]
 
     def normals(self, n):
-        local = np.stack([(n * self.T).sum(-1), (n * self.B).sum(-1), np.maximum((n * self.N).sum(-1), 0.05)], -1)
+        """The picture of the texels' normals. The three ways it is told in are the shader's: each interpolated by
+        itself, so not quite square to each other, which matters on a mesh this light."""
+        ways = np.stack([self.T, self.B, self.N], -1)
+        ways = np.where((np.abs(np.linalg.det(ways)) > 0.05)[:, None, None], ways, np.stack(
+            [self.T, unit(np.cross(self.N, self.T)) * np.sign((np.cross(self.N, self.T) * self.B).sum(-1, keepdims=True)), self.N], -1)
+            + 1e-6 * np.eye(3))
+        local = np.linalg.solve(ways, n[..., None])[..., 0]
+        local[:, 2] = np.maximum(local[:, 2], 0.05)
         return self.fill(unit(local) * 127.5 + 127.5, 128.0)
 
 

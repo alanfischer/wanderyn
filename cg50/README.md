@@ -63,7 +63,7 @@ what is behind them.
 
 The sprites are not in the add-in but in a resource pack beside it: **copy `Wanderyn.res` to
 the root of the calculator's storage memory, with the add-in**. It holds a sheet for each soldier
-(about 47 KB each, 15 colours to a soldier), the darkling (101 KB), the golem (182 KB), each prop
+(about 47 KB each, 15 colours to a soldier), the darkling (102 KB), the golem (182 KB), each prop
 (89 KB for all nine, the portal 53 KB of it) and each fire (10 KB for the three), the portal's swirl (9 KB), and the six
 credits screens (25 KB each, 224 × 224 in 16 colours, `extern/lite-godot/tools/image.py`): 672 KB. Every
 sheet is drawn at 80 pixels to 2.2 m (the golem, at 44, is coarser), and the soldiers run in 4

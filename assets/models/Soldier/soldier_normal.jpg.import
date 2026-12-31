@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bu3ebt874y7mi"
-path.s3tc="res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.s3tc.ctex"
-path.etc2="res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.etc2.ctex"
+uid="uid://cj8rwq1fr10nq"
+path.s3tc="res://.godot/imported/soldier_normal.jpg-d9e6440ebcf418ffc686f291deb1cb13.s3tc.ctex"
+path.etc2="res://.godot/imported/soldier_normal.jpg-d9e6440ebcf418ffc686f291deb1cb13.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Soldier/eyeball.bmp"
-dest_files=["res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.s3tc.ctex", "res://.godot/imported/eyeball.bmp-1be504a7fb125d07501c1f882a1d0e15.etc2.ctex"]
+source_file="res://assets/models/Soldier/soldier_normal.jpg"
+dest_files=["res://.godot/imported/soldier_normal.jpg-d9e6440ebcf418ffc686f291deb1cb13.s3tc.ctex", "res://.godot/imported/soldier_normal.jpg-d9e6440ebcf418ffc686f291deb1cb13.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

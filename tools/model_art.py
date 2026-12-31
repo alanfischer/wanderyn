@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the darkling, the golem and the lifeboat, sculpted in code on the original models' own bones.
+"""Makes the darkling, the golem, the soldiers and the lifeboat, sculpted in code on the original models' own bones.
 
     python3 tools/model_art.py [NAME ...]    # write them, into assets/models (or OUT=folder)
     python3 tools/model_art.py --check       # the original bones and animations are all still there
@@ -19,7 +19,8 @@ from sculpt import Bake, Glb, Low, Noise, Solid, lighten, mix, picture, soft, un
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRST = "9aae73a"  # the last commit with the original models
 PATHS = {"darkling": "assets/models/Darkling/darkling.glb", "golem": "assets/models/Golem/golem.glb",
-         "lifeboat": "assets/models/Lifeboat/lifeboat.glb"}
+         "lifeboat": "assets/models/Lifeboat/lifeboat.glb",
+         "soldier": "assets/models/Soldier/soldier.glb"}
 DRAFT = bool(os.environ.get("DRAFT"))  # small pictures, for a quick look
 
 
@@ -33,23 +34,24 @@ def folder(name):
     return out
 
 
-def dull(bake, rough):
-    """The picture of how rough each place is, as glTF keeps it: in the green."""
+def dull(bake, rough, metal=None):
+    """The picture of how rough each place is, and how much a metal, as glTF keeps them: in the green and the blue."""
     rough = np.clip(rough, 0.05, 1) * 255
-    return picture(bake.fill(np.stack([np.full(len(rough), 255.0), rough, np.zeros(len(rough))], -1)))
+    metal = np.zeros(len(rough)) if metal is None else np.clip(metal, 0, 1) * 255
+    return picture(bake.fill(np.stack([np.full(len(rough), 255.0), rough, metal], -1)))
 
 
-def material(name, pictures):
+def material(name, pictures, metal=0.0):
     """glTF's, by what each picture's name ends in."""
     at = {file.split(".")[0].split("_")[-1]: {"index": k} for k, file in enumerate(pictures)}
-    out = {"name": name, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0, "baseColorTexture": {"index": 0},
+    out = {"name": name, "pbrMetallicRoughness": {"metallicFactor": metal, "roughnessFactor": 1.0, "baseColorTexture": {"index": 0},
                                                   "metallicRoughnessTexture": at["rough"]}, "normalTexture": at["normal"]}
     if "glow" in at:
         out.update(emissiveTexture=at["glow"], emissiveFactor=[1, 1, 1])
     return out
 
 
-def save(name, low, joints, weights, pictures):
+def save(name, low, joints, weights, pictures, metal=0.0):
     """pictures: {file: image}, its colour first."""
     for file, image in pictures.items():
         if file.endswith(".jpg"):
@@ -57,7 +59,7 @@ def save(name, low, joints, weights, pictures):
         else:
             image.save(os.path.join(folder(name), file), optimize=True)
     write_glb(os.path.join(folder(name), name + ".glb"), original(name), low, joints, weights,
-              material(name, pictures), list(pictures))
+              material(name, pictures, metal), list(pictures))
     print("%s: %d triangles, %d vertices" % (name, len(low.F), len(low.P)))
 
 
@@ -224,8 +226,8 @@ def darkling():
     V, Q = body.mesh((-0.8, -18.5, -0.6), (20.5, 9.5, 76), 0.3)
     HV, HQ = darkling_head(plain=True).mesh((-0.4, -11.8, 71.4), (5.2, 2.0, 86), 0.16)
     keep = [((17.4, -14, 39.5), 5.0, 0.80), ((9.5, -4, 1.5), 5.5, 0.7), ((9, 6, 1), 3, 0.7)]
-    low = lighten([{"V": V, "Q": Q, "triangles": 360, "half": True, "keep": keep, "force": 2.0},
-                   {"V": HV, "Q": HQ, "triangles": 140, "half": True, "sharp": 2.1}])
+    low = lighten([{"V": V, "Q": Q, "triangles": 900, "half": True, "keep": keep, "force": 2.0},
+                   {"V": HV, "Q": HQ, "triangles": 320, "half": True, "sharp": 2.1}])
     low = Low(*low, half=(0, 1))
     bake = Bake(low, 256 if DRAFT else 1024)
     n = len(bake.P)
@@ -687,7 +689,576 @@ def lifeboat():
          {"lifeboat.jpg": picture(bake.fill(colour)), "lifeboat_normal.jpg": picture(normal), "lifeboat_rough.jpg": dull(bake, rough)})
 
 
-MAKERS = {"darkling": darkling, "golem": golem, "lifeboat": lifeboat}
+# The soldiers: Bob, Fred and Jeff are one man in three outfits, plate over cloth or mail, in a helm with a slot for his face.
+
+# his bones, as (his left, his right) where there are two
+S_SPINE, S_SPINE1, S_SPINE2, S_SPINE3, S_NECK, S_HEAD, S_JAW = 3, 4, 5, 6, 7, 8, 11
+S_CLAV, S_ARM, S_FORE, S_HAND, S_FINGERS = (13, 17), (14, 18), (15, 19), (16, 20), (30, 29)
+S_THIGH, S_CALF, S_FOOT, S_EYE = (21, 24), (22, 25), (23, 26), (28, 27)
+EYE = np.array((1.95, -3.0, 90.8))
+
+
+def front(solid, x, z, y=-20.0, to=4.0):
+    """The place where a line in from the front (or, y > to, the back) at x and z meets a solid."""
+    for _ in range(60):
+        d = float(solid.far(np.array([[x, y, z]]))[0])
+        if d < 1e-3 or (y - to) * (-20.0 - to) < 0 and abs(y) < 0.01:
+            break
+        y += np.sign(to - y) * d * 0.9
+    return np.array((x, y, z))
+
+
+def nearest(p, points):
+    from scipy.spatial import cKDTree
+    return cKDTree(points).query(p)[0] if len(points) else np.full(len(p), 9.0)
+
+
+def spaced(points, gap):
+    """Some of the points, no two nearer than gap."""
+    out = np.empty((0, 3))
+    for p in points:
+        if not len(out) or np.linalg.norm(out - p, axis=1).min() > gap:
+            out = np.concatenate([out, p[None]])
+    return out
+
+
+class Man(Solid):
+    """His body: what he wears on it, and the plates, whose edges (`edge`) rivets and rims follow."""
+
+    def __init__(self, plain=False):
+        """plain: without what is only a finger thick, for the light mesh."""
+        super().__init__(mirror=True)
+        self.plates, self.rivets, self.mail = [], np.empty((0, 3)), False
+        self.cloth, self.big = Noise(31), Noise(32)
+        self.detail = self.worked
+        trunk, leg, shin = Solid(True), Solid(True), Solid(True)
+        for s in (self, trunk):
+            s.ball((0, 1.5, 51.2), (7.9, 6.0, 6.8), 0, S_SPINE, "trousers")
+            s.ball((3.5, 4.5, 49.2), (4.2, 3.7, 5.0), 2.0, S_SPINE, "trousers")
+            s.ball((0, 0.7, 59.5), (7.0, 5.6, 9.0), 1.5, S_SPINE1, "shirt")
+            s.ball((0, 0.9, 67.0), (8.8, 6.0, 9.0), 2.0, S_SPINE2, "shirt")
+            s.ball((0, 1.0, 73.5), (9.7, 6.4, 8.0), 2.0, S_SPINE3, "shirt")
+            s.limb([(0, 1.9, 78.9), (7.6, 1.8, 79.2)], [3.0, 2.7], 2.5, S_SPINE3, "shirt")
+        self.limb([(0, 1.7, 79.6), (0, 1.2, 82.6)], [3.9, 3.35], 1.2, S_NECK, "collar")
+        self.limb([(0, 1.3, 81), (0, 0.5, 87.5)], [2.95, 2.8], 0.1, S_NECK, "skin")
+        # the arm, to a glove with a wide cuff
+        self.ball((10.3, 1.8, 79.3), (3.0, 2.8, 2.9), 1.6, S_ARM, "shirt")
+        self.limb([(10.4, 1.8, 79.0), (15.6, 1.8, 76.2), (21.2, 2.0, 73.0)], [2.6, 2.55, 2.0], 1.0, S_ARM, "shirt")
+        self.limb([(21.2, 2.0, 73.0), (24.0, -0.4, 69.8), (27.0, -2.9, 66.3)], [2.05, 2.15, 1.6], 0.8, S_FORE, "shirt")
+        elbow, wrist = np.array((21.4, 2.0, 72.8)), np.array((29.3, -4.8, 63.7))
+        way = unit(wrist - elbow)
+        cuff = Solid(True)
+        cuff.limb([elbow + way * 5.4, elbow + way * 9.0, wrist], [2.75, 1.95, 1.45], 0, None, "glove")
+        self.plate(cuff, 0.0, lambda p: 6.3 - (p - elbow) @ way, 0.0, S_FORE, "glove", 0.4)
+        # the hand, half closed: up is the back of it, fore the thumb's side
+        up, fore = np.array((0.77, 0.05, 0.64)), np.array((-0.34, -0.85, 0.41))
+        fore = unit(fore - way * (fore @ way))
+        up = np.cross(fore, way) * np.sign(np.cross(fore, way) @ up)
+        knuckles = np.array((33.1, -8.3, 59.4)) + up * 0.3
+        self.block((wrist + knuckles) / 2 + way * 0.2, (1.85, 0.85, 3.1), 0.8, 0.7, S_HAND, "glove", axes=[fore, up, way])
+        for i, o in enumerate((1.45, 0.50, -0.45, -1.35)):
+            long = (2.2, 2.45, 2.3, 1.9)[i]
+            a = knuckles + fore * o - way * (0.25 * abs(o - 0.4))
+            b = a + unit(way - 0.12 * up) * long
+            c = b + unit(way - 0.55 * up) * long * 0.8
+            e = c + unit(way - 1.2 * up) * long * 0.6
+            self.limb([a, b, c, e], [0.72, 0.64, 0.56, 0.42], 0.18, S_FINGERS, "glove")
+        t = wrist + way * 1.8 + fore * 1.6 - up * 0.2
+        self.limb([t, t + way * 1.9 + fore * 1.5 - up * 0.5, t + way * 4.1 + fore * 1.9 - up * 1.2], [1.05, 0.85, 0.6], 0.5, S_HAND, "glove")
+        # the legs
+        for s in (self, leg):
+            s.limb([(4.9, 1.2, 47.5), (5.7, 0.8, 38.0), (6.2, 0.0, 29.0)], [4.5, 3.95, 3.15], 2.0, S_THIGH, "trousers")
+        for s in (self, shin):
+            s.limb([(6.2, 0.0, 28.5), (5.9, 1.4, 20.0), (5.5, 3.0, 11.0)], [3.15, 2.95, 2.6], 1.2, S_CALF, "trousers")
+            s.ball((5.9, 3.0, 20.5), (2.7, 2.6, 5.5), 1.5, S_CALF, "trousers")
+        # the boots
+        shaft = Solid(True)
+        shaft.limb([(5.6, 3.0, 15.0), (5.5, 3.2, 9.5), (5.4, 3.9, 4.5)], [3.75, 2.95, 2.75], 0, None, "boot")
+        self.plate(shaft, 0.0, lambda p: p[..., 2] - 13.6 - 0.12 * (p[..., 1] - 3), 0.0, S_CALF, "boot", 0.5)
+        foot = Solid(True)
+        foot.limb([(5.3, 4.6, 2.8), (5.6, 1.4, 3.4), (6.3, -4.0, 1.7), (6.9, -6.7, 1.4)], [2.75, 2.7, 2.15, 1.75], 0, None, "boot")
+        self.plate(foot, 0.0, lambda p: 0.1 - p[..., 2], 0.8, S_FOOT, "boot", 0.3)
+        # the plates: a breast and back in one, with a ridge down it, and more on his thighs, knees and shins
+        chest = Solid(True)
+        chest.shapes = [s for s in trunk.shapes if s[3] == "shirt"]
+        chest.ball((0, -1.6, 70.5), (8.0, 5.6, 8.0), 1.5)
+        chest.limb([(0, -5.0, 75.5), (0, -6.6, 71.0), (0, -5.4, 64.0)], [0.5, 0.8, 0.6], 1.6)
+
+        def torso(p):
+            x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+            low = 67.0 - 4.8 * soft(x, 0.4, 6.4) - 1.5 * soft(y, 0, 4) * soft(x, 6, 0)
+            neck = (4.2 if plain else 5.3) - np.sqrt(x ** 2 + (0.85 * (y - 1.0)) ** 2 + (1.1 * (z - 82.6)) ** 2)
+            arm = 4.3 - np.sqrt((x - 12.2) ** 2 + (0.9 * (y - 1.8)) ** 2 + (z - 77.4) ** 2)
+            return np.maximum(np.maximum((low - z) * 0.8, neck), arm)
+
+        def thigh(p):
+            x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+            side = 0.4 - ((x - 5.6) * 0.42 - (y - 0.8) * 0.91)
+            return np.maximum(np.maximum(side, (31.8 - z) * 0.95), (z - 44.6 - 0.45 * (x - 5.6)) * 0.9)
+
+        def shins(p):
+            x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+            side = 0.2 - ((x - 5.9) * 0.12 - (y - 1.6 + 0.1 * (z - 20)) * 0.99)
+            return np.maximum(np.maximum(side, 12.2 - z), z - 25.2 + 0.35 * np.abs(x - 6.1))
+        self.steel(chest, 0.55 if plain else 0.7, torso)
+        self.steel(leg, 0.5, thigh)
+        self.steel(shin, 0.55, shins)
+        self.ball((6.3, -1.45, 28.3), (3.0, 2.5, 2.9), 0.15, S_CALF, "steel")
+        self.plate(trunk, 0.5, lambda p: np.abs(p[..., 2] - 55.6 + 0.10 * p[..., 1]) - 1.25, 0.0, None, "leather")
+        if not plain:
+            at = front(self, 0, 55.9)
+            self.block(at, (1.5, 0.45, 1.35), 0.2, 0.0, None, "brass")
+            self.block(at, (0.85, 1.2, 0.75), 0.2, 0.0, None, "leather", cut=True)
+            self.block(at + (0, -0.1, 0), (0.17, 0.4, 0.9), 0.1, 0.0, None, "brass")
+            # belts crossed on his back, and the boots' straps
+            line = [front(self, x, z, 20.0, 0.0) for x, z in ((7.2, 77.8), (4.8, 75.6), (2.4, 73.2), (0.0, 70.8), (2.4, 68.4), (4.8, 66.0), (7.0, 63.8))]
+            for a, b in zip(line, line[1:]):
+                self.limb([a - (0, 0.35, 0), b - (0, 0.35, 0)], [0.95, 0.95], 0.0, None, "leather")
+            self.plate(shaft, 0.35, lambda p: np.abs(p[..., 2] - 8.4 + 0.25 * (p[..., 1] - 3)) - 0.75, 0.0, None, "leather")
+            self.ball((8.6, 2.6, 8.5), (0.5, 0.9, 0.9), 0.0, None, "brass")
+
+    def steel(self, over, thick, region):
+        self.plate(over, thick, region)
+        self.plates.append((over, thick, region))
+
+    def edge(self, p):
+        """How far in from its edge a place on a plate is (less than 0), and which plate: -1, none."""
+        p = self._in(p)
+        off = [np.abs(o._far(p) - t) for o, t, _ in self.plates]
+        which = np.argmin(off, axis=0)
+        r = np.choose(which, [f(p) for _, _, f in self.plates])
+        on = (np.min(off, axis=0) < 0.45) & (r < 0.3)
+        return np.where(on, r, 9.0), np.where(on, which, -1)
+
+    def along(self, p):
+        """Where on his clothes a place is: how far along the limb, and how far round it."""
+        x, y, z = p.T
+        elbow = np.array((21.4, 2.0, 72.8))
+        up, low = unit(elbow - (9.7, 1.7, 80.0)), unit(np.array((29.3, -4.8, 63.7)) - elbow)
+        s = (p - elbow) @ up
+        fore = s > 0
+        s = np.where(fore, (p - elbow) @ low, s)
+        out = p - elbow - s[:, None] * np.where(fore[:, None], low, up)
+        a = np.arctan2(out[:, 1], out[:, 2]) * 2.3
+        arm = x > 10.8 - 0.25 * (z - 76)
+        leg = z < 46
+        mid = np.where(leg, 5.8, 0.0)
+        r = np.where(leg, 3.6, 8.2)
+        return np.where(arm, s, z), np.where(arm, a, np.arctan2(x - mid, -(y - 1.0)) * r), arm, leg
+
+    def rings(self, p):
+        """Mail: how high the rings stand, 0..1."""
+        s, a, arm, _ = self.along(p)
+        out = np.zeros(len(p))
+        turn = np.where(arm, 2 * np.pi * 2.3 / 18, 2 * np.pi * 8.2 / 64)
+        for k in (0, 1):
+            u = (a / turn + 0.5 * k) % 1 - 0.5
+            v = (s / 0.86 + 0.5 * k) % 1 - 0.5
+            d = np.sqrt(u ** 2 + (0.82 * v) ** 2)
+            out = np.maximum(out, np.exp(-((d - 0.36) / 0.13) ** 2) * (0.72 + 0.28 * np.sign(k - 0.5) * np.sign(u)))
+        return out
+
+    def worked(self, p, _):
+        w = self.stuffs(p)
+        none = np.zeros(len(p))
+        s, a, arm, leg = self.along(p)
+        # cloth hangs in folds across the limb, most where it bends
+        bend = np.where(arm, np.exp(-(s / 3.5) ** 2), np.where(leg, np.exp(-((s - 27) / 5) ** 2) + 0.8 * soft(s, 40, 47), 0.6 * soft(s, 66, 57)))
+        sway = 1.6 * self.big.at(p, 5.0)
+        q = np.stack([s + sway, 0.28 * a, np.full(len(p), 5.0) + 9 * arm + 17 * leg], -1)
+        fold = 1 - 2.4 * np.abs(self.cloth.at(q, 2.6) + 0.25 * self.cloth.at(q + 9, 1.3))
+        weave = self.cloth.at(p, 0.45)
+        cloth = (0.14 + 0.24 * bend) * fold + 0.025 * weave
+        seam = np.where(leg, np.abs(np.abs(a) - 5.5), 9.0)
+        cloth = cloth - 0.12 * np.exp(-(seam / 0.16) ** 2)
+        shirt, trousers, steel = w.get("shirt", none), w.get("trousers", none), w.get("steel", none)
+        out = trousers * cloth
+        out = out + shirt * (0.20 * self.rings(p) + 0.35 * (0.16 + 0.34 * bend) * fold if self.mail else cloth)
+        out = out + w.get("collar", none) * 0.10 * self.cloth.fbm(p, 1.6, 2)
+        crease = np.abs(self.big.fbm(p * np.array([1, 1, 1.6]), 2.4, 3))
+        hide = w.get("glove", none) + w.get("boot", none) + w.get("leather", none)
+        out = out + hide * (0.05 * self.cloth.fbm(p, 0.8, 2) - 0.03 * np.exp(-(crease / 0.05) ** 2))
+        if steel.max() > 0.01:
+            r, at = np.full(len(p), 9.0), steel > 0.01
+            r[at], _ = self.edge(p[at])
+            rim = 0.13 * np.exp(-((r + 0.28) / 0.2) ** 2) - 0.10 * np.exp(-((r + 0.72) / 0.12) ** 2)
+            dent = -0.16 * soft(self.big.fbm(p + 60, 4.5, 2), 0.28, 0.6)
+            stud = 0.17 * np.sqrt(np.clip(1 - (nearest(p, self.rivets) / 0.31) ** 2, 0, 1))
+            out = out + steel * (np.where(r < 1, rim, 0) + dent + stud + 0.012 * self.cloth.at(p * np.array([1, 1, 0.2]), 0.3))
+        return out
+
+
+def pauldron():
+    """The plate on his left shoulder, in three lames."""
+    s = Solid()
+    s.mid, s.up, s.out = np.array((11.2, 1.8, 78.3)), unit(np.array((0.42, 0.0, 0.91))), unit(np.array((0.91, 0.0, -0.42)))
+    dome = Solid()
+    dome.ball(s.mid, (5.0, 4.7, 4.5), 0, None, "steel", axes=[s.out, (0, 1, 0), s.up])
+    s.region = lambda p: 0.9 - (p - s.mid) @ s.up + 0.10 * np.abs((p - s.mid) @ s.out)
+    s.plate(dome, 0.0, s.region)
+    s.rivets, noise = np.empty((0, 3)), Noise(44)
+
+    def detail(p, _):
+        t = (p - s.mid) @ s.out + 0.06 * (p[..., 1] - 1.8) ** 2
+        lame = sum(0.16 * soft(t, c - 0.05, c + 0.05) * soft(t, c + 1.6, c) - 0.10 * np.exp(-((t - c) / 0.10) ** 2) for c in (0.2, 2.2))
+        r = s.region(p)
+        stud = 0.17 * np.sqrt(np.clip(1 - (nearest(p, s.rivets) / 0.31) ** 2, 0, 1))
+        return lame + 0.12 * np.exp(-((r + 0.25) / 0.2) ** 2) + stud - 0.12 * soft(noise.fbm(p, 4, 2), 0.3, 0.6)
+    s.detail = detail
+    return s
+
+
+def helm():
+    """A barbute: (the solid, its outside alone)."""
+    out = Solid(True)
+
+    def dome(p):
+        q = np.stack([p[..., 0] * 1.33, p[..., 1] + 0.1, np.where(p[..., 2] < 92.2, 0, p[..., 2] - 92.2)], -1)
+        return (np.linalg.norm(q, axis=-1) - 6.55 - 0.02 * np.minimum(92.2 - p[..., 2], 0)) * 0.76
+    out._put(dome, 0, S_HEAD, "steel", False)
+    out.limb([(0, -5.9, 94.0), (0, -3.6, 97.7), (0, 0.0, 98.6), (0, 3.6, 97.6), (0, 6.0, 94.0)], [0.35] * 5, 1.1, S_HEAD, "steel")
+    h = Solid(True)
+    h.foot = lambda p: 81.7 + 2.9 * soft(p[..., 1], -2.0, 5.5) - p[..., 2]
+    h.plate(out, 0.0, h.foot, round=0.1)
+    h._put(lambda p: out._far(p) + 2.5, 0, None, "dark", True)
+    h.block((0, -8, 90.85), (3.75, 7.0, 1.35), 0.35, 0, None, "steel", cut=True)
+    h.block((0, -8, 80.0), (1.4, 7.0, 10.5), 0.1, 0, None, "steel", cut=True)
+    h.rivets, noise = np.empty((0, 3)), Noise(47)
+
+    def slot(p):
+        """How far a place is from the edge of the slot for his face."""
+        x, z = np.abs(p[..., 0]), p[..., 2]
+        eyes = np.maximum(x - 3.75, np.abs(z - 90.85) - 1.35)
+        return np.where(p[..., 1] < 0, np.minimum(eyes, np.maximum(x - 1.4, z - 90.5)), 9.0)
+    h.slot = slot
+
+    def detail(p, _):
+        d = np.minimum(slot(p), -h.foot(p))
+        rim = 0.12 * np.exp(-((d - 0.28) / 0.2) ** 2) - 0.09 * np.exp(-((d - 0.7) / 0.12) ** 2)
+        stud = 0.15 * np.sqrt(np.clip(1 - (nearest(p, h.rivets) / 0.30) ** 2, 0, 1))
+        return rim + stud - 0.15 * soft(noise.fbm(p, 4.2, 2), 0.3, 0.6)
+    h.detail = detail
+    return h, out
+
+
+def helm_light(out):
+    """Its light mesh, right half: rows of corners round it, and the slot's edges turned in."""
+    def turn(deg, z):
+        a, r = np.radians(deg), 20.0
+        for _ in range(60):
+            p = np.array([[r * np.sin(a), -0.1 - r * np.cos(a), z]])
+            d = float(out.far(p)[0])
+            if d < 1e-3:
+                break
+            r -= d
+        return p[0]
+
+    def foot(deg):
+        z = 82.0
+        for _ in range(8):
+            p = turn(deg, z)
+            z = 81.7 + 2.9 * soft(p[1], -2.0, 5.5)
+        return p
+    ways = (64, 80, 96, 112, 129, 146, 163, 180)
+    slot, eyes = (1.4, 2.1, 2.9, 3.75), (0, 1.3, 2.6, 3.75)
+    rows = [[np.array((0, 0, 98.95))],
+            [turn(d, 98.1) for d in (0, 45, 90, 135, 180)],
+            [turn(d, 96.6) for d in (0, 24, 48, 76, 104, 130, 156, 180)],
+            [turn(d, 94.6) for d in (0, 16, 32, 48) + ways],
+            [front(out, x, 92.2) for x in eyes] + [turn(d, 92.2) for d in ways],
+            [front(out, x, 89.5) for x in slot] + [turn(d, 89.5) for d in ways],
+            [front(out, x, 85.6) for x in slot] + [turn(d, 85.6) for d in ways],
+            [front(out, x, 81.7) for x in slot] + [foot(d) for d in ways]]
+    V, F, core = [], [], np.array((0, 0, 90.0))
+
+    def face(ps, way):
+        ps = [np.array(p, float) for p in ps]
+        if np.cross(ps[1] - ps[0], ps[-1] - ps[0]) @ way < 0:
+            ps = ps[::-1]
+        n = len(V)
+        V.extend(ps)
+        F.extend([[n, n + i, n + i + 1] for i in range(1, len(ps) - 1)])
+
+    def around(p):
+        return np.arctan2(p[0], -p[1]) if np.hypot(p[0], p[1]) > 1e-6 else 0.0
+
+    def strip(a, b):
+        """Triangles between two rows, from the front round to the back."""
+        i = k = 0
+        while i < len(a) - 1 or k < len(b) - 1:
+            down = i == len(a) - 1 or (k < len(b) - 1 and around(b[k + 1]) - around(a[i]) < around(a[i + 1]) - around(b[k]))
+            ps = [a[i], b[k], b[k + 1] if down else a[i + 1]]
+            face(ps, np.mean(ps, axis=0) - core)
+            i, k = (i, k + 1) if down else (i + 1, k)
+    for a, b in zip(rows, rows[1:]):
+        strip(*((a[3:], b[3:]) if a is rows[4] else (a, b)))
+    r3, r4, r5, r6 = rows[4:]
+    deep = np.array((0, 2.4, 0))
+    for line, way in ((r3[:4], (0, 0, -1)), (r3[3:4] + r4[3:4], (-1, 0, 0)), (r4[:4], (0, 0, 1)), ([r4[0], r5[0], r6[0]], (-1, 0, 0))):
+        for a, b in zip(line, line[1:]):
+            face([a, b, b + deep, a + deep], np.array(way, float))
+    for a, b in zip(r6, r6[1:]):
+        ins = [q * (0.66, 0.72, 1) + (0, 0, 0.0) for q in (a, b)]
+        face([a, b, ins[1], ins[0]], np.array((0, 0, -1.0)))
+    # its lining, behind his face, so that no daylight shows past it
+    side = [np.array((4.3, -1.6, z)) for z in (94.5, 83.0)]
+    face([(0, -1.6, 94.5), side[0], side[1], (0, -1.6, 83.0)], np.array((0, -1.0, 0)))
+    V, back_ = np.unique(np.array(V).round(4), axis=0, return_inverse=True)
+    return V, back_.reshape(-1)[np.array(F)]
+
+
+def visage():
+    """(his face down to the upper lip, his jaw)."""
+    f, j = Solid(True), Solid(True)
+    f.ball((0, 0.6, 91.0), (4.1, 4.4, 5.4), 0, S_HEAD)
+    f.ball((0, -0.5, 88.0), (3.6, 3.6, 3.4), 1.0, S_HEAD)
+    f.limb([(0.6, -3.85, 91.95), (3.0, -3.05, 92.05)], [0.68, 0.6], 0.6, S_HEAD)
+    f.limb([(0, -3.7, 91.3), (0, -4.8, 88.9)], [0.42, 0.62], 0.45, S_HEAD)
+    f.ball((0.55, -4.25, 88.6), (0.5, 0.55, 0.42), 0.3, S_HEAD)
+    f.ball((2.3, -2.5, 89.0), (1.35, 1.2, 1.0), 0.9, S_HEAD)
+    f.ball((1.95, -3.75, 90.8), (1.05, 0.55, 0.55), 0.35, S_HEAD, None, cut=True)
+    f.limb([(0, -3.75, 87.6), (1.1, -3.5, 87.3)], [0.65, 0.5], 0.6, S_HEAD)
+    f.limb([(0.15, -4.12, 86.88), (1.4, -3.55, 86.82)], [0.27, 0.16], 0.3, S_HEAD, "lip")
+    f.block((0, 0, 82.7), (9, 9, 4.0), 0.1, 0, None, "dark", cut=True)
+    f.ball((0, -1.9, 86.2), (1.7, 1.5, 2.0), 0, S_HEAD, "dark")
+    j.ball((0, -2.5, 84.8), (2.5, 1.85, 1.7), 0, S_JAW)
+    j.ball((0, -3.85, 84.3), (1.2, 0.75, 0.8), 0.5, S_JAW)
+    j.limb([(1.5, -2.4, 85.0), (3.0, -0.6, 86.8)], [1.1, 0.9], 0.9, S_JAW)
+    j.limb([(0, -4.02, 86.28), (1.25, -3.5, 86.38)], [0.32, 0.18], 0.35, S_JAW, "lip")
+    j.block((0, 0, 90.62), (9, 9, 4.0), 0.1, 0, None, "dark", cut=True)
+    skin = Noise(51)
+    f.detail = j.detail = lambda p, _: 0.035 * skin.fbm(p, 0.8, 3) - 0.05 * np.exp(-(np.abs(skin.fbm(p * np.array([0.5, 0.5, 1.6]), 1.9, 2)) / 0.05) ** 2) * soft(p[..., 2], 90, 92)
+    return f, j
+
+
+def eyeball():
+    """An eye wider than high, so that it shows between lids of its own shape however it turns."""
+    size = np.array((0.88, 0.88, 0.44))
+    s = Solid()
+    s.ball(EYE, size, 0, S_EYE, "eye")
+    a = np.radians(np.linspace(-115, 115, 11))
+    V = [EYE + (0, 0, size[2]), EYE - (0, 0, size[2])]
+    for z in (0.42, -0.42):
+        V += [EYE + size * (np.sin(t) * (1 - z * z) ** 0.5, -np.cos(t) * (1 - z * z) ** 0.5, z) for t in a]
+    F = []
+    for i in range(10):
+        u, d = 2 + i, 13 + i
+        F += [[0, u, u + 1], [u, d, d + 1], [u, d + 1, u + 1], [1, d + 1, d]]
+    V, F = np.array(V), np.array(F)
+    n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    F = np.where(((n * (V[F].mean(1) - EYE)).sum(1) < 0)[:, None], F[:, ::-1], F)
+    return s, V, F
+
+
+# What each wears. Bob: green cloth, etched steel. Fred: olive cloth bound with linen, red enamel. Jeff: mail and black hide.
+OUTFITS = ({"shirt": (44, 62, 52), "collar": (36, 50, 43), "trousers": (70, 54, 44), "leather": (76, 56, 40), "skin": (190, 140, 108),
+            "hair": (70, 48, 32), "iris": (92, 110, 104)},
+           {"shirt": (112, 92, 54), "collar": (88, 70, 42), "trousers": (84, 78, 56), "leather": (70, 44, 30), "skin": (182, 130, 98),
+            "hair": (56, 36, 24), "iris": (84, 104, 122)},
+           {"shirt": (150, 152, 158), "collar": (74, 52, 38), "trousers": (40, 38, 38), "leather": (56, 44, 36), "skin": (98, 68, 52),
+            "hair": (24, 20, 18), "iris": (70, 46, 30)})
+S_BODY, S_PAULDRON, S_HELM, S_FACE, S_CHIN, S_EYEBALL = range(6)
+
+
+def scroll(turns=1.6, big=1.5):
+    """A vine's curl, drawn from its middle out: places in a plane."""
+    t = np.linspace(0.15, 1, 60)
+    return np.stack([big * t * np.cos(turns * 2 * np.pi * t), big * t * np.sin(turns * 2 * np.pi * t)], -1)
+
+
+def soldier():
+    man, plain = Man(), Man(plain=True)
+    cap, (helmet, outside), (face, jaw), (ball, EV, EF) = pauldron(), helm(), visage(), eyeball()
+    V, Q = plain.mesh((-0.8, -12.0, -0.5), (39.0, 10.5, 88.5), 0.4)
+    CV, CQ = cap.mesh((4.5, -4.5, 73.0), (18.0, 8.0, 84.5), 0.35)
+    HV, HF = helm_light(outside)
+    FV, FQ = face.mesh((-0.5, -6.2, 83.5), (4.6, 0.6, 97.0), 0.17)
+    JV, JQ = jaw.mesh((-0.5, -5.4, 82.8), (4.6, 1.0, 87.2), 0.17)
+    keep = [((34.0, -8.8, 58.5), 4.5, 0.85), ((6.8, -6.6, 1.5), 3.0, 0.85), ((5.4, 4, 3), 3.0, 0.4), ((0, 0, 72), 9.0, 0.2)]
+    low = lighten([{"V": V, "Q": Q, "triangles": 1060, "half": True, "keep": keep, "force": 2.0},
+                   {"V": CV, "Q": CQ, "triangles": 64, "sharp": 1.1},
+                   {"V": HV, "Q": HF, "triangles": None, "sharp": 1.25},
+                   {"V": FV, "Q": FQ, "triangles": 150, "half": True, "sharp": 2.4, "keep": [((1.6, -3.8, 90), 2.2, 0.7)], "force": 2.0},
+                   {"V": JV, "Q": JQ, "triangles": 40, "half": True, "sharp": 2.0},
+                   {"V": EV, "Q": EF, "triangles": None, "sharp": 3.5}])
+    low = Low(*low, half=(S_BODY, S_HELM, S_FACE, S_CHIN), crease=62)
+    bake = Bake(low, 384 if DRAFT else 1024)
+    piece, n = bake.piece, len(bake.P)
+    solids = (man, cap, helmet, face, jaw, ball)
+
+    # rivets stand along the plates' edges
+    def seat(solid, p):
+        for _ in range(6):
+            p = p - solid.slope(p) * solid.far(p)[:, None] * 0.9
+        return p
+    p = seat(man, bake.P[piece == S_BODY])
+    r, which = man.edge(p)
+    line = (np.abs(r + 1.15) < 0.12) & (which >= 0)
+    man.rivets = np.concatenate([spaced(p[line & (which == k)], 2.6) for k in (1, 2)])
+    p = seat(cap, bake.P[piece == S_PAULDRON])
+    cap.rivets = spaced(p[np.abs(cap.region(p) + 1.0) < 0.12], 2.4)
+    p = bake.P[piece == S_HELM]
+    d = np.minimum(helmet.slot(p), -helmet.foot(p))
+    helmet.rivets = seat(outside, spaced(p[(np.abs(d - 1.1) < 0.1) & (outside.far(p) > -0.15)], 2.5))
+
+    P, light = np.zeros((n, 3)), np.zeros(n)
+    N, out = {False: np.zeros((n, 3)), True: np.zeros((n, 3))}, {False: np.zeros(n), True: np.zeros(n)}
+    stuffs = {s: np.zeros(n) for s in ("shirt", "collar", "trousers", "leather", "glove", "boot", "steel", "brass", "skin", "lip", "dark", "eye")}
+    for k, solid in enumerate(solids):
+        at = piece == k
+        others = {S_BODY: (cap, helmet), S_PAULDRON: (man,), S_HELM: (), S_FACE: (helmet, jaw), S_CHIN: (helmet, man), S_EYEBALL: (face,)}[k]
+        P[at], N[False][at], light[at], out[False][at], _ = bake.onto(solid, at, among=others, reach=2.0 if k == 0 else 0.9)
+        N[True][at], out[True][at] = N[False][at], out[False][at]
+        for s, w in solid.stuffs(P[at], 0.08 if k < 2 else 0.05).items():
+            stuffs[s][at] = w
+    man.mail = True
+    at = np.zeros(n, bool)
+    at[np.nonzero(piece == S_BODY)[0]] = stuffs["shirt"][piece == S_BODY] > 0.01
+    _, N[True][at], _, out[True][at], _ = bake.onto(man, at)
+    man.mail = False
+    # the helm's own inside, past the thickness of its edge
+    at = piece == S_HELM
+    inner = soft(-outside.far(P[at]), 0.4, 0.6)
+    stuffs["dark"][at], stuffs["steel"][at] = inner, 1 - inner
+
+    big, grain = Noise(61), Noise(62)
+    patch, speck = big.fbm(P, 8, 4), grain.fbm(P, 1.1, 4)
+    x, y, z = P.T
+    # where on a plate a place is, for what is worked into it
+    r, which = np.full(n, 9.0), np.full(n, -1)
+    at = piece == S_BODY
+    r[at], which[at] = man.edge(P[at])
+    r[piece == S_PAULDRON], which[piece == S_PAULDRON] = cap.region(P[piece == S_PAULDRON]), 3
+    rivets = nearest(P, np.concatenate([man.rivets, cap.rivets, helmet.rivets]))
+    # enamel, its edge bitten into by keys of steel
+    panel = np.isin(which, (1, 2, 3))
+    line = panel & (np.abs(r + 1.75) < 0.1)
+    keys = nearest(P, spaced(P[line], 1.25))
+    enamel = panel * soft(r, -1.68, -1.76) * soft(keys, 0.34, 0.42)
+    # the etching: curls up his shins, one on each thigh and shoulder
+    curl, art = scroll(), []
+    for cx, cz, sx, sz, g in ((1.35, 21.2, 1, 1, 0.85), (-1.35, 21.2, -1, 1, 0.85), (1.2, 17.2, 1, -1, 0.75), (-1.2, 17.2, -1, -1, 0.75)):
+        art.append(curl * (sx * g, sz * g) + (cx, cz))
+    art.append(np.stack([np.zeros(40), np.linspace(14.5, 23.5, 40)], -1))
+    shin = nearest(np.stack([x - 6.0, z, 0 * z], -1), np.concatenate([np.c_[a, np.zeros(len(a))] for a in art]))
+    art = [curl * (1.2, 1.2) + (0.2, 40.0), curl * (-1.2, -1.2) + (0.2, 36.4)]
+    thigh = nearest(np.stack([x - 6.6, z, 0 * z], -1), np.concatenate([np.c_[a, np.zeros(len(a))] for a in art]))
+    etched = np.where(which == 2, shin, np.where(which == 1, thigh, 9.0)) * np.where(r < -1.3, 1, 9)
+    dice, plated = np.random.default_rng(8), np.nonzero(stuffs["steel"] > 0.9)[0]
+    lines = []
+    for at in dice.choice(plated, 90):
+        way = unit(np.cross(bake.N[at], dice.normal(size=3)))
+        lines.append(P[at] + way * np.linspace(0, dice.uniform(0.5, 2.6), 60)[:, None])
+    scratch = soft(nearest(P, np.concatenate(lines)), 0.075, 0.02) * soft(speck, -0.5, 0.1)
+    s, a, arm, leg = man.along(P)
+    bound = (piece == S_BODY) * np.maximum(arm * soft(np.abs(s + 3.2 + 0.25 * np.sin(a)), 1.35, 1.2), 0)
+    wraps = 0.5 + 0.5 * np.cos((s + 0.3 * a) * 2 * np.pi / 0.75)
+    nailed = (np.abs(np.abs(a) - 6.6) < 0.45) & leg & (piece == S_BODY)
+
+    def dress(k):
+        c, mail = OUTFITS[k], k == 2
+        o = out[mail]
+        high, deep = soft(-o, 0.1, 1.4), soft(o, 0.15, 1.3)
+
+        def cloth(colour, dirty):
+            a = np.array(colour, float)
+            a = mix(a, a * 0.62, 0.7 * soft(patch, 0.0, 0.5))
+            a = mix(a, a * 1.30 + 10, 0.45 * high)
+            return mix(a, (84, 72, 56), dirty * soft(speck + patch, -0.1, 0.7))
+        hue = {"trousers": cloth(c["trousers"], 0.35), "collar": cloth(c["collar"], 0.1), "leather": cloth(c["leather"], 0.15),
+               "glove": cloth((112, 84, 62), 0.15), "boot": cloth((98, 74, 56), 0.5), "shirt": cloth(c["shirt"], 0.12)}
+        if k == 1:
+            linen = mix((186, 178, 158), (120, 108, 88), 0.6 * (1 - wraps) + 0.3 * soft(patch, 0, 0.5))
+            hue["shirt"] = mix(hue["shirt"], linen, bound)
+        ring = np.zeros(n)
+        if mail:
+            at = stuffs["shirt"] > 0.01
+            ring[at] = man.rings(P[at])
+            hue["shirt"] = mix((34, 32, 32), mix((150, 151, 154), (120, 100, 82), 0.5 * soft(patch, 0.15, 0.5)), ring)
+        steel = mix((176, 177, 178), (132, 132, 134), 0.55 * soft(patch, -0.1, 0.5))
+        steel = mix(steel, (214, 214, 212), 0.55 * high)
+        steel = mix(steel, (96, 78, 60), 0.55 * np.maximum(deep, 0.5 * soft(speck + 0.6 * patch, 0.25, 0.7)))
+        steel = mix(steel, (76, 66, 58), 0.6 * np.exp(-((rivets - 0.36) / 0.10) ** 2))
+        steel = mix(steel, (90, 88, 86), 0.55 * scratch)
+        paint = np.zeros(n)
+        if k == 1:
+            paint = enamel * (1 - 0.8 * soft(speck + 0.4 * patch, 0.42, 0.5))
+            steel = mix(steel, mix((112, 22, 18), (74, 13, 13), soft(patch, -0.2, 0.5)), paint)
+        else:
+            steel = mix(steel, (70, 66, 64), 0.8 * soft(etched, 0.17, 0.08))
+        hue["steel"] = steel
+        hue["brass"] = mix((176, 136, 62), (92, 64, 30), 0.7 * deep + 0.2 * soft(speck, 0, 0.5))
+        skin = np.array(c["skin"], float)
+        flush = np.maximum(np.exp(-((P - (0, -5.2, 88.8)) ** 2).sum(1) / 1.2), 0.6 * np.exp(-((P - (2.3, -3.6, 88.9)) ** 2 * (1, 1, 1.5)).sum(1) / 1.5))
+        skin = mix(skin, skin * (1.02, 0.78, 0.72), 0.6 * flush)
+        beard = (0.35, 0.60, 0.45)[k] * soft(z, 88.2, 87.2) * soft(z, 81.5, 83.5) * (0.7 + 0.6 * speck)
+        skin = mix(skin, np.array(c["hair"], float) + 18, np.clip(beard, 0, 1) * (y < 0))
+        brow = np.exp(-(((z - 92.0 + 0.18 * (np.abs(x) - 1.9) ** 2 * 0.5) / 0.30) ** 2)) * soft(np.abs(x), 0.5, 0.8) * soft(np.abs(x), 3.4, 2.9) * (y < -1.5)
+        skin = mix(skin, c["hair"], 0.9 * brow * (0.8 + 0.4 * speck).clip(0, 1) * (piece == S_FACE))
+        # lashes, and the shadow the lids lie in
+        q = (P - EYE) / (0.74, 9, 0.38)
+        ring_ = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
+        lid = (piece == S_FACE) * (y < -2) * np.exp(-((ring_ - 1.0) / 0.42) ** 2)
+        skin = mix(skin, skin * (0.42, 0.34, 0.32), 0.85 * lid)
+        hue["skin"] = skin * (1 + 0.05 * speck)[:, None]
+        hue["lip"] = mix(skin * (0.86, 0.68, 0.63), skin * 0.5, 0.4 * soft(speck, 0, 0.6))
+        teeth = np.isin(piece, (S_FACE, S_CHIN)) * soft(y, -2.6, -3.0) * soft(np.abs(x), 1.5, 1.2) * soft(np.abs(z - 86.6), 0.5, 0.2)
+        hue["dark"] = mix((26, 19, 16), (196, 186, 164), 0.9 * teeth)
+        d = np.linalg.norm((P - EYE)[:, [0, 2]], axis=1)
+        eye = mix((206, 198, 188), (150, 96, 84), 0.5 * soft(d, 0.45, 0.8))
+        eye = mix(eye, mix(c["iris"], np.array(c["iris"]) * 0.35, soft(np.abs(d - 0.2), 0.1, 0.2)), soft(d, 0.40, 0.36) * (y < EYE[1]))
+        eye = mix(eye, (8, 7, 7), soft(d, 0.18, 0.15) * (y < EYE[1]))
+        eye = mix(eye, (240, 240, 238), soft(np.hypot(x - EYE[0] + 0.12, z - EYE[2] - 0.13), 0.08, 0.05) * (y < EYE[1]))
+        eye = eye * (1 - 0.62 * soft(z, 90.88, 91.2))[:, None]
+        hue["eye"] = eye
+        colour = sum(stuffs[s][:, None] * a for s, a in hue.items())
+        if k == 2:
+            stud = nailed * soft(np.hypot(np.abs(a) - 6.6, (z + 1.3) % 2.6 - 1.3), 0.44, 0.34) * stuffs["trousers"]
+            colour = mix(colour, (196, 194, 188), stud)
+        else:
+            stud = np.zeros(n)
+        colour = colour * (1 + 0.05 * speck)[:, None]
+        shade = soft(light, 0.0, 0.95) * 0.78 + 0.22
+        shade = np.where(np.isin(piece, (S_FACE, S_CHIN, S_EYEBALL)), 0.45 + 0.55 * shade, shade)
+        shade = shade * (1 - 0.32 * deep)
+        colour = colour * mix((0.80, 0.86, 1.0), 1.0, shade) * (0.2 + 0.8 * shade)[:, None]
+        rough = sum(stuffs[s] * a for s, a in {
+            "shirt": 0.88 + 0.08 * speck if not mail else 0.62 - 0.18 * ring, "trousers": 0.86 if not mail else 0.52 + 0.2 * speck, "collar": 0.8,
+            "leather": 0.55 + 0.2 * speck, "glove": 0.62 + 0.2 * speck, "boot": 0.60 + 0.25 * speck,
+            "steel": 0.34 + 0.16 * soft(patch, -0.3, 0.5) + 0.25 * deep + 0.2 * soft(speck, 0.2, 0.7) - 0.06 * high, "brass": 0.35,
+            "skin": 0.55 + 0.1 * speck, "lip": 0.42, "dark": 0.8, "eye": 0.08}.items())
+        rough = rough + (0.22 - rough) * paint
+        metal = stuffs["steel"] * (1 - paint) * (1 - 0.6 * deep) + stuffs["brass"] + 0.8 * ring * stuffs["shirt"] + stud
+        return picture(bake.fill(colour)), dull(bake, rough, METAL * metal)
+    worn = [dress(k) for k in range(3)]
+    pictures = {"soldier1.jpg": worn[0][0], "soldier_normal.jpg": picture(bake.normals(N[False])), "soldier_rough.jpg": worn[0][1]}
+    for f, p in {"soldier2.jpg": worn[1][0], "soldier2_rough.jpg": worn[1][1], "soldier3.jpg": worn[2][0], "soldier3_rough.jpg": worn[2][1],
+                 "soldier3_normal.jpg": picture(bake.normals(N[True]))}.items():
+        p.save(os.path.join(folder("soldier"), f), quality=95 if "normal" in f else 92, subsampling=0)
+
+    F = low.F
+    names = len(original("soldier").rest()[0])
+    J, W = np.zeros((len(low.P), 4), int), np.zeros((len(low.P), 4))
+    W[:, 0] = 1
+    at = low.piece == S_BODY
+    J[at], W[at] = man.weights(low.P[at] + (1e-4, 0, 0), names, 0.9)
+    J[low.piece == S_PAULDRON, :2], W[low.piece == S_PAULDRON, :2] = (S_CLAV[0], S_ARM[0]), 0.5
+    for k, bone in ((S_HELM, S_HEAD), (S_FACE, S_HEAD), (S_CHIN, S_JAW), (S_EYEBALL, S_EYE[0])):
+        J[low.piece == k, 0] = bone
+    pair = np.arange(names)
+    for a, b in (S_CLAV, S_ARM, S_FORE, S_HAND, S_FINGERS, S_THIGH, S_CALF, S_FOOT, S_EYE):
+        pair[a], pair[b] = b, a
+    flip = np.array((-1, 1, 1))
+    low.F = np.concatenate([F, F[:, ::-1] + len(low.P)])
+    low.P, low.N, low.T = (np.concatenate([a, a * flip]) for a in (low.P, low.N, low.T))
+    low.uv, low.w = np.concatenate([low.uv, low.uv]), np.concatenate([low.w, -low.w])
+    save("soldier", low, np.concatenate([J, pair[J]]), np.concatenate([W, W]), pictures, metal=1.0)
+
+
+METAL = 0.6  # steel is this much a metal: all of one would be black where there is no sky for it to show
+
+
+MAKERS = {"darkling": darkling, "golem": golem, "soldier": soldier, "lifeboat": lifeboat}
 
 
 def check():

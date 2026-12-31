@@ -6,7 +6,8 @@ const PAIN_SOUNDS := 5  # monster_pain1 to 5
 
 
 ## Puts skin number index on every mesh under node (original: setMaterialSkin). skin_map: a piece of a
-## texture's name -> the textures it can be; all take the same index, so a creature's skins match.
+## texture's name -> the textures it can be; all take the same index, so a creature's skins match. A skin with
+## more to it than its colour is a dictionary: a StandardMaterial3D's property -> its texture.
 static func skin(node: Node3D, skin_map: Dictionary, index: int) -> void:
 	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh.get_surface_override_material_count():
@@ -18,7 +19,10 @@ static func skin(node: Node3D, skin_map: Dictionary, index: int) -> void:
 					continue
 				var variants: Array = skin_map[piece]
 				var worn: StandardMaterial3D = mat.duplicate()
-				worn.albedo_texture = load(variants[index % variants.size()])
+				var variant: Variant = variants[index % variants.size()]
+				var maps: Dictionary = variant if variant is Dictionary else {"albedo_texture": variant}
+				for property: String in maps:
+					worn.set(property, load(maps[property]))
 				mesh.set_surface_override_material(surface, worn)
 				break
 

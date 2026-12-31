@@ -185,6 +185,12 @@ func _render(s: Dictionary) -> Array:
 	await process_frame
 	thing.set_physics_process(false)
 	thing.set_process(false)
+	# No sky here for metal to show, which would leave it dark: it is drawn more in its own colour.
+	for mi: MeshInstance3D in thing.find_children("*", "MeshInstance3D", true, false):
+		for surface in mi.get_surface_override_material_count():
+			var mat := mi.get_active_material(surface) as BaseMaterial3D
+			if mat != null:
+				mat.metallic *= 0.5
 	for hidden in s.get("hide", []): # drawn as sprites of their own
 		thing.get_node(hidden).visible = false
 	var anims: Array = s.get("anims", [["idle", {}, 1, 1000]])

@@ -19,17 +19,23 @@ const ANIMS := {
 	Anim.FALLING: "dieForward",
 }
 
-## Coordinated skins (body and armor matched by index; the armor wraps for skin 2).
+## The three outfits (tools/model_art.py makes them, and the model): Bob's green cloth, Fred's olive and red enamel,
+## and Jeff's mail, which has its own relief.
 const SKINS := {
-	"g_body": [
-		"res://assets/models/Soldier/g_body1.bmp",
-		"res://assets/models/Soldier/g_body2.bmp",
-		"res://assets/models/Soldier/g_body3.bmp"
+	"soldier1": [
+		"res://assets/models/Soldier/soldier1.jpg",
+		{
+			"albedo_texture": "res://assets/models/Soldier/soldier2.jpg",
+			"roughness_texture": "res://assets/models/Soldier/soldier2_rough.jpg",
+			"metallic_texture": "res://assets/models/Soldier/soldier2_rough.jpg",
+		},
+		{
+			"albedo_texture": "res://assets/models/Soldier/soldier3.jpg",
+			"normal_texture": "res://assets/models/Soldier/soldier3_normal.jpg",
+			"roughness_texture": "res://assets/models/Soldier/soldier3_rough.jpg",
+			"metallic_texture": "res://assets/models/Soldier/soldier3_rough.jpg",
+		},
 	],
-	"g_armor": [
-		"res://assets/models/Soldier/g_armor1.bmp",
-		"res://assets/models/Soldier/g_armor2.bmp"
-	]
 }
 
 var idle_time: float = 0.0

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://55wcpijsndof"
-path.s3tc="res://.godot/imported/g_armor1.bmp-dc724d6e9e4103a87f1e6056c2b84877.s3tc.ctex"
-path.etc2="res://.godot/imported/g_armor1.bmp-dc724d6e9e4103a87f1e6056c2b84877.etc2.ctex"
+uid="uid://bf2vvg586yxwt"
+path.s3tc="res://.godot/imported/soldier_rough.jpg-c644d47ba476ed8b8e8463032cd89f6f.s3tc.ctex"
+path.etc2="res://.godot/imported/soldier_rough.jpg-c644d47ba476ed8b8e8463032cd89f6f.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Soldier/g_armor1.bmp"
-dest_files=["res://.godot/imported/g_armor1.bmp-dc724d6e9e4103a87f1e6056c2b84877.s3tc.ctex", "res://.godot/imported/g_armor1.bmp-dc724d6e9e4103a87f1e6056c2b84877.etc2.ctex"]
+source_file="res://assets/models/Soldier/soldier_rough.jpg"
+dest_files=["res://.godot/imported/soldier_rough.jpg-c644d47ba476ed8b8e8463032cd89f6f.s3tc.ctex", "res://.godot/imported/soldier_rough.jpg-c644d47ba476ed8b8e8463032cd89f6f.etc2.ctex"]
 
 [params]
 
