@@ -308,9 +308,9 @@ template <typename Host> struct Story : Host {
 		return !this->here(who) || !this->has_point(point) || this->at_point(who, point, ARRIVE, true);
 	}
 
-	// There, and not speaking.
+	// Not speaking, or nobody to wait for: he was killed.
 	bool done_talking(Actor who) {
-		return this->here(who) && !this->talking(who);
+		return !this->here(who) || !this->talking(who);
 	}
 
 	// At a point that is there: what a lone walker waits for.
