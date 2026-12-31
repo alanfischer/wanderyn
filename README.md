@@ -57,6 +57,14 @@ and stops the game until it is done. `scripts/shader_warmup.gd` draws every shad
 it loads, in each light it can meet, and nothing in play turns on or off what a shader is compiled
 for, the fog above all: the player's underwater fog changes its numbers, never `fog_enabled`.
 
+It also waits for each shader before it asks for the next, which took most of a minute on a first visit. So
+after the export `web/capture_shaders.py` plays it in a headless Chrome and lists every shader it asked for
+(`shaders-high.json`, `shaders-low.json`), and the page has the browser compile them all at once while the
+game downloads. Browsers of Chrome's family only, and only on a visit since which something has changed.
+
+The sky's light on the scene follows the sky a step a frame there (`Sky.PROCESS_MODE_INCREMENTAL`, set in
+`scripts/sky.gd`), rather than being drawn whole in every frame.
+
 That renderer lights in sRGB rather than linear, so some things are set for it apart:
 
 - it adds a shadow-casting sun to the sky's light in sRGB, which comes out far too bright, so there
@@ -78,7 +86,7 @@ island and where its grass and stones lie, and saves both beside the scene, out 
 browser that took half the loading. Anywhere else the level works them out as it starts.
 
 To export it yourself, after `./setup.sh`, with Emscripten 4.0.20's `emcmake` on the path and the
-Godot 4.7 web export templates installed: `web/build.sh`, then serve `build/web` over http.
+Godot 4.7 web export templates installed, and Chrome for the list of shaders: `web/build.sh`, then serve `build/web` over http.
 
 ## How it fits together
 
