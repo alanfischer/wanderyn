@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b680ichmlxitk"
-path.s3tc="res://.godot/imported/darkbody1.bmp-d2910f8335f1cbcfcee886b3a0d17832.s3tc.ctex"
-path.etc2="res://.godot/imported/darkbody1.bmp-d2910f8335f1cbcfcee886b3a0d17832.etc2.ctex"
+uid="uid://cwhjkp0y2gmev"
+path.s3tc="res://.godot/imported/darkling2.jpg-76cb57a68b4dbf70c1174081e52e99b9.s3tc.ctex"
+path.etc2="res://.godot/imported/darkling2.jpg-76cb57a68b4dbf70c1174081e52e99b9.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Darkling/darkbody1.bmp"
-dest_files=["res://.godot/imported/darkbody1.bmp-d2910f8335f1cbcfcee886b3a0d17832.s3tc.ctex", "res://.godot/imported/darkbody1.bmp-d2910f8335f1cbcfcee886b3a0d17832.etc2.ctex"]
+source_file="res://assets/models/Darkling/darkling2.jpg"
+dest_files=["res://.godot/imported/darkling2.jpg-76cb57a68b4dbf70c1174081e52e99b9.s3tc.ctex", "res://.godot/imported/darkling2.jpg-76cb57a68b4dbf70c1174081e52e99b9.etc2.ctex"]
 
 [params]
 

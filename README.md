@@ -135,6 +135,12 @@ The models, sprites, sounds and maps in `assets/` were converted once from the o
 by the scripts in `tools/` (`convert_all.py` runs them all). The original data is not in this
 repository; the converted assets are, so nothing in `tools/` is needed to run the game.
 
+The darkling, the golem and the lifeboat are not the original game's: `tools/model_art.py` sculpts them as solids
+(`tools/sculpt.py`), has Blender cut those down to about 970, 1,200 and 500 triangles, and bakes the detail into
+their colour, normal, roughness and glow maps. The bones and animations are the original's (`--check` compares them).
+`convert_all.py` would write the original models over them. After a change, render their sprites for the GBA and the
+calculator again (`native/tools/render_sprites.gd`).
+
 The ground's close-up textures (`assets/terrain/ground_albedo.webp` and `ground_normal.png`) are not the
 original game's: `tools/ground_textures.py` packed them from Forrest Ground 01, Forest Ground 04, Mossy
 Rock and Coast Sand 03 by [Poly Haven](https://polyhaven.com), all CC0.

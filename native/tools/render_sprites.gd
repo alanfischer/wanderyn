@@ -65,7 +65,7 @@ const SHEETS := [
 	# (big as it is, it still shows fine), and fewer frames, so that it fits in RAM with the
 	# cathedral's props.
 	{ "name": "Golem", "folder": "Golem", "scene": "res://scenes/entities/golem.tscn",
-		"density": 2.2 / 48.0, "anims": [
+		"density": 2.2 / 44.0, "anims": [
 			["idle", { "": "stand" }, 1, 1000],
 			["run", { "": "walk" }, 4, 242],
 			["roar", { "": "roar" }, 3, 967, true],

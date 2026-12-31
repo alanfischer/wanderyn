@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qhvde834eeur"
-path.s3tc="res://.godot/imported/pg_head.bmp-324e895da2b298a584e31f9d5273f31c.s3tc.ctex"
-path.etc2="res://.godot/imported/pg_head.bmp-324e895da2b298a584e31f9d5273f31c.etc2.ctex"
+uid="uid://clgn725ydjs4k"
+path.s3tc="res://.godot/imported/lifeboat.jpg-f8c6a49637f5cc818dc2802f05ae987c.s3tc.ctex"
+path.etc2="res://.godot/imported/lifeboat.jpg-f8c6a49637f5cc818dc2802f05ae987c.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Golem/pg_head.bmp"
-dest_files=["res://.godot/imported/pg_head.bmp-324e895da2b298a584e31f9d5273f31c.s3tc.ctex", "res://.godot/imported/pg_head.bmp-324e895da2b298a584e31f9d5273f31c.etc2.ctex"]
+source_file="res://assets/models/Lifeboat/lifeboat.jpg"
+dest_files=["res://.godot/imported/lifeboat.jpg-f8c6a49637f5cc818dc2802f05ae987c.s3tc.ctex", "res://.godot/imported/lifeboat.jpg-f8c6a49637f5cc818dc2802f05ae987c.etc2.ctex"]
 
 [params]
 

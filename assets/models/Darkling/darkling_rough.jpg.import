@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4es7oo6t0rv1"
-path.s3tc="res://.godot/imported/pg_body.bmp-4dde18309ce9492a76c9b6d2e85a0985.s3tc.ctex"
-path.etc2="res://.godot/imported/pg_body.bmp-4dde18309ce9492a76c9b6d2e85a0985.etc2.ctex"
+uid="uid://4hj6ni4bik7w"
+path.s3tc="res://.godot/imported/darkling_rough.jpg-3c4bc0438f5bf719ae92ffbb20b6772c.s3tc.ctex"
+path.etc2="res://.godot/imported/darkling_rough.jpg-3c4bc0438f5bf719ae92ffbb20b6772c.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Golem/pg_body.bmp"
-dest_files=["res://.godot/imported/pg_body.bmp-4dde18309ce9492a76c9b6d2e85a0985.s3tc.ctex", "res://.godot/imported/pg_body.bmp-4dde18309ce9492a76c9b6d2e85a0985.etc2.ctex"]
+source_file="res://assets/models/Darkling/darkling_rough.jpg"
+dest_files=["res://.godot/imported/darkling_rough.jpg-3c4bc0438f5bf719ae92ffbb20b6772c.s3tc.ctex", "res://.godot/imported/darkling_rough.jpg-3c4bc0438f5bf719ae92ffbb20b6772c.etc2.ctex"]
 
 [params]
 

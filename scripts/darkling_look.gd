@@ -21,18 +21,13 @@ const ANIMS := {
 	Anim.LEAPING: "attack2",
 }
 
-## Three coordinated skins: body and head match by index.
+## Its three skins (tools/model_art.py makes them, and the model).
 const SKINS := {
-	"darkbody": [
-		"res://assets/models/Darkling/darkbody1.bmp",
-		"res://assets/models/Darkling/darkbody2.bmp",
-		"res://assets/models/Darkling/darkbody3.bmp"
+	"darkling1": [
+		"res://assets/models/Darkling/darkling1.jpg",
+		"res://assets/models/Darkling/darkling2.jpg",
+		"res://assets/models/Darkling/darkling3.jpg",
 	],
-	"darklinghead": [
-		"res://assets/models/Darkling/darklinghead1.bmp",
-		"res://assets/models/Darkling/darklinghead2.bmp",
-		"res://assets/models/Darkling/darklinghead3.bmp"
-	]
 }
 
 var meteor_effect: MeshInstance3D = null

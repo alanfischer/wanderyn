@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwj87x8gbif20"
-path.s3tc="res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.s3tc.ctex"
-path.etc2="res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.etc2.ctex"
+uid="uid://d3c02cys0xue7"
+path.s3tc="res://.godot/imported/golem_glow.png-b41ab6b452db0ee6f1ecd7d9f23a9dc2.s3tc.ctex"
+path.etc2="res://.godot/imported/golem_glow.png-b41ab6b452db0ee6f1ecd7d9f23a9dc2.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Golem/pg_arm.bmp"
-dest_files=["res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.s3tc.ctex", "res://.godot/imported/pg_arm.bmp-6d1b88a56d2cad88312c57c5f5736551.etc2.ctex"]
+source_file="res://assets/models/Golem/golem_glow.png"
+dest_files=["res://.godot/imported/golem_glow.png-b41ab6b452db0ee6f1ecd7d9f23a9dc2.s3tc.ctex", "res://.godot/imported/golem_glow.png-b41ab6b452db0ee6f1ecd7d9f23a9dc2.etc2.ctex"]
 
 [params]
 

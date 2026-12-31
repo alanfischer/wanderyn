@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bcre31ilkrep7"
-path.s3tc="res://.godot/imported/pg_hands.bmp-f88837e68241c3d285bfceff45281e94.s3tc.ctex"
-path.etc2="res://.godot/imported/pg_hands.bmp-f88837e68241c3d285bfceff45281e94.etc2.ctex"
+uid="uid://cookr03oy3w8m"
+path.s3tc="res://.godot/imported/golem_normal.jpg-073ed828e7256216e2d42991473a325e.s3tc.ctex"
+path.etc2="res://.godot/imported/golem_normal.jpg-073ed828e7256216e2d42991473a325e.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Golem/pg_hands.bmp"
-dest_files=["res://.godot/imported/pg_hands.bmp-f88837e68241c3d285bfceff45281e94.s3tc.ctex", "res://.godot/imported/pg_hands.bmp-f88837e68241c3d285bfceff45281e94.etc2.ctex"]
+source_file="res://assets/models/Golem/golem_normal.jpg"
+dest_files=["res://.godot/imported/golem_normal.jpg-073ed828e7256216e2d42991473a325e.s3tc.ctex", "res://.godot/imported/golem_normal.jpg-073ed828e7256216e2d42991473a325e.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
