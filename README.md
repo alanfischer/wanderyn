@@ -134,9 +134,10 @@ Godot 4.7 web export templates installed, and Chrome for the list of shaders: `w
   them, bending their knees, as their animations were made for a flat floor. `scripts/mouth.gd` shapes a soldier's
   mouth to the words of his line, from `assets/voices/mouths.json`, which `tools/mouths.py` makes from the recordings
   and the captions (it needs ffmpeg, and `pip install pocketsphinx numpy`). Run it again after a line changes.
-- **Dead darklings** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
-  tumble with the blow and come to rest on whatever is under them. Which bones, and how far each joint turns, is
-  `PARTS` in `scripts/darkling_look.gd`.
+- **Dead darklings and soldiers** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
+  tumble with the blow and come to rest on whatever is under them. How far each joint
+  turns is there too, and which bones they are is `PARTS` in `scripts/darkling_look.gd` and `scripts/soldier_look.gd`.
+  A soldier's sword falls from his hand.
 - **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
   it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
   It is written in a small subset of GDScript, so the native builds (the GBA and the fx-CG50,

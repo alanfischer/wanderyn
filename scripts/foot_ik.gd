@@ -5,7 +5,7 @@ extends SkeletonModifier3D
 ##
 ## Each foot keeps the height over the ground that its animation gives it, so a step still lifts it; the
 ## whole body goes down till the lower foot can reach, and each leg bends at the knee to put its foot there,
-## turned to lie along the ground. One that has fallen dead lies along the ground whole.
+## turned to lie along the ground.
 
 const UP := 0.6  # metres over its own height, and under, that ground is looked for
 const DOWN := 0.7
@@ -33,9 +33,7 @@ var _model: Node3D  # its child that the skeleton is in, which goes down with it
 var _legs: Array[Leg] = []
 var _hold := 0.0  # 0 as its animations have it, 1 on the ground
 var _body := 0.0  # how far the body has gone, metres
-var _lie := Quaternion.IDENTITY  # and turned, dead
 var _made: Transform3D  # the model, as its scene has it
-var _middle := Leg.new()  # the ground under its own place, looked for as if a foot stood there
 
 
 ## legs: the names of each leg's hip, knee and ankle.
@@ -46,7 +44,6 @@ static func stand(who: PmoveCharacter3D, skeleton: Skeleton3D, legs: Array) -> v
 	while feet._model.get_parent() != who:
 		feet._model = feet._model.get_parent()
 	feet._made = feet._model.transform
-	feet._middle.ground = who.global_position
 	var out := who.global_transform.affine_inverse() * skeleton.global_transform
 	for names: Array in legs:
 		var leg := Leg.new()
@@ -71,25 +68,17 @@ func _process(delta: float) -> void:
 	if not active:
 		_hold = 0.0
 		_body = 0.0
-		_lie = Quaternion.IDENTITY
 		_model.transform = _made
 		return
-	var down: bool = (_who.on_floor or _who.is_dead) and not _who.weightless
-	_hold = move_toward(_hold, 1.0 if down and not _who.is_dead else 0.0, delta * 8.0)
+	var down: bool = _who.on_floor and not _who.weightless
+	_hold = move_toward(_hold, 1.0 if down else 0.0, delta * 8.0)
 	var lowest := INF
 	for leg in _legs:
 		_look_under(leg, delta)
 		lowest = minf(lowest, clampf(_height(leg, _who.global_transform * leg.at) - _who.global_position.y, -REACH, REACH))
-	var lie := Quaternion.IDENTITY
-	if _who.is_dead and down:
-		_look_under(_middle, delta)
-		lowest = clampf(_middle.ground.y - _who.global_position.y, -REACH, REACH)
-		lie = Quaternion(Vector3.UP, (_middle.normal * _who.global_basis).normalized())
 	# In the air it is all as its animations have it.
-	var ease_in := 1.0 - exp(-EASE * delta)
-	_body = lerpf(_body, lowest if down else 0.0, ease_in)
-	_lie = _lie.slerp(lie, ease_in)
-	_model.transform = Transform3D(Basis(_lie), Vector3.UP * _body) * _made
+	_body = lerpf(_body, lowest if down else 0.0, 1.0 - exp(-EASE * delta))
+	_model.transform = _made.translated(Vector3.UP * _body)
 
 
 ## Finds the ground under a foot.

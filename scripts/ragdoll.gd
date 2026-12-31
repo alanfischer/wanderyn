@@ -14,6 +14,17 @@ const STIFFENS := 3.0  # and so much more each second after the first,
 const STIFFEST := 10.0
 const STILL := 0.015  # it has come to rest when no part goes further than this, metres,
 const STILL_FOR := 0.3  # in so long, seconds
+const KNOCKED := Vector3(0.0, 1.5, 2.5)  # a blow that kills: how fast up, and away from who struck
+const THINNEST := 0.08  # metres, of a thing dropped: hop lets a thinner box through the ground. Not since its
+	# simulator::add_core_point, so this can go once extern/hop-godot has that
+
+## The joints of a person (fall says what of): pelvis, chest and head; upper arm, forearm and hand; thigh, calf and foot.
+const TRUNK := [{swing = 0.0, twist = 0.0, bend = 0.0}, {swing = 30.0, twist = 30.0, bend = 0.0},
+	{swing = 45.0, twist = 45.0, bend = 0.0}]
+const ARM := [{swing = 85.0, twist = 60.0, bend = -20.0}, {swing = 60.0, twist = 40.0, bend = -40.0},
+	{swing = 50.0, twist = 30.0, bend = 0.0}]
+const LEG := [{swing = 45.0, twist = 30.0, bend = -10.0}, {swing = 50.0, twist = 10.0, bend = 35.0},
+	{swing = 35.0, twist = 20.0, bend = 0.0}]
 
 ## The boxes of each model already measured, by its mesh.
 static var _measured := {}
@@ -53,6 +64,62 @@ static func fall(who: Node3D, skeleton: Skeleton3D, parts: Dictionary, mask: int
 	skeleton.skeleton_updated.connect(doll._see, CONNECT_ONE_SHOT)
 	who.add_child(doll)
 	return doll
+
+
+## The parts, for fall, of a body made as a person's is: the names of its trunk's bones and of each arm's and leg's, in
+## the order of TRUNK, ARM and LEG; with: by a part's name, more bones that go with it.
+static func person(trunk: Array, arms: Array, legs: Array, with := {}) -> Dictionary:
+	var parts := {}
+	_hang(parts, trunk, TRUNK, "")
+	for names: Array in arms:
+		_hang(parts, names, ARM, trunk[1])
+	for names: Array in legs:
+		_hang(parts, names, LEG, trunk[0])
+	for part: String in with:
+		parts[part].with = with[part]
+	return parts
+
+
+static func _hang(parts: Dictionary, names: Array, joints: Array, of: String) -> void:
+	for i in names.size():
+		parts[names[i]] = joints[i].merged({of = of})
+		of = names[i]
+
+
+## Lets fall what a dead hand held, from where it is, till who is gone. velocity is what it had in the hand.
+static func drop(who: Node3D, thing: Node3D, mask: int, velocity: Vector3) -> void:
+	var model: MeshInstance3D = thing.find_children("*", "MeshInstance3D", true, false)[0]
+	var box := model.mesh.get_aabb()
+	var at := model.global_transform
+	var body := _loose(at, box, (box.size * at.basis.get_scale()).max(Vector3.ONE * THINNEST), mask, velocity)
+	who.add_child(body)
+	thing.reparent(body)
+
+
+## A box loose in the world, meeting that alone: about box, in the space at, but of a size in metres.
+static func _loose(at: Transform3D, box: AABB, size: Vector3, mask: int, velocity: Vector3) -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.top_level = true
+	body.transform = Transform3D(at.basis.orthonormalized(), at * box.get_center())
+	body.physics_material_override = PhysicsMaterial.new()
+	body.physics_material_override.friction = 1.0
+	body.angular_damp = ANGULAR_DAMP
+	body.collision_layer = 0
+	body.collision_mask = mask
+	body.linear_velocity = velocity
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	body.add_child(shape)
+	return body
+
+
+## What a blow that kills who adds to how the body falls.
+static func blow_from(who: Node3D, attacker: Node3D) -> Vector3:
+	if attacker == null:
+		return Vector3.ZERO
+	var way := attacker.global_position - who.global_position
+	return Vector3.UP * KNOCKED.y - Vector3(way.x, 0.0, way.z).normalized() * KNOCKED.z
 
 
 ## Measures a model ahead of its first death, which would otherwise wait for it.
@@ -101,6 +168,7 @@ func _let_go() -> void:
 	for node in _skeleton.get_children():
 		if node is SkeletonModifier3D:
 			node.queue_free()
+	_skeleton.clear_bones_global_pose_override()  # where it was looking, which _poses has
 	var boxes := measure(_skeleton, _parts)
 	if boxes.is_empty():
 		queue_free()
@@ -111,27 +179,13 @@ func _let_go() -> void:
 	var heaviest := 0.0
 	for box in boxes:
 		heaviest = maxf(heaviest, box.get_volume())
-	var material := PhysicsMaterial.new()
-	material.friction = 1.0
 	var bones := PackedInt32Array()
 	for i in names.size():
 		var bone := _skeleton.find_bone(names[i])
 		var box := boxes[i]
 		bones.append(bone)
-		var at := out * _poses[bone]
-		var body := RigidBody3D.new()
-		body.top_level = true
-		body.transform = Transform3D(at.basis.orthonormalized(), at * box.get_center())
+		var body := _loose(out * _poses[bone], box, box.size * size, _mask, _velocity + (_blow if i < 2 else Vector3.ZERO))
 		body.mass = maxf(box.get_volume(), heaviest * LIGHTEST) * size * size * size * DENSITY
-		body.physics_material_override = material
-		body.angular_damp = ANGULAR_DAMP
-		body.collision_layer = 0
-		body.collision_mask = _mask
-		body.linear_velocity = _velocity + (_blow if i < 2 else Vector3.ZERO)
-		var shape := CollisionShape3D.new()
-		shape.shape = BoxShape3D.new()
-		shape.shape.size = box.size * size
-		body.add_child(shape)
 		add_child(body)
 		_bodies.append(body)
 		_were.append(body.position)

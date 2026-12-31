@@ -35,25 +35,10 @@ const LEGS := [["Darkling_Bip01 L Thigh", "Darkling_Bip01 L Calf", "Darkling_Bip
 	["Darkling_Bip01 R Thigh", "Darkling_Bip01 R Calf", "Darkling_Bip01 R Foot"]]
 
 ## What its body is made of, dead (Ragdoll).
-const PARTS := {
-	"Darkling_Bip01 Pelvis": {of = "", swing = 0.0, twist = 0.0, bend = 0.0, with = ["Darkling_Bip01", "Darkling_Bip01 Spine"]},
-	"Darkling_Bip01 Spine1": {of = "Darkling_Bip01 Pelvis", swing = 30.0, twist = 30.0, bend = 0.0,
-		with = ["Darkling_Bip01 L Clavicle", "Darkling_Bip01 R Clavicle"]},
-	"Darkling_Bip01 Neck": {of = "Darkling_Bip01 Spine1", swing = 45.0, twist = 45.0, bend = 0.0},
-	"Darkling_Bip01 L UpperArm": {of = "Darkling_Bip01 Spine1", swing = 85.0, twist = 60.0, bend = -20.0},
-	"Darkling_Bip01 L Forearm": {of = "Darkling_Bip01 L UpperArm", swing = 60.0, twist = 40.0, bend = -40.0},
-	"Darkling_Bip01 L Hand": {of = "Darkling_Bip01 L Forearm", swing = 50.0, twist = 30.0, bend = 0.0},
-	"Darkling_Bip01 R UpperArm": {of = "Darkling_Bip01 Spine1", swing = 85.0, twist = 60.0, bend = -20.0},
-	"Darkling_Bip01 R Forearm": {of = "Darkling_Bip01 R UpperArm", swing = 60.0, twist = 40.0, bend = -40.0},
-	"Darkling_Bip01 R Hand": {of = "Darkling_Bip01 R Forearm", swing = 50.0, twist = 30.0, bend = 0.0},
-	"Darkling_Bip01 L Thigh": {of = "Darkling_Bip01 Pelvis", swing = 45.0, twist = 30.0, bend = -10.0},
-	"Darkling_Bip01 L Calf": {of = "Darkling_Bip01 L Thigh", swing = 50.0, twist = 10.0, bend = 35.0},
-	"Darkling_Bip01 L Foot": {of = "Darkling_Bip01 L Calf", swing = 35.0, twist = 20.0, bend = 0.0},
-	"Darkling_Bip01 R Thigh": {of = "Darkling_Bip01 Pelvis", swing = 45.0, twist = 30.0, bend = -10.0},
-	"Darkling_Bip01 R Calf": {of = "Darkling_Bip01 R Thigh", swing = 50.0, twist = 10.0, bend = 35.0},
-	"Darkling_Bip01 R Foot": {of = "Darkling_Bip01 R Calf", swing = 35.0, twist = 20.0, bend = 0.0},
-}
-const KNOCKED := Vector3(0.0, 1.5, 2.5)  # a blow that kills it: how fast up, and away from who struck
+static var PARTS := Ragdoll.person(["Darkling_Bip01 Pelvis", "Darkling_Bip01 Spine1", "Darkling_Bip01 Neck"],
+	[["Darkling_Bip01 L UpperArm", "Darkling_Bip01 L Forearm", "Darkling_Bip01 L Hand"],
+	["Darkling_Bip01 R UpperArm", "Darkling_Bip01 R Forearm", "Darkling_Bip01 R Hand"]], LEGS,
+	{"Darkling_Bip01 Spine1": ["Darkling_Bip01 L Clavicle", "Darkling_Bip01 R Clavicle"]})
 
 var skeleton: Skeleton3D = null
 var going := Vector3.ZERO  # how it was moving as the blow that killed it landed, and what that adds
@@ -145,9 +130,7 @@ func pained() -> void:
 
 func take_damage(amount: float, attacker: Node3D) -> bool:
 	going = velocity
-	knocked = Vector3.ZERO
-	if attacker:
-		knocked = -flat(way_to(attacker)).normalized() * KNOCKED.z + Vector3.UP * KNOCKED.y
+	knocked = Ragdoll.blow_from(self, attacker)
 	return super(amount, attacker)
 
 

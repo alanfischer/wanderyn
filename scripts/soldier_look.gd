@@ -16,7 +16,6 @@ const ANIMS := {
 	Anim.CHARGING: "swordReady",
 	Anim.TALKING: "talk",
 	Anim.STRIKING: "swordAttack",
-	Anim.FALLING: "dieForward",
 }
 
 ## The three outfits (tools/model_art.py makes them, and the model): Bob's green cloth, Fred's olive and red enamel,
@@ -41,6 +40,12 @@ const SKINS := {
 ## Each leg's hip, knee and ankle.
 const LEGS := [["Bip01 L Leg", "Bip01 L Leg1", "Bip01 L Foot"], ["Bip01 R Leg", "Bip01 R Leg1", "Bip01 R Foot"]]
 
+## What his body is made of, dead (Ragdoll).
+static var PARTS := Ragdoll.person(["Bip01 Pelvis", "Bip01 Spine1", "Bip01 Head"],
+	[["Bip01 L Arm1", "Bip01 L Arm2", "Bip01 L Hand"], ["Bip01 R Arm1", "Bip01 R Arm2", "Bip01 R Hand"]], LEGS)
+
+var going := Vector3.ZERO  # how he was moving as the blow that killed him landed, and what that adds
+var knocked := Vector3.ZERO
 var idle_time: float = 0.0
 var voice_player: AudioStreamPlayer3D = null
 var mouth: Mouth = null
@@ -77,6 +82,7 @@ func _ready() -> void:
 		mouth.soldier = self
 		skeleton.add_child(mouth)
 		FootIK.stand(self, skeleton, LEGS)
+		Ragdoll.measure(skeleton, PARTS)
 
 	# All soldiers except Bob hold a sword (C++ Soldier.cpp:361)
 	if soldier_name != "Bob":
@@ -167,7 +173,7 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 
 
 func _update_head_tracking(delta: float) -> void:
-	if skeleton == null or is_dead or head_bone_idx == -1:
+	if skeleton == null or head_bone_idx == -1:
 		return
 
 	# Get target point (player's head position)
@@ -213,7 +219,7 @@ func _update_head_tracking(delta: float) -> void:
 
 
 func _update_eye_tracking() -> void:
-	if skeleton == null or is_dead:
+	if skeleton == null:
 		return
 	if left_eye_bone_idx == -1 and right_eye_bone_idx == -1:
 		return
@@ -269,14 +275,6 @@ func _apply_head_rotation() -> void:
 	if skeleton == null or head_bone_idx == -1:
 		return
 
-	# Clear all overrides when dead so death animation plays correctly
-	if is_dead:
-		skeleton.set_bone_global_pose_override(head_bone_idx, Transform3D.IDENTITY, 0.0, false)
-		for eye_idx in [left_eye_bone_idx, right_eye_bone_idx]:
-			if eye_idx != -1:
-				skeleton.set_bone_global_pose_override(eye_idx, Transform3D.IDENTITY, 0.0, false)
-		return
-
 	if head_rotation.is_equal_approx(Quaternion.IDENTITY):
 		skeleton.set_bone_global_pose_override(head_bone_idx, Transform3D.IDENTITY, 0.0, false)
 		return
@@ -328,8 +326,27 @@ func pained() -> void:
 	pass
 
 
+func take_damage(amount: float, attacker: Node3D) -> bool:
+	going = velocity
+	knocked = Ragdoll.blow_from(self, attacker)
+	return super(amount, attacker)
+
+
+## He falls as a body does, from the pose he is in: there is no animation of it here.
+func animate_once(anim: int) -> void:
+	if anim == Anim.FALLING:
+		animation_player.pause()
+	else:
+		super(anim)
+
+
 func died() -> void:
 	CreatureLook.sound(self, load("res://assets/sounds/man_die2.ogg"))
+	set_process(false)  # he minds nobody now
+	if skeleton:
+		Ragdoll.fall(self, skeleton, PARTS, world_mask, going, knocked)
+	if sword_node:
+		Ragdoll.drop(self, sword_node, world_mask, going + knocked * 0.5)
 
 
 ## Says his line number, talking while it plays; voice_finished once it has.
