@@ -62,6 +62,9 @@ after the export `web/capture_shaders.py` plays it in a headless Chrome and list
 (`shaders-high.json`, `shaders-low.json`), and the page has the browser compile them all at once while the
 game downloads. Browsers of Chrome's family only, and only on a visit since which something has changed.
 
+The sky's light on the scene follows the sky a step a frame there (`Sky.PROCESS_MODE_INCREMENTAL`, set in
+`scripts/sky.gd`), rather than being drawn whole in every frame.
+
 That renderer lights in sRGB rather than linear, so some things are set for it apart:
 
 - it adds a shadow-casting sun to the sky's light in sRGB, which comes out far too bright, so there

@@ -355,6 +355,9 @@ func _step_probe(delta: float) -> void:
 			var noon := _read_probe()
 			_noon_light = Color(maxf(noon.r, 1e-4), maxf(noon.g, 1e-4), maxf(noon.b, 1e-4), 1.0)
 			sky_material.time_of_day = _hours
+			# Until here the sky's light had to follow within a frame.
+			if _in_srgb():
+				environment.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			_probe_stage = _Probe.LIT
 		_Probe.LIT:
 			_probe_sun.global_basis = sun_light.global_basis
