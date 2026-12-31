@@ -108,6 +108,7 @@ template <typename Host> struct Story : Host {
 	using Host::Host;
 
 	static constexpr real TALK = Host::lit(4.0); // a soldier starts talking when the player is this near
+	static constexpr real FOLLOW = Host::lit(4.0); // Jeff and Fred head out when the player, with the sword, is this near either
 	static constexpr real CELLAR = Host::lit(2.0); // into the cathedral, this near the cellar's point
 	static constexpr real ARRIVE = Host::lit(1.25); // a soldier has reached a point
 	static constexpr real PORTAL_NEAR = Host::lit(4.0); // the credits, this near the portal
@@ -221,8 +222,8 @@ template <typename Host> struct Story : Host {
 			}
 			break;
 		}
-		case Step::JEFF_WAIT_FOR_WEAPON: { // till the player has the sword from the shack
-			if (this->has_sword()) {
+		case Step::JEFF_WAIT_FOR_WEAPON: { // till the player is back with the sword from the shack
+			if (this->has_sword() && (near_player(Actor::JEFF, FOLLOW) || near_player(Actor::FRED, FOLLOW))) {
 				this->walk(Actor::JEFF, Point::JEFF_2);
 				this->walk(Actor::FRED, Point::FRED_2);
 				step = Step::JEFF_FRED_WALK_TO_POINT_2;

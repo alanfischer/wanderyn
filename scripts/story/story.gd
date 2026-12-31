@@ -80,6 +80,7 @@ enum Music { MUSIC_CATHEDRAL, MUSIC_STOP, MUSIC_BATTLE, MUSIC_FALLEN }
 const FIRST_STEP := Step.BOB_WAIT_FOR_PLAYER_1
 
 const TALK := 4.0  # a soldier starts talking when the player is this near
+const FOLLOW := 4.0  # Jeff and Fred head out when the player, with the sword, is this near either
 const CELLAR := 2.0  # into the cathedral, this near the cellar's point
 const ARRIVE := 1.25  # a soldier has reached a point
 const PORTAL_NEAR := 4.0  # the credits, this near the portal
@@ -151,8 +152,8 @@ func run() -> void:
 		Step.JEFF_TALK_TO_PLAYER_5:
 			if done_talking(Actor.JEFF):
 				step = Step.JEFF_WAIT_FOR_WEAPON
-		Step.JEFF_WAIT_FOR_WEAPON:  # till the player has the sword from the shack
-			if has_sword():
+		Step.JEFF_WAIT_FOR_WEAPON:  # till the player is back with the sword from the shack
+			if has_sword() and (near_player(Actor.JEFF, FOLLOW) or near_player(Actor.FRED, FOLLOW)):
 				walk(Actor.JEFF, Point.JEFF_2)
 				walk(Actor.FRED, Point.FRED_2)
 				step = Step.JEFF_FRED_WALK_TO_POINT_2

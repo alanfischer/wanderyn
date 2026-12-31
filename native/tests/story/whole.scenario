@@ -52,8 +52,12 @@ think
 here PLAYER 39 0 0
 think
 think
-# The sword from the shack, held: they go on
+# The sword from the shack, held, but 20 m off: they wait
+here PLAYER 20 0 0
 sword 1
+think
+# Back beside them with it: they go on
+here PLAYER 39 0 0
 think
 here JEFF 42 0 0
 here FRED 42 0 1
