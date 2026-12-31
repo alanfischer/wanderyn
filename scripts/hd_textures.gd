@@ -74,22 +74,25 @@ static func fetch(host: Node) -> void:
 	index.request(_beside(page, WEB_INDEX))
 
 
+## In memory and then to `kept`, not by HTTPRequest.download_file: Godot 4.7 deletes that file as it
+## finishes wherever it was not told the length ahead, which in a browser is always.
 static func _download(host: Node, url: String, kept: String) -> void:
-	var part := kept + ".part"
 	var http := HTTPRequest.new()
-	http.download_file = part
 	host.get_tree().root.add_child(http)
-	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		http.queue_free()
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 			push_warning("HdTextures: could not download %s (%d, %d)" % [url, result, code])
-			DirAccess.remove_absolute(part)
 			return
 		# Only the newest pack is kept.
 		for old in DirAccess.get_files_at("user://"):
-			if old.begins_with("textures-") and "user://" + old != part:
+			if old.begins_with("textures-"):
 				DirAccess.remove_absolute("user://" + old)
-		DirAccess.rename_absolute(part, kept)
+		var file := FileAccess.open(kept, FileAccess.WRITE)
+		if file == null or not file.store_buffer(body):
+			push_warning("HdTextures: could not keep %s" % kept)
+			return
+		file.close()
 		_mount(kept))
 	http.request(url)
 
