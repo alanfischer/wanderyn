@@ -112,6 +112,7 @@ func _play() -> void:
 
 	await _walks(rig)
 	await _leans(rig)
+	await _looked_at(rig, story)
 	await _swings(rig)
 	await _shoots(rig)
 	await _killed_talking(story)
@@ -210,6 +211,34 @@ func _chop(rig: Node3D, over: int) -> void:
 		reach(hand, room * Vector3(0.0, sin(down), -cos(down)))
 		await frames(1)
 	await frames(6)
+
+
+## A soldier who minds the player looks them in the eye, wherever their head is: standing, ducked and leant aside.
+func _looked_at(rig: Node3D, story: Node) -> void:
+	var jeff: Node3D = story.soldiers["Jeff"]
+	var was := jeff.global_transform
+	var minded: Node3D = jeff.target
+	var room: Vector3 = rig.camera.position
+	jeff.set_physics_process(false)
+	jeff.target = player
+	var ahead: Vector3 = -player.global_basis.z
+	jeff.global_position = player.global_position + ahead * 1.5
+	jeff.rotation = Vector3(0.0, atan2(-ahead.x, -ahead.z), 0.0)
+	for way: Array in [["standing", Vector3.ZERO], ["ducked", Vector3(0.0, -0.75, 0.0)], ["on their toes", Vector3(0.0, 0.2, 0.0)],
+			["a step aside", Vector3(0.4, -0.2, 0.0)]]:
+		look(room + way[1], 2.0)
+		await frames(40)
+		var off := 0.0
+		for eye: int in [jeff.left_eye_bone_idx, jeff.right_eye_bone_idx]:
+			var at: Transform3D = jeff.skeleton.global_transform * jeff.skeleton.get_bone_global_pose(eye)
+			off = maxf(off, rad_to_deg(at.basis.y.angle_to(rig.camera.global_position - at.origin)))
+		check(off < 5.0, "a soldier looks them in the eye, %s (%.1f degrees off)" % [way[0], off])
+		await shot("looked_at_" + way[0].replace(" ", "_"))
+	look(room, 2.0)
+	await frames(20)
+	jeff.global_transform = was
+	jeff.target = minded
+	jeff.set_physics_process(true)
 
 
 func _swings(rig: Node3D) -> void:

@@ -181,8 +181,7 @@ func _update_head_tracking(delta: float) -> void:
 	# Get target point (player's head position)
 	if target and is_instance_valid(target):
 		if target.is_in_group("player"):
-			var camera = target.get_node_or_null("Camera3D")
-			look_target = camera.global_position if camera else target.global_position + Vector3(0, 1.5, 0)
+			look_target = target.camera.global_position  # in a headset, the player's own head
 		else:
 			look_target = target.global_position + Vector3(0, 1.0, 0)
 	else:
