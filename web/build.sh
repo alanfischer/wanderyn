@@ -13,7 +13,8 @@ set -euo pipefail
 #
 # Needs: ./setup.sh run first (the import), emcmake on PATH from Emscripten 4.0.20 (the version
 # Godot 4.7's web templates are built with: a side module from another version may not load),
-# cmake, and Godot 4.7 with its web export templates.
+# cmake, and Godot 4.7 with its web export templates. With Python 3 and Chrome there too, a first visit
+# loads faster (web/capture_shaders.py).
 #
 # Usage: web/build.sh          (GODOT=/path/to/godot to pick the editor binary)
 #        web/build.sh --libs   (only compile the WebAssembly libraries)
@@ -92,4 +93,8 @@ test -s build/web/textures.zip || die "the export made no textures.zip"
 pack="textures-$(sha256sum build/web/textures.zip | cut -c1-12).zip"
 mv build/web/textures.zip "build/web/$pack"
 echo "$pack" > build/web/textures.txt
+# The shaders the game compiles as it loads, for the page to compile all at once while it downloads.
+# Without them the page works, and only a first visit's loading is longer.
+echo "==> Shaders"
+python3 web/capture_shaders.py build/web || echo "WARNING: no list of shaders: a first visit will load slowly" >&2
 echo ""; echo "Exported to build/web: serve it over http, e.g. python3 -m http.server -d build/web"

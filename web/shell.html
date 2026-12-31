@@ -95,20 +95,81 @@ function fail(text) {
 	$('status-progress').remove();
 }
 
-const engine = new Engine(GODOT_CONFIG);
+// Compiles the game's shaders all at once while it downloads (web/capture_shaders.py lists them).
+// Godot asks for them one by one and waits for each, most of a minute on a first visit; the browser
+// keeps what is compiled here and hands it over at once. Only in browsers of Chrome's family, which
+// are known to share it between canvases, and which say when a shader is done without waiting for it.
+async function compileAhead() {
+	if (!navigator.userAgentData) return;
+	const asked = (new URLSearchParams(location.search).get('quality') || '').toLowerCase();
+	const low = asked === 'low' || (asked !== 'high' && touch);  // as scripts/quality.gd has it
+	const url = `shaders-${low ? 'low' : 'high'}.json`;
+	// A visit since which neither they nor the browser nor the system has changed left them compiled.
+	const { headers } = await fetch(url, { method: 'HEAD' });
+	const system = await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion']);
+	const these = JSON.stringify([headers.get('etag') || headers.get('last-modified'), system]);
+	if (localStorage.getItem(url) === these) return;
+	const reply = await fetch(url);
+	if (!reply.ok) return;
+	const list = await reply.json();
+	const gl = document.createElement('canvas').getContext('webgl2');
+	if (!gl) return;
+	// What is on is part of what the browser knows a shader by, and Godot has them all on.
+	gl.getSupportedExtensions().forEach((name) => gl.getExtension(name));
+	const parallel = gl.getExtension('KHR_parallel_shader_compile');
+	if (!parallel) return;
+	const text = (runs) => {
+		const lines = [];
+		for (let i = 0; i < runs.length; i += 2) lines.push(...list.lines.slice(runs[i], runs[i] + runs[i + 1]));
+		return lines.join('\n');
+	};
+	const shaders = [];
+	const shader = (type, i) => {
+		if (!shaders[i]) {
+			shaders[i] = gl.createShader(type);
+			gl.shaderSource(shaders[i], text(list.shaders[i]));
+			gl.compileShader(shaders[i]);
+		}
+		return shaders[i];
+	};
+	const programs = list.programs.map(([vertex, fragment]) => {
+		const program = gl.createProgram();
+		gl.attachShader(program, shader(gl.VERTEX_SHADER, vertex));
+		gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragment));
+		gl.linkProgram(program);
+		return program;
+	});
+	while (!programs.every((program) => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
+		await wait(50);
+	}
+	localStorage.setItem(url, these);
+	const lose = gl.getExtension('WEBGL_lose_context');
+	if (lose) lose.loseContext();
+}
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+// The longest the game waits for them once it is downloaded, ms.
+const COMPILE_WAIT = 20000;
+
 const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 if (missing.length) {
 	fail('This browser cannot run Wanderyn: it lacks ' + missing.join(', ') + '.');
 } else {
-	engine.startGame({
-		onProgress: (cur, total) => {
-			if (cur > 0 && total > 0) {
-				$('status-progress').value = cur;
-				$('status-progress').max = total;
-				$('status-text').textContent = `Loading… ${(cur / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`;
-			}
-		},
-	}).then(() => $('status').remove(), (err) => fail(String((err && err.message) || err)));
+	const compiled = compileAhead().catch(() => {});
+	const onProgress = (cur, total) => {
+		if (cur > 0 && total > 0) {
+			$('status-progress').value = cur;
+			$('status-progress').max = total;
+			$('status-text').textContent = `Loading… ${(cur / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`;
+		}
+	};
+	// Engine.startGame, with the wait for the shaders between the download and the start.
+	const { executable } = GODOT_CONFIG;
+	const pack = `${executable}.pck`;
+	const game = new Engine({ ...GODOT_CONFIG, onProgress, args: ['--main-pack', pack, ...GODOT_CONFIG.args] });
+	Promise.all([game.init(executable), game.preloadFile(pack, pack)])
+		.then(() => Promise.race([compiled, wait(COMPILE_WAIT)]))
+		.then(() => game.start())
+		.then(() => $('status').remove(), (err) => fail(String((err && err.message) || err)));
 }
 }
 </script>
