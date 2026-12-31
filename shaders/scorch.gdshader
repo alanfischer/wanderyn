@@ -2,7 +2,7 @@
 // then charred black and cracked, with embers in the cracks under the flame. Laid over the level's own
 // triangles, as Godot's decals are not in the Compatibility renderer (the browser's).
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, shadows_disabled;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float radius = 0.8;  // metres
