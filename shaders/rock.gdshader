@@ -16,6 +16,9 @@ varying float above;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef GROUND_QUICK
+	cloud_shade = cloud_sunlight(world_pos);
+#endif
 	// MODEL_NORMAL_MATRIX and not MODEL_MATRIX: the stones are squashed.
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	tint = COLOR.rgb;
@@ -57,12 +60,16 @@ void fragment() {
 	rough = mix(rough, 0.5, damp);
 	float spec = mix(0.2, 0.4, damp);
 
+#ifdef GROUND_QUICK
+	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
+#else
 	vec2 wet = overcast_wet_pbr(alb, rough, spec, world_pos, up);
 	float snow = overcast_snow_pbr(alb, rough, spec, world_pos, up);
 	glint = vec2(snow, overcast_snow_footprint(world_pos));
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(bent, up, snow), 0.0)).xyz);
 	NORMAL = overcast_wet_normal(NORMAL, mat3(VIEW_MATRIX), world_pos, wet);
 	NORMAL = overcast_snow_normal(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, snow);
+#endif
 	ALBEDO = alb;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

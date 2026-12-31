@@ -100,12 +100,9 @@ func _spawn_player(start: Node3D) -> void:
 		add_child(player)
 	if player == null:
 		return
-	var at := Vector3.ZERO
-	player.rotation.y = 0.0
-	if start:
-		at = start.global_position
-		# The camera looks down the player's -Z, which the start node points along its facing.
-		player.rotation.y = start.rotation.y
+	var at := start.global_position if start else Vector3.ZERO
+	# The camera looks down the player's -Z, which the start node points along its facing.
+	player.face(start.rotation.y if start else 0.0)
 	player.velocity = Vector3.ZERO
 	_position_player_on_floor.call_deferred(player, at)
 

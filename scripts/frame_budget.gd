@@ -14,6 +14,12 @@ var _readout: Label
 
 
 func _ready() -> void:
+	if VR.active:
+		# Each eye's size is the headset's (scripts/vr.gd), whose GPU smooths edges for next to nothing.
+		get_tree().root.msaa_3d = Viewport.MSAA_2X
+		get_tree().root.mesh_lod_threshold = MESH_LOD_PIXELS
+		set_process(false)
+		return
 	if Quality.low():
 		get_tree().root.mesh_lod_threshold = MESH_LOD_PIXELS
 	elif RenderingServer.get_current_rendering_method() == "gl_compatibility":

@@ -74,9 +74,9 @@ const PLAIN_MAP_SUN := Color(0.6, 0.62, 0.85)
 ## lightmaps' light (shaders/goldsrc_hook.gdshaderinc wanderyn_live_fill).
 const PLAIN_MAP_FILL := 0.35
 ## Seconds between readings of the light probe. Each reading waits for the GPU to finish what it
-## has queued, which in a browser (WebGL's readPixels) stalls the frame, so there it reads seldom:
+## has queued, which in a browser (WebGL's readPixels) or a headset stalls the frame, so there it reads seldom:
 ## the light changes over minutes, and the maps' eases from one reading to the next.
-var probe_every := 3.0 if OS.has_feature("web") else 0.25
+var probe_every := 3.0 if OS.has_feature("web") or OS.has_feature("mobile") else 0.25
 ## The ground sun_share is worked out for: how much light it gives back, and how squarely it faces
 ## the sun (the cosine).
 const _SHARE_ALBEDO := 0.4
@@ -172,7 +172,14 @@ func _setup_sky() -> void:
 		# Two here as well: what the other two cost pays for the smooth edges (scripts/frame_budget.gd).
 		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun_light.directional_shadow_split_1 = 0.2
-	if _in_srgb():
+	if not Engine.is_editor_hint() and VR.active:
+		# That renderer reads every cascade at every pixel, for each of the filter's samples: up to 26
+		# reads, 2 to 4 ms of a headset's 13.9. One cascade and five samples, over a map fine enough that
+		# a man's shadow still meets his feet, looks the same.
+		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		RenderingServer.directional_shadow_atlas_set_size(4096, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	elif _in_srgb():
 		# That renderer takes no softness from the sun's size, only from this filter: below HIGH it is
 		# one sample (VERY_LOW) or five, and the shadow map's texels show as steps. It samples both
 		# cascades at every pixel whether or not they blend, so blending them costs next to nothing.
@@ -198,6 +205,10 @@ func _setup_sky() -> void:
 		"horizon_falloff": 0.35,
 		# Real-speed clouds look still; the old fixed drift with the scene's breeze.
 		"cloud_speedup": 4.0,
+		# In a headset, drawing them again as the player ran took a third of the frame.
+		"cloud_detail": 0.5 if not Engine.is_editor_hint() and VR.active else 1.0,
+		# And the sky's every pixel took it 8 ms: there it lays on the clouds as they are drawn ahead.
+		"ahead_only": not Engine.is_editor_hint() and VR.active,
 		# Off Shetland, where a moderate storm's northern lights stand overhead, every night. They
 		# light the island too, but not on a phone: that draws them in the sky's light as well.
 		"latitude": 60.2,
@@ -217,7 +228,8 @@ func _setup_sky() -> void:
 	# and it crushed the night to black and blew the day's walls out to white: there, no curve.
 	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if _in_srgb() else Environment.TONE_MAPPER_ACES
 	environment.tonemap_white = 6.0  # Better highlights
-	environment.ssao_enabled = true
+	# The Compatibility renderer draws this too, over the whole screen: half of a headset's frame.
+	environment.ssao_enabled = Engine.is_editor_hint() or not VR.active
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.8
 	environment.glow_bloom = 0.3

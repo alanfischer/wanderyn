@@ -88,6 +88,27 @@ browser that took half the loading. Anywhere else the level works them out as it
 To export it yourself, after `./setup.sh`, with Emscripten 4.0.20's `emcmake` on the path and the
 Godot 4.7 web export templates installed, and Chrome for the list of shaders: `web/build.sh`, then serve `build/web` over http.
 
+## On a Meta Quest
+
+`./deploy_quest.sh` builds the game for a Quest 2, 3, 3S or Pro, installs it on the one plugged in over USB (developer
+mode on) and starts it. It compiles goldsrc-godot and hop-godot for Android and fetches
+[Godot OpenXR Vendors](https://github.com/GodotVR/godot_openxr_vendors); its first lines say what it needs.
+
+What you hold is in your right hand. The oar and the sword hurt whoever their blade meets when you swing them, and do
+nothing when you don't; the crossbow shoots where you point it, with the trigger. The left stick walks the way you look
+and runs once pressed in, the right stick turns, and A jumps. A step in the room is a step in the game. There is
+no weather button there: rain's haze hid the whole view on a Quest 3S, and took the frame rate down to 7.
+
+- `scripts/vr.gd` (the `VR` autoload) knows whether there is a headset. With none, nothing below is there.
+- `scripts/vr_rig.gd` is the player's head and hands, which `player.gd` makes and asks for what the keys give elsewhere.
+- `scripts/vr_swing.gd` puts a weapon in the hand (`HOLDS`: how big, and where it is gripped) and tells a swing from a
+  hand that only moves.
+- `scripts/vr_screen.gd` hangs the title, credits and captions before the player on a panel.
+
+It draws as the browser does on a phone (the Compatibility renderer, `Quality.low()`), for each eye.
+`godot --headless --fixed-fps 60 --path . -s res://tools/test_vr.gd` plays the start of it with a made-up head and hands,
+on a computer without a headset.
+
 ## How it fits together
 
 - **Levels** (`scenes/levels/`) are a `LevelLoader` node naming its map. The loader instances the

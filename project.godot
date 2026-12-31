@@ -26,6 +26,7 @@ driver/output_latency.web=250
 
 [autoload]
 
+VR="*res://scripts/vr.gd"
 StoryManager="*res://scripts/story_manager.gd"
 AudioDrain="*res://scripts/audio_drain.gd"
 TouchControls="*res://scripts/touch_controls.gd"
@@ -93,6 +94,7 @@ attack={
 
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/use_taa=true
+renderer/rendering_method.mobile="gl_compatibility"
 
 [shader_globals]
 
@@ -272,3 +274,11 @@ overcast_viewer={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+
+[xr]
+
+openxr/enabled.android=true
+openxr/foveation_level=3
+openxr/foveation_dynamic=true
+openxr/extensions/meta/render_model=true
+shaders/enabled.android=true

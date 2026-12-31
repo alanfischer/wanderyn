@@ -1,5 +1,7 @@
 // Grass blades and heather sprigs (scripts/ground_cover.gd builds the clumps): bent by the wind, lit through when
 // the sun is behind them, shaded by Overcast's clouds, sunk under its snow.
+// GROUND_QUICK, in a headset: the clouds' shade taken at the vertices (see ground.gdshaderinc).
+// GRASS_BLADES: only blades, none of the heather's bushes.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
@@ -21,6 +23,9 @@ varying vec3 world_pos;
 varying float tip;
 varying vec3 tint;
 varying vec3 bush_pos;
+#ifdef GROUND_QUICK
+varying float cloud_shade;
+#endif
 
 float gust(vec2 p) {
 	vec2 i = floor(p);
@@ -54,6 +59,9 @@ void vertex() {
 	// Blades take the ground's light more than their own facing: they read as a field.
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.55));
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef GROUND_QUICK
+	cloud_shade = cloud_sunlight(world_pos);
+#endif
 }
 
 void fragment() {
@@ -63,6 +71,7 @@ void fragment() {
 	}
 	float up = tip;
 	float flower = UV.x * smoothstep(0.55, 0.9, tip);
+#ifndef GRASS_BLADES
 	if (UV.x < 0.0) {
 		// Sprigs end on, a centimetre across and three tall, each its own shade; from where they are
 		// finer than a pixel, their mean.
@@ -74,6 +83,7 @@ void fragment() {
 		up = mix(0.52, a * 0.95, seen) * mix(0.3, 1.0, tip);
 		flower = mix(0.12, step(0.78, b) * 0.85, seen) * smoothstep(0.3, 0.8, tip);
 	}
+#endif
 	ALBEDO = mix(root_color, tip_color, up) * tint;
 	ALBEDO = mix(ALBEDO, flower_color, flower);
 	ROUGHNESS = 0.8;
@@ -85,7 +95,11 @@ void fragment() {
 void light() {
 	vec3 light = LIGHT_COLOR * ATTENUATION;
 	if (LIGHT_IS_DIRECTIONAL) {
+#ifdef GROUND_QUICK
+		light *= cloud_shade;
+#else
 		light *= cloud_sunlight(world_pos);
+#endif
 	}
 	float ndl = dot(NORMAL, LIGHT);
 	float wrap = max((ndl + 0.4) / 1.4, 0.0);

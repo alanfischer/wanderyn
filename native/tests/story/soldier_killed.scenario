@@ -1,0 +1,22 @@
+# Jeff is killed on his way to the first point. Nobody waits for the line he cannot say, and Fred
+# goes on without him, all the way to the cellar.
+step JEFF_FRED_WALK_TO_POINT_1
+here PLAYER 0 0 0
+here FRED 3 0 0
+point JEFF_1 50 0 0
+point FRED_1 3 0 0
+point JEFF_2 60 0 0
+point FRED_2 5 0 0
+point JEFF_3 70 0 0
+point FRED_3 7 0 0
+point JEFF_4 80 0 0
+point LOAD_LEVEL_2 90 0 0
+think
+think
+sword 1
+think
+here FRED 5 0 0
+think
+here FRED 7 0 0
+think
+think

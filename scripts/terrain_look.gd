@@ -54,10 +54,21 @@ func _with_trail(colours: Texture2D) -> Texture2D:
 
 ## Sets `material` to draw with `shader`, one of those on shaders/ground.gdshaderinc.
 static func set_ground(material: ShaderMaterial, shader: Shader, sea: float) -> void:
-	material.shader = shader
+	var defines: Array[String] = []
 	if Quality.low():
-		material.shader = Shader.new()
-		material.shader.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define GROUND_PLAIN")
+		defines.append("GROUND_PLAIN")
+	if VR.active:
+		defines.append("GROUND_QUICK")
+	material.shader = with_defines(shader, defines)
 	material.set_shader_parameter("ground_albedo", ALBEDO)
 	material.set_shader_parameter("ground_normal", NORMAL)
 	material.set_shader_parameter("water_level", sea)
+
+
+## `shader` with `defines` for its #ifdefs: itself with none.
+static func with_defines(shader: Shader, defines: Array[String]) -> Shader:
+	if defines.is_empty():
+		return shader
+	var with := Shader.new()
+	with.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define " + "\n#define ".join(defines))
+	return with

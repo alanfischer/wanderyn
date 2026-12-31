@@ -343,6 +343,9 @@ func animate_once(anim: int) -> void:
 func died() -> void:
 	CreatureLook.sound(self, load("res://assets/sounds/man_die2.ogg"))
 	set_process(false)  # he minds nobody now
+	if voice_player.playing:  # his line is cut off, or the story would wait for the end of it
+		voice_player.stop()
+		voice_finished.emit()
 	if skeleton:
 		Ragdoll.fall(self, skeleton, PARTS, world_mask, going, knocked)
 	if sword_node:

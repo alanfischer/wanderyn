@@ -208,9 +208,9 @@ func arrived(who: Actor, point: Point) -> bool:
 	return not here(who) or not has_point(point) or at_point(who, point, ARRIVE, true)
 
 
-## There, and not speaking.
+## Not speaking, or nobody to wait for: he was killed.
 func done_talking(who: Actor) -> bool:
-	return here(who) and not talking(who)
+	return not here(who) or not talking(who)
 
 
 ## At a point that is there: what a lone walker waits for.
