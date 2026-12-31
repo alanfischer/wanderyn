@@ -130,6 +130,13 @@ Godot 4.7 web export templates installed, and Chrome for the list of shaders: `w
   (`assets/terrain/terrainForMap.bmp`) from the original game's: no slope over 32 degrees, and dry
   land from the outpost to the cathedral, with the ground under the buildings and the cellar's pit
   left where the maps need it. Change its numbers and run it again to reshape the island.
+- **Feet and mouths**: `scripts/foot_ik.gd` stands the soldiers' and darklings' feet on the ground under each of
+  them, bending their knees, as their animations were made for a flat floor. `scripts/mouth.gd` shapes a soldier's
+  mouth to the words of his line, from `assets/voices/mouths.json`, which `tools/mouths.py` makes from the recordings
+  and the captions (it needs ffmpeg, and `pip install pocketsphinx numpy`). Run it again after a line changes.
+- **Dead darklings** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
+  tumble with the blow and come to rest on whatever is under them. Which bones, and how far each joint turns, is
+  `PARTS` in `scripts/darkling_look.gd`.
 - **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
   it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
   It is written in a small subset of GDScript, so the native builds (the GBA and the fx-CG50,
@@ -148,7 +155,7 @@ by the scripts in `tools/` (`convert_all.py` runs them all). The original data i
 repository; the converted assets are, so nothing in `tools/` is needed to run the game.
 
 The darkling, the golem, the soldiers and the lifeboat are not the original game's: `tools/model_art.py` sculpts
-them as solids (`tools/sculpt.py`), has Blender cut those down to about 2,400, 1,200, 3,000 and 500 triangles, and
+them as solids (`tools/sculpt.py`), has Blender cut those down to about 2,400, 1,200, 3,300 and 500 triangles, and
 bakes the detail into their colour, normal, roughness, metal and glow maps (about two minutes for the largest;
 `DRAFT=1 OUT=folder` for a quick look). The bones and animations are the original's (`--check` compares them).
 `convert_all.py` would write the original models over them. After a change, render their sprites for the GBA and the
