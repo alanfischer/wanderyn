@@ -49,6 +49,7 @@ var knocked := Vector3.ZERO
 var idle_time: float = 0.0
 var voice_player: AudioStreamPlayer3D = null
 var mouth: Mouth = null
+var blink: Blink = null
 var has_sword: bool = false
 var sword_node: Node3D = null
 var sword_swing_player: AudioStreamPlayer3D = null
@@ -77,6 +78,7 @@ func _ready() -> void:
 	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
 	_setup_voice_player()
 	_setup_head_tracking()
+	blink = Blink.on(self)
 	if skeleton:
 		mouth = Mouth.new()
 		mouth.soldier = self
@@ -343,6 +345,8 @@ func animate_once(anim: int) -> void:
 func died() -> void:
 	CreatureLook.sound(self, load("res://assets/sounds/man_die2.ogg"))
 	set_process(false)  # he minds nobody now
+	if blink:
+		blink.stop()
 	if voice_player.playing:  # his line is cut off, or the story would wait for the end of it
 		voice_player.stop()
 		voice_finished.emit()

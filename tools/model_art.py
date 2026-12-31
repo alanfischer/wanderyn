@@ -51,15 +51,15 @@ def material(name, pictures, metal=0.0):
     return out
 
 
-def save(name, low, joints, weights, pictures, metal=0.0):
-    """pictures: {file: image}, its colour first."""
+def save(name, low, joints, weights, pictures, metal=0.0, shapes=None):
+    """pictures: {file: image}, its colour first. shapes: write_glb's."""
     for file, image in pictures.items():
         if file.endswith(".jpg"):
             image.save(os.path.join(folder(name), file), quality=95 if "normal" in file else 92, subsampling=0)
         else:
             image.save(os.path.join(folder(name), file), optimize=True)
     write_glb(os.path.join(folder(name), name + ".glb"), original(name), low, joints, weights,
-              material(name, pictures, metal), list(pictures))
+              material(name, pictures, metal), list(pictures), shapes)
     print("%s: %d triangles, %d vertices" % (name, len(low.F), len(low.P)))
 
 
@@ -695,7 +695,8 @@ def lifeboat():
 S_SPINE, S_SPINE1, S_SPINE2, S_SPINE3, S_NECK, S_HEAD, S_JAW = 3, 4, 5, 6, 7, 8, 11
 S_CLAV, S_ARM, S_FORE, S_HAND, S_FINGERS = (13, 17), (14, 18), (15, 19), (16, 20), (30, 29)
 S_THIGH, S_CALF, S_FOOT, S_EYE = (21, 24), (22, 25), (23, 26), (28, 27)
-EYE = np.array((1.95, -3.0, 90.8))
+EYE = np.array((1.955, -3.003, 90.755))  # where its bone turns it, so that it turns in its place
+EYE_SIZE, LID_SIZE = 0.64, 0.73  # how far the ball, and the lids round it, reach from there
 EYE_ACROSS, EYE_ROWS = 14, 7  # an eye's faces across, and its rings of corners: with fewer its iris is a box
 
 
@@ -1017,7 +1018,9 @@ def visage():
     f.limb([(0, -3.7, 91.3), (0, -4.8, 88.9)], [0.42, 0.62], 0.45, S_HEAD)
     f.ball((0.55, -4.25, 88.6), (0.5, 0.55, 0.42), 0.3, S_HEAD)
     f.ball((2.3, -2.5, 89.0), (1.35, 1.2, 1.0), 0.9, S_HEAD)
-    f.ball((1.95, -3.75, 90.8), (1.05, 0.55, 0.55), 0.35, S_HEAD, None, cut=True)
+    f.limb([(2.75, -2.55, 91.6), (2.85, -2.5, 90.6), (2.5, -2.75, 89.8)], [0.5, 0.52, 0.5], 0.8, S_HEAD)  # the bone round the eye
+    f.limb([(1.2, -3.15, 90.0), (1.95, -3.12, 89.93), (2.65, -2.8, 90.1)], [0.42, 0.46, 0.42], 0.5, S_HEAD)  # his cheek, up to the lower lid
+    f.ball((1.95, -3.75, 90.95), (0.95, 0.55, 0.42), 0.2, S_HEAD, None, cut=True)
     f.limb([(0, -3.75, 87.6), (1.1, -3.5, 87.3)], [0.65, 0.5], 0.6, S_HEAD)
     f.limb([(0.15, -4.12, 86.88), (1.4, -3.55, 86.82)], [0.27, 0.16], 0.3, S_HEAD, "lip")
     f.block((0, 0, 82.7), (9, 9, 4.0), 0.1, 0, None, "dark", cut=True)
@@ -1033,14 +1036,13 @@ def visage():
 
 
 def eyeball():
-    """An eye wider than high, so that it shows between lids of its own shape however it turns."""
-    size = np.array((0.88, 0.88, 0.385))
+    """A ball, so that it fills its lids however it turns. Its back, which is never seen, is left off."""
     s = Solid()
-    s.ball(EYE, size, 0, S_EYE, "eye")
+    s.ball(EYE, EYE_SIZE, 0, S_EYE, "eye")
     a = np.radians(np.linspace(-115, 115, EYE_ACROSS + 1))
-    V = [EYE + (0, 0, size[2]), EYE - (0, 0, size[2])]
+    V = [EYE + (0, 0, EYE_SIZE), EYE - (0, 0, EYE_SIZE)]
     for up in np.radians(np.linspace(90, -90, EYE_ROWS + 2)[1:-1]):
-        V += [EYE + size * (np.sin(t) * np.cos(up), -np.cos(t) * np.cos(up), np.sin(up)) for t in a]
+        V += [EYE + EYE_SIZE * np.array((np.sin(t) * np.cos(up), -np.cos(t) * np.cos(up), np.sin(up))) for t in a]
     F, last = [], 2 + (EYE_ROWS - 1) * (EYE_ACROSS + 1)
     for i in range(EYE_ACROSS):
         F += [[0, 2 + i, 3 + i], [1, last + i + 1, last + i]]
@@ -1053,6 +1055,54 @@ def eyeball():
     return s, V, F
 
 
+def between_lids(x, z):
+    """How far out from the middle of his eye a place is, seen from the front: 1 at the edges of his lids."""
+    x, z = (x - EYE[0]) / 0.60, z - EYE[2] - 0.06 * (x - EYE[0])
+    high = np.where(z > 0, 0.33, 0.27)
+    # the lids' edges are z = high * (1 - x * x): out along the line through a place, where it meets them
+    b = np.abs(z) / high
+    return (b + np.sqrt(b * b + 4 * x * x)) / 2
+
+
+def lids():
+    """The lids of an eye: a shell round the ball, open in front, whose back is lost in his face. And where its corners
+    are when he blinks: the upper lid's edge down on the lower one's."""
+    s = Solid()
+    s.ball(EYE, LID_SIZE, 0, S_HEAD)
+    n, rows, V, F = 16, (0, 0.25, 0.55, 1), [], []
+
+    def out(way, far):
+        """The shell's place that far round from the front, in radians, towards a way across it."""
+        return EYE + LID_SIZE * np.array((way[0] * np.sin(far), -np.cos(far), way[1] * np.sin(far)))
+    back, ways, edges = np.radians(118), [], []
+    for t in np.radians(np.arange(n) * 360 / n):
+        way = np.array((np.cos(t), np.sin(t)))
+        edge = 1 / between_lids(EYE[0] + way[0], EYE[2] + way[1])
+        x, z = way * edge
+        ways.append(way)
+        edges.append(np.arcsin(edge / LID_SIZE))
+        V.append(EYE + (x, -np.sqrt((EYE_SIZE - 0.02) ** 2 - edge ** 2), z))  # its edge, turned in to the ball
+        V += [out(way, edges[-1] + (back - edges[-1]) * k) for k in rows]
+    V, high = np.array(V), len(rows) + 1
+    shut = V.copy()
+    for i in range(1, n // 2):
+        low = n - i  # the corner under this one
+        shut[high * i:high * i + 2] = V[high * low:high * low + 2]
+        a, b = (V[high * at + e] - EYE for at, e in ((low, 1), (i, high - 1)))
+        # over the ball, not through it: from the lower lid's edge up by way of the front
+        front_ = unit(out(ways[i], edges[i]) - EYE)
+        first, second = np.arccos(unit(a) @ front_), np.arccos(front_ @ unit(b))
+        for k, part in enumerate(rows[1:-1]):
+            far = part * (first + second)
+            p, q, t, whole = (unit(a), front_, far, first) if far < first else (front_, unit(b), far - first, second)
+            shut[high * i + 2 + k] = EYE + LID_SIZE * (np.sin(whole - t) * p + np.sin(t) * q) / np.sin(whole)
+    for i in range(n):
+        for k in range(high - 1):
+            a, b = high * i + k, high * ((i + 1) % n) + k
+            F += [[a, b + 1, b], [a, a + 1, b + 1]]
+    return s, V, np.array(F), shut
+
+
 # What each wears. Bob: green cloth, etched steel. Fred: olive cloth bound with linen, red enamel. Jeff: mail and black hide.
 OUTFITS = ({"shirt": (44, 62, 52), "collar": (36, 50, 43), "trousers": (70, 54, 44), "leather": (76, 56, 40), "skin": (190, 140, 108),
             "hair": (70, 48, 32), "iris": (92, 110, 104)},
@@ -1060,7 +1110,7 @@ OUTFITS = ({"shirt": (44, 62, 52), "collar": (36, 50, 43), "trousers": (70, 54, 
             "hair": (56, 36, 24), "iris": (84, 104, 122)},
            {"shirt": (150, 152, 158), "collar": (74, 52, 38), "trousers": (40, 38, 38), "leather": (56, 44, 36), "skin": (98, 68, 52),
             "hair": (24, 20, 18), "iris": (70, 46, 30)})
-S_BODY, S_PAULDRON, S_HELM, S_FACE, S_CHIN, S_EYEBALL = range(6)
+S_BODY, S_PAULDRON, S_HELM, S_FACE, S_CHIN, S_EYEBALL, S_LIDS = range(7)
 
 
 def scroll(turns=1.6, big=1.5):
@@ -1071,7 +1121,7 @@ def scroll(turns=1.6, big=1.5):
 
 def soldier():
     man, plain = Man(), Man(plain=True)
-    cap, (helmet, outside), (face, jaw), (ball, EV, EF) = pauldron(), helm(), visage(), eyeball()
+    cap, (helmet, outside), (face, jaw), (ball, EV, EF), (lid, LV, LF, shut) = pauldron(), helm(), visage(), eyeball(), lids()
     V, Q = plain.mesh((-0.8, -12.0, -0.5), (39.0, 10.5, 88.5), 0.4)
     CV, CQ = cap.mesh((4.5, -4.5, 73.0), (18.0, 8.0, 84.5), 0.35)
     HV, HF = helm_light(outside)
@@ -1083,11 +1133,12 @@ def soldier():
                    {"V": HV, "Q": HF, "triangles": None, "sharp": 1.25},
                    {"V": FV, "Q": FQ, "triangles": 150, "half": True, "sharp": 2.4, "keep": [((1.6, -3.8, 90), 2.2, 0.7)], "force": 2.0},
                    {"V": JV, "Q": JQ, "triangles": 40, "half": True, "sharp": 2.0},
-                   {"V": EV, "Q": EF, "triangles": None, "sharp": 3.5}])
+                   {"V": EV, "Q": EF, "triangles": None, "sharp": 3.5},
+                   {"V": LV, "Q": LF, "triangles": None, "sharp": 3.0}])
     low = Low(*low, half=(S_BODY, S_HELM, S_FACE, S_CHIN), crease=62)
     bake = Bake(low, 384 if DRAFT else 1024)
     piece, n = bake.piece, len(bake.P)
-    solids = (man, cap, helmet, face, jaw, ball)
+    solids = (man, cap, helmet, face, jaw, ball, lid)
 
     # rivets stand along the plates' edges
     def seat(solid, p):
@@ -1109,7 +1160,8 @@ def soldier():
     stuffs = {s: np.zeros(n) for s in ("shirt", "collar", "trousers", "leather", "glove", "boot", "steel", "brass", "skin", "lip", "dark", "eye")}
     for k, solid in enumerate(solids):
         at = piece == k
-        others = {S_BODY: (cap, helmet), S_PAULDRON: (man,), S_HELM: (), S_FACE: (helmet, jaw), S_CHIN: (helmet, man), S_EYEBALL: (face,)}[k]
+        # (his lids are not among his face, which would blacken them where they sink into it)
+        others = {S_BODY: (cap, helmet), S_PAULDRON: (man,), S_HELM: (), S_FACE: (helmet, jaw), S_CHIN: (helmet, man), S_EYEBALL: (face,), S_LIDS: ()}[k]
         P[at], N[False][at], light[at], out[False][at], _ = bake.onto(solid, at, among=others, reach=2.0 if k == 0 else 0.9)
         N[True][at], out[True][at] = N[False][at], out[False][at]
         for s, w in solid.stuffs(P[at], 0.08 if k < 2 else 0.05).items():
@@ -1204,20 +1256,20 @@ def soldier():
         brow = np.exp(-(((z - 92.0 + 0.18 * (np.abs(x) - 1.9) ** 2 * 0.5) / 0.30) ** 2)) * soft(np.abs(x), 0.5, 0.8) * soft(np.abs(x), 3.4, 2.9) * (y < -1.5)
         skin = mix(skin, c["hair"], 0.9 * brow * (0.8 + 0.4 * speck).clip(0, 1) * (piece == S_FACE))
         # lashes, and the shadow the lids lie in
-        q = (P - EYE) / (0.74, 9, 0.38)
-        ring_ = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
-        lid = (piece == S_FACE) * (y < -2) * np.exp(-((ring_ - 1.0) / 0.42) ** 2)
-        skin = mix(skin, skin * (0.42, 0.34, 0.32), 0.85 * lid)
+        ring_ = between_lids(x, z)
+        near = np.isin(piece, (S_FACE, S_LIDS)) * (y < -2) * soft(ring_, 2.0, 1.0)
+        skin = mix(skin, skin * (0.72, 0.60, 0.57), 0.4 * near)
+        skin = mix(skin, np.array(c["hair"], float) * 0.4, (piece == S_LIDS) * soft(ring_, 1.22, 1.06) * np.where(z > EYE[2], 0.95, 0.45))
         hue["skin"] = skin * (1 + 0.05 * speck)[:, None]
         hue["lip"] = mix(skin * (0.86, 0.68, 0.63), skin * 0.5, 0.4 * soft(speck, 0, 0.6))
         teeth = np.isin(piece, (S_FACE, S_CHIN)) * soft(y, -2.6, -3.0) * soft(np.abs(x), 1.5, 1.2) * soft(np.abs(z - 86.7), 0.42, 0.28)
         hue["dark"] = mix((17, 9, 8), (190, 178, 154), 0.95 * teeth)
         d = np.linalg.norm((P - EYE)[:, [0, 2]], axis=1)
-        eye = mix((206, 198, 188), (150, 96, 84), 0.5 * soft(d, 0.45, 0.8))
-        eye = mix(eye, mix(c["iris"], np.array(c["iris"]) * 0.35, soft(np.abs(d - 0.2), 0.1, 0.2)), soft(d, 0.40, 0.36) * (y < EYE[1]))
-        eye = mix(eye, (8, 7, 7), soft(d, 0.18, 0.15) * (y < EYE[1]))
-        eye = mix(eye, (240, 240, 238), soft(np.hypot(x - EYE[0] + 0.12, z - EYE[2] - 0.13), 0.08, 0.05) * (y < EYE[1]))
-        eye = eye * (1 - 0.62 * soft(z, 90.88, 91.2))[:, None]
+        eye = mix((206, 198, 188), (150, 96, 84), 0.5 * soft(d, 0.36, 0.62))
+        eye = mix(eye, mix(c["iris"], np.array(c["iris"]) * 0.35, soft(np.abs(d - 0.19), 0.08, 0.15)), soft(d, 0.33, 0.30) * (y < EYE[1]))
+        eye = mix(eye, (8, 7, 7), soft(d, 0.15, 0.125) * (y < EYE[1]))
+        eye = mix(eye, (240, 240, 238), soft(np.hypot(x - EYE[0] + 0.09, z - EYE[2] - 0.10), 0.07, 0.04) * (y < EYE[1]))
+        eye = eye * (1 - 0.40 * soft(z - EYE[2], 0.10, 0.40))[:, None]
         hue["eye"] = eye
         colour = sum(stuffs[s][:, None] * a for s, a in hue.items())
         if k == 2:
@@ -1227,7 +1279,7 @@ def soldier():
             stud = np.zeros(n)
         colour = colour * (1 + 0.05 * speck)[:, None]
         shade = soft(light, 0.0, 0.95) * 0.78 + 0.22
-        shade = np.where(np.isin(piece, (S_FACE, S_CHIN, S_EYEBALL)), 0.45 + 0.55 * shade, shade)
+        shade = np.where(np.isin(piece, (S_FACE, S_CHIN, S_EYEBALL, S_LIDS)), 0.45 + 0.55 * shade, shade)
         shade = shade * (1 - 0.32 * deep)
         shade = np.maximum(shade, 0.62 * teeth * stuffs["dark"])  # or they are as dark as the mouth
         colour = colour * mix((0.80, 0.86, 1.0), 1.0, shade) * (0.2 + 0.8 * shade)[:, None]
@@ -1252,8 +1304,14 @@ def soldier():
     at = low.piece == S_BODY
     J[at], W[at] = man.weights(low.P[at] + (1e-4, 0, 0), names, 0.9)
     J[low.piece == S_PAULDRON, :2], W[low.piece == S_PAULDRON, :2] = (S_CLAV[0], S_ARM[0]), 0.5
-    for k, bone in ((S_HELM, S_HEAD), (S_FACE, S_HEAD), (S_CHIN, S_JAW), (S_EYEBALL, S_EYE[0])):
+    for k, bone in ((S_HELM, S_HEAD), (S_FACE, S_HEAD), (S_CHIN, S_JAW), (S_LIDS, S_HEAD), (S_EYEBALL, S_EYE[0])):
         J[low.piece == k, 0] = bone
+    # a blink: where his lids go, and which way they then face
+    at = np.nonzero(low.piece == S_LIDS)[0]
+    corner = np.linalg.norm(low.P[at][:, None] - LV, axis=-1).argmin(1)
+    move, turn = np.zeros((2, len(low.P), 3))
+    move[at] = (shut - LV)[corner]
+    turn[at] = (unit(shut - EYE) - unit(LV - EYE))[corner]
     pair = np.arange(names)
     for a, b in (S_CLAV, S_ARM, S_FORE, S_HAND, S_FINGERS, S_THIGH, S_CALF, S_FOOT, S_EYE):
         pair[a], pair[b] = b, a
@@ -1261,7 +1319,8 @@ def soldier():
     low.F = np.concatenate([F, F[:, ::-1] + len(low.P)])
     low.P, low.N, low.T = (np.concatenate([a, a * flip]) for a in (low.P, low.N, low.T))
     low.uv, low.w = np.concatenate([low.uv, low.uv]), np.concatenate([low.w, -low.w])
-    save("soldier", low, np.concatenate([J, pair[J]]), np.concatenate([W, W]), pictures, metal=1.0)
+    blink = [np.concatenate([a, a * flip]) for a in (move, turn)]
+    save("soldier", low, np.concatenate([J, pair[J]]), np.concatenate([W, W]), pictures, metal=1.0, shapes={"blink": blink})
 
 
 METAL = 0.6  # steel is this much a metal: all of one would be black where there is no sky for it to show

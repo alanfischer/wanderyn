@@ -546,8 +546,9 @@ class Glb:
         return [self.json["nodes"][j]["name"] for j in skin["joints"]], [(m[:3, :3], m[:3, 3]) for m in M]
 
 
-def write_glb(path, old, low, joints, weights, material, images):
-    """old (a Glb) with low for its mesh. material: glTF's; images: the files it names, beside the .glb."""
+def write_glb(path, old, low, joints, weights, material, images, shapes=None):
+    """old (a Glb) with low for its mesh. material: glTF's; images: the files it names, beside the .glb.
+    shapes: {name: (how far each vertex moves, how its normal changes)}, for the game to blend in."""
     j = {k: v for k, v in old.json.items() if k not in ("accessors", "bufferViews", "buffers", "meshes", "materials",
                                                         "textures", "images")}
     j = json.loads(json.dumps(j))
@@ -573,6 +574,10 @@ def write_glb(path, old, low, joints, weights, material, images):
           "JOINTS_0": put(joints.astype(np.uint8), "VEC4", 34962), "WEIGHTS_0": put(weights.astype(f), "VEC4", 34962)}
     faces = put(low.F.astype(np.uint16).ravel(), "SCALAR", 34963)
     j["meshes"] = [{"name": old.json["meshes"][0]["name"], "primitives": [{"attributes": at, "indices": faces, "material": 0}]}]
+    if shapes:
+        j["meshes"][0]["primitives"][0]["targets"] = [{"POSITION": put(move.astype(f), "VEC3", 34962, True),
+                                                       "NORMAL": put(turn.astype(f), "VEC3", 34962)} for move, turn in shapes.values()]
+        j["meshes"][0].update(weights=[0.0] * len(shapes), extras={"targetNames": list(shapes)})
     j["materials"], j["images"] = [material], [{"uri": i, "mimeType": "image/jpeg" if i.endswith(".jpg") else "image/png"} for i in images]
     j["textures"] = [{"sampler": 0, "source": i} for i in range(len(images))]
     kept = {}
