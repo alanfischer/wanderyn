@@ -8,10 +8,15 @@ extends RefCounted
 ## with one, and with two that cast shadows, off screen in a world of its own, under the level's
 ## own sky and sun, which are part of the version too.
 ##
+## A headset draws both eyes at once, with versions of their own: there the specks are in the level itself, far
+## enough ahead of the eyes, and too small, to be noticed.
+##
 ## The rain and snow are left out: they come only when called for.
 
 const SPACING := 10.0
 const LAMP_RANGE := 2.0
+const AHEAD := 20.0  # in a headset, metres
+const SPECK := 0.004
 
 
 static func run(level: Node3D, weather: Node) -> void:
@@ -25,25 +30,13 @@ static func run(level: Node3D, weather: Node) -> void:
 	if not level.is_inside_tree():
 		return
 
-	var view := SubViewport.new()
-	view.name = "ShaderWarmup"
-	view.size = Vector2i(8, 8)
-	view.own_world_3d = true
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var camera := Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = SPACING * 4.0
-	camera.position.z = 10.0
-	camera.environment = level.get_world_3d().environment
-	view.add_child(camera)
-	for sun: DirectionalLight3D in level.find_children("*", "DirectionalLight3D", true, false):
-		if sun.is_visible_in_tree() and sun.get_world_3d() == level.get_world_3d():
-			view.add_child(sun.duplicate(0))
-
+	var view: Node = _before_the_eyes(level) if VR.active else _off_screen(level)
 	var lamps := [[], [_lamp(false)]]
 	if not Quality.low():  # no fire casts shadows on a phone (scripts/flame.gd)
 		lamps.append([_lamp(true), _lamp(true)])  # the second's is another version again
 	var speck := QuadMesh.new()
+	if VR.active:
+		speck.size = Vector2.ONE * SPECK
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
@@ -69,11 +62,38 @@ static func run(level: Node3D, weather: Node) -> void:
 			drawn.layers = key[2]
 			drawn.position = at
 			view.add_child(drawn)
-	level.add_child(view)
+	if view is SubViewport:
+		level.add_child(view)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	if is_instance_valid(view):
 		view.queue_free()
+
+
+static func _before_the_eyes(level: Node3D) -> Node3D:
+	var stage := Node3D.new()
+	stage.name = "ShaderWarmup"
+	stage.position.z = -AHEAD
+	level.get_viewport().get_camera_3d().add_child(stage)
+	return stage
+
+
+static func _off_screen(level: Node3D) -> SubViewport:
+	var view := SubViewport.new()
+	view.name = "ShaderWarmup"
+	view.size = Vector2i(8, 8)
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = SPACING * 4.0
+	camera.position.z = 10.0
+	camera.environment = level.get_world_3d().environment
+	view.add_child(camera)
+	for sun: DirectionalLight3D in level.find_children("*", "DirectionalLight3D", true, false):
+		if sun.is_visible_in_tree() and sun.get_world_3d() == level.get_world_3d():
+			view.add_child(sun.duplicate(0))
+	return view
 
 
 static func _lamp(shadows: bool) -> OmniLight3D:

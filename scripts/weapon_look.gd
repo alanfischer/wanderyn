@@ -51,7 +51,11 @@ func swing() -> void:
 		CreatureLook.sound(self, FIRE_SOUND)
 	else:
 		_play("attack")
-		CreatureLook.sound(self, load("res://assets/sounds/sword_swing%d.ogg" % randi_range(1, 6)))
+		sound_swung()
+
+
+func sound_swung() -> void:
+	CreatureLook.sound(self, load("res://assets/sounds/sword_swing%d.ogg" % randi_range(1, 6)))
 
 
 func rest() -> void:

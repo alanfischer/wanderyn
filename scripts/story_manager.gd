@@ -325,13 +325,13 @@ func _show_title_screen() -> void:
 	# Create overlay
 	title_canvas = CanvasLayer.new()
 	title_canvas.layer = 100
-	get_tree().root.add_child(title_canvas)
 
 	# Black background
 	title_fade = ColorRect.new()
 	title_fade.color = Color(0, 0, 0, 1)
 	title_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_canvas.add_child(title_fade)
+	_put_up(title_canvas, title_fade)
 
 	# Title image
 	title_rect = TextureRect.new()
@@ -349,12 +349,24 @@ func _show_title_screen() -> void:
 	tween.tween_property(title_rect, "modulate:a", 1.0, 1.0)
 
 
+## Over the whole screen, on its black ground; in a headset, on the panel there.
+func _put_up(canvas: CanvasLayer, ground: ColorRect) -> void:
+	if VR.active:
+		VR.screen.show_layer(canvas, ground)
+	else:
+		get_tree().root.add_child(canvas)
+
+
 func _transition_to_controls() -> void:
 	current_state = State.CONTROLS_SCREEN
 	controls_shown_msec = Time.get_ticks_msec()
 
-	# Both pictures are in Georgia Italic, 28 pixels high for the title and 22 for the rest.
-	var picture := "wanderynControlsTouch" if TouchControls.active else "wanderynControls"
+	# The pictures are in Georgia Italic, 28 pixels high for the title and 22 for the rest.
+	var picture := "wanderynControls"
+	if VR.active:
+		picture = "wanderynControlsVR"
+	elif TouchControls.active:
+		picture = "wanderynControlsTouch"
 	var tex := load("res://assets/textures/%s.bmp" % picture) as Texture2D
 	if tex == null:
 		_start_game()
@@ -370,6 +382,10 @@ func _transition_to_controls() -> void:
 func _start_game() -> void:
 	current_state = Story.FIRST_STEP
 	game_started = true
+	# In a headset the player may have put it on, or turned round, since the level began.
+	var p := _find_player()
+	if p:
+		p.face(p.rotation.y)
 
 	# Fade out and remove title screen
 	var tween = get_tree().create_tween()
@@ -423,13 +439,13 @@ func _fade_to_credits() -> void:
 	# Create credits overlay
 	credits_canvas = CanvasLayer.new()
 	credits_canvas.layer = 100
-	get_tree().root.add_child(credits_canvas)
 
 	# Black background - starts transparent for fade in
 	credits_fade = ColorRect.new()
 	credits_fade.color = Color(0, 0, 0, 0)
 	credits_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	credits_canvas.add_child(credits_fade)
+	_put_up(credits_canvas, credits_fade)
 
 	# Credits image display
 	credits_rect = TextureRect.new()
@@ -521,7 +537,10 @@ func show_caption(text: String, seconds: float = 0.0) -> void:
 	if caption_canvas == null:
 		caption_canvas = CanvasLayer.new()
 		caption_canvas.layer = 50  # over the game and the touch controls, under the title and credits
-		add_child(caption_canvas)
+		if VR.active:
+			VR.screen.show_layer(caption_canvas)
+		else:
+			add_child(caption_canvas)
 		caption_label = Label.new()
 		caption_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		caption_label.anchor_left = 0.12

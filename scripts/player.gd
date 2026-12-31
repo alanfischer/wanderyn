@@ -12,6 +12,9 @@ extends PmoveCharacter3D
 ##   Left Click - Use item (attack)
 ##   Escape - Toggle mouse capture
 ##
+## In a headset scripts/vr_rig.gd stands in for all of these: the camera is the player's own head, and what they hold is
+## in their right hand (scripts/vr_swing.gd).
+##
 ## On a touch screen the TouchControls autoload presses the same actions and calls look().
 
 @export_group("Camera")
@@ -29,6 +32,7 @@ var is_underwater: bool = false
 var cached_environment: Environment = null
 var water_node: Node3D = null
 var held_item: WeaponLook = null
+var rig: VRRig = null  # in a headset
 
 const STEP_HEIGHT: float = 0.45  # GoldSrc sv_stepsize, 18 map units at 0.025 m; the cathedral's stairs rise 16
 
@@ -47,8 +51,25 @@ func _ready() -> void:
 	Creature.gravity = config.gravity  # everyone falls as the player does
 	super()
 	add_to_group("player")
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if VR.active:
+		_put_on_headset()
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_restore_weapon()
+
+
+func _put_on_headset() -> void:
+	camera.queue_free()
+	rig = VRRig.new(self)
+	add_child(rig)
+	camera = rig.camera
+
+
+## Turned to look along yaw.
+func face(yaw: float) -> void:
+	rotation.y = yaw
+	if rig:
+		rig.face(yaw)
 
 
 ## Who the player is to the creatures (creature.gd's kind()).
@@ -119,9 +140,12 @@ func look(turn: Vector2) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if rig:
+		rig.step()
+		rotation.y = rig.yaw()  # the body turns with the head
 	super(delta)
 
-	if camera:
+	if camera and not rig:
 		camera.position.y = eye_height
 
 	# Check underwater state
@@ -135,6 +159,11 @@ func _physics_process(delta: float) -> void:
 
 ## pmove's walk key slows down; here holding sprint is what speeds up.
 func _read_input() -> void:
+	if rig:
+		move_input = rig.walk()
+		jump = rig.jumping()
+		walk = not rig.running()
+		return
 	super()
 	walk = not Input.is_action_pressed(&"sprint")
 
@@ -148,19 +177,26 @@ func pickup_item(item: WeaponLook, silent: bool = false) -> void:
 
 	# Reparent to camera so it moves with view
 	item.get_parent().remove_child(item)
-	camera.add_child(item)
+	if rig:
+		VRSwing.hold(item, self, rig)
+		rig.show_right_controller(false)
+	else:
+		camera.add_child(item)
 
-	# Position in front of camera (lower right, like holding a weapon)
-	item.position = Weapon.HELD_AT
-	item.rotation = Vector3(0, deg_to_rad(180), 0)
+		# Position in front of camera (lower right, like holding a weapon)
+		item.position = Weapon.HELD_AT
+		item.rotation = Vector3(0, deg_to_rad(180), 0)
 
-	item.take(self)
+		item.take(self)
 	if not silent:
 		item.sound_taken()
 
 
 func use_item() -> void:
-	if held_item:
+	if held_item and rig:
+		if held_item.shoots:  # the others hurt by being swung
+			held_item.use(held_item.global_position, -rig.point.global_basis.z)
+	elif held_item:
 		held_item.use(held_item.global_position, -camera.global_transform.basis.z)
 
 
@@ -170,6 +206,8 @@ func drop_item() -> void:
 
 	var item = held_item
 	held_item = null
+	if rig:
+		rig.show_right_controller(true)
 
 	# Reparent to level, keeping its world pose. The transform is set before
 	# add_child so the physics server gets it on entering the tree; setting it

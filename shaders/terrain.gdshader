@@ -17,6 +17,9 @@ const float FAR = 5.3;
 uniform sampler2D colour_map : filter_linear_mipmap, repeat_disable;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef GROUND_QUICK
+	cloud_shade = cloud_sunlight(world_pos);
+#endif
 }
 
 void fragment() {
@@ -92,16 +95,23 @@ void fragment() {
 	float rough = mix(clamp(detail.b, 0.5, 1.0), 0.55, damp);
 	float spec = mix(0.15, 0.4, damp);
 
+#ifdef GROUND_QUICK
+	vec2 wet = vec2(0.0);
+	float snow = 0.0;
+#else
 	vec2 wet = overcast_wet_pbr(alb, rough, spec, world_pos, up);
 	float snow = overcast_snow_pbr(alb, rough, spec, world_pos, up);
 	glint = vec2(snow, overcast_snow_footprint(world_pos));
+#endif
 
 	// The bumps lie along the ground: x east, the texture's up north.
 	vec2 slope = (detail.xy * 2.0 - 1.0) * (1.0 - snow) * (1.0 - 0.8 * wet.y);
 	vec3 bent = normalize(up + vec3(slope.x, 0.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
+#ifndef GROUND_QUICK
 	NORMAL = overcast_wet_normal(NORMAL, mat3(VIEW_MATRIX), world_pos, wet);
 	NORMAL = overcast_snow_normal(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, snow);
+#endif
 
 	ALBEDO = alb;
 	ROUGHNESS = rough;

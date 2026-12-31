@@ -63,7 +63,12 @@ func _ready() -> void:
 		heather_range *= 0.6
 	var grass := _grass_mesh()
 	var grass_mat := ShaderMaterial.new()
-	grass_mat.shader = GRASS_SHADER
+	var quick: Array[String] = []
+	var blades: Array[String] = ["GRASS_BLADES"]
+	if VR.active:
+		quick.append("GROUND_QUICK")
+		blades.append("GROUND_QUICK")
+	grass_mat.shader = TerrainLook.with_defines(GRASS_SHADER, blades)
 	var stones: Array[Mesh] = []
 	for i in STONE_SHAPES + BOULDER_SHAPES:
 		stones.append(_stone_mesh(i, 10 if i < STONE_SHAPES else 24))
@@ -74,7 +79,7 @@ func _ready() -> void:
 	for i in LOG_SHAPES:
 		stones.append(_log_mesh(i))
 	var heather_mat := ShaderMaterial.new()
-	heather_mat.shader = GRASS_SHADER
+	heather_mat.shader = TerrainLook.with_defines(GRASS_SHADER, quick)
 	heather_mat.set_shader_parameter("root_color", Color(0.2, 0.17, 0.12))
 	heather_mat.set_shader_parameter("tip_color", Color(0.4, 0.42, 0.26))
 	heather_mat.set_shader_parameter("sway", 0.012)

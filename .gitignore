@@ -15,3 +15,7 @@ Thumbs.db
 # Web export (web/build.sh)
 build/
 /scenes/levels/*_bake.res
+
+# The Quest build (deploy_quest.sh): Godot's Android project, and the OpenXR add-on it fetches
+/android/
+/addons/godotopenxrvendors/

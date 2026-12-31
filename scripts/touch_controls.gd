@@ -51,6 +51,10 @@ func _ready() -> void:
 	_pad.draw.connect(_draw_pad)
 	_pad.resized.connect(_pad.queue_redraw)
 	add_child(_pad)
+	if VR.active:
+		set_process_input(false)
+		_set_active(false)
+		return
 	_set_active(OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"))
 
 
