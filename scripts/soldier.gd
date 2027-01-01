@@ -9,9 +9,11 @@ extends "creature.gd"
 ## What he is doing.
 enum State { IDLE, WALK, RUN, TALK, COMBAT }
 
-const WALK_SPEED := 1.625  # 13 of the original's units a second * 0.125
-const RUN_SPEED := 4.75  # 38 of them
-const ARRIVAL := 1.0  # stops this near where he is sent
+# As fast as his feet go in his animations, or they slide (tools/test_soldier_stride.gd): the original's 1.625 and
+# 4.75 were three times and twice that.
+const WALK_SPEED := 0.5625  # the ground's friction keeps him to about 0.5
+const RUN_SPEED := 2.375
+const ARRIVAL := 0.75  # stops this near where he is sent: Bob, at his last point, in reach of the darkling there
 const RUN_FROM := 2.0  # and runs from further off than this
 const SWORD_REACH := 2.0  # nearer than this he swings, further off he runs at them
 

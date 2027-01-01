@@ -13,7 +13,7 @@ const IDLE_SECONDS := 5.0  # each of his idle animations, in turn, this long
 const ANIMS := {
 	Anim.WALKING: "walk",
 	Anim.RUNNING: "run",
-	Anim.CHARGING: "swordReady",
+	Anim.CHARGING: "run",  # not "swordReady", which stands still
 	Anim.TALKING: "talk",
 	Anim.STRIKING: "swordAttack",
 }

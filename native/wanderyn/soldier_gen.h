@@ -61,9 +61,9 @@ template <typename Host> struct Soldier : Host {
 	static constexpr real GONE_AFTER = Host::lit(5.0); // a body lies this long
 	static constexpr real TURN_SPEED = Host::lit(5.0);
 	static constexpr vec EYES = vec::make(Host::lit(0.0), Host::lit(0.5), Host::lit(0.0)); // over its feet, to see and be seen by
-	static constexpr real WALK_SPEED = Host::lit(1.625); // 13 of the original's units a second * 0.125
-	static constexpr real RUN_SPEED = Host::lit(4.75); // 38 of them
-	static constexpr real ARRIVAL = Host::lit(1.0); // stops this near where he is sent
+	static constexpr real WALK_SPEED = Host::lit(0.5625); // the ground's friction keeps him to about 0.5
+	static constexpr real RUN_SPEED = Host::lit(2.375);
+	static constexpr real ARRIVAL = Host::lit(0.75); // stops this near where he is sent: Bob, at his last point, in reach of the darkling there
 	static constexpr real RUN_FROM = Host::lit(2.0); // and runs from further off than this
 	static constexpr real SWORD_REACH = Host::lit(2.0); // nearer than this he swings, further off he runs at them
 

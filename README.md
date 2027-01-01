@@ -158,6 +158,8 @@ on a computer without a headset.
   ground before the cellar's door). `scripts/mouth.gd` shapes a soldier's
   mouth to the words of his line, from `assets/voices/mouths.json`, which `tools/mouths.py` makes from the recordings
   and the captions (it needs ffmpeg, and `pip install pocketsphinx numpy`). Run it again after a line changes.
+- **Soldiers go as fast as their feet**: `WALK_SPEED` and `RUN_SPEED` in `scripts/soldier.gd` are the speeds of their
+  walk and run animations (`godot --headless --path . -s res://tools/test_soldier_stride.gd` measures them).
 - **Dead darklings and soldiers** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
   tumble with the blow and come to rest on whatever is under them. How far each joint
   turns is there too, and which bones they are is `PARTS` in `scripts/darkling_look.gd` and `scripts/soldier_look.gd`.
