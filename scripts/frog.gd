@@ -4,6 +4,10 @@ class_name Frog
 
 enum State { IDLE, HOP }
 
+## Each leg's joints down to what it stands on, front left first (FootIK.lie).
+const LEGS := [["Bone15", "Bone16", "Bone17"], ["Bone19", "Bone20", "Bone21"],
+	["Bone06", "Bone07", "Bone08"], ["Bone11", "Bone12", "Bone13"]]
+
 var current_state: State = State.IDLE
 
 
@@ -24,6 +28,7 @@ func _ready() -> void:
 			"res://assets/models/Frog/frogskin2.bmp"
 		]
 	}, randi() % 2)
+	FootIK.lie(self, find_children("*", "Skeleton3D", true, false)[0], LEGS)
 
 
 func kind() -> int:

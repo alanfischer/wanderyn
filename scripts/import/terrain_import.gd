@@ -9,6 +9,10 @@ extends EditorScenePostImport
 ## sheer drop (the cellar's pit by the cathedral, the cliffs) Catmull-Rom would raise a lip above
 ## the ground and sink a trough below it.
 ##
+## Holes cut close: the cellar's pit falls away between one source point and the next, 1.6 m that
+## came out as a trench before the cellar's door, wider than the walls that should hide it. The
+## ground round a hole goes on level over its rim, and drops within a fine cell inside it.
+##
 ## Matte: glTF has no specular, and Godot's default gives the ground a sheen of sun and pale sky
 ## that washes it out at the shallow angles it is seen at. The original drew it lit, no shine.
 ##
@@ -39,6 +43,9 @@ const REFINE := 4
 ## about 10 cm there), and their size.
 const RELIEF := 0.025
 const RELIEF_WAVELENGTH := 3.2
+## A fall of more than this from one source point to the next, in the mesh's units (3.8 m on the island,
+## whose steepest slope falls 1 m), is the side of a hole.
+const SHEER := 1.0
 ## Cells along a tile's side.
 const TILE_CELLS := 64
 ## How much the island's scene stretches heights (its Terrain node's Y scale). The simplifier
@@ -149,11 +156,13 @@ func _grid_of(mesh: Mesh) -> Dictionary:
 
 
 ## REFINE times finer: Catmull-Rom through the source's points, row by row and then down, plus
-## RELIEF of smooth noise.
+## RELIEF of smooth noise; and the holes cut in that.
 func _refined(grid: Dictionary) -> Dictionary:
 	var w: int = grid["width"]
 	var d: int = grid["depth"]
-	var h: PackedFloat32Array = grid["heights"]
+	var source: PackedFloat32Array = grid["heights"]
+	var holes := _holes(source, w, d)
+	var h := _filled(source, holes, w, d)
 	var w2 := (w - 1) * REFINE + 1
 	var d2 := (d - 1) * REFINE + 1
 	var rows: Array[PackedFloat32Array] = []
@@ -185,12 +194,80 @@ func _refined(grid: Dictionary) -> Dictionary:
 		for x in w2:
 			var bump := noise.get_noise_2d(lo.x + x * cell.x, lo.y + z * cell.y) * RELIEF
 			out[z * w2 + x] = _catmull_rom(r0[x], r1[x], r2[x], r3[x], t) + bump
+	# Every fine point of a cell whose four corners are in a hole, but for those on the hole's rim.
+	for z in range(1, d2 - 1):
+		for x in range(1, w2 - 1):
+			var x0 := (x - 1) / REFINE
+			var z0 := (z - 1) / REFINE
+			var x1 := x / REFINE
+			var z1 := z / REFINE
+			if holes[z0 * w + x0] and holes[z0 * w + x1 + 1] and holes[(z1 + 1) * w + x0] and holes[(z1 + 1) * w + x1 + 1]:
+				out[z * w2 + x] = source[z1 * w + x1]
 	var refined := grid.duplicate()
 	refined["width"] = w2
 	refined["depth"] = d2
 	refined["cell"] = cell
 	refined["heights"] = out
 	return refined
+
+
+## Which source points are in a hole: 1 for each that a sheer fall leads down to, and for those level with it
+## beside it.
+func _holes(h: PackedFloat32Array, w: int, d: int) -> PackedByteArray:
+	var holes := PackedByteArray()
+	holes.resize(w * d)
+	var found := PackedInt32Array()
+	for i in w * d:
+		for n in _beside(i, w, d):
+			if h[n] - h[i] > SHEER:
+				holes[i] = 1
+				found.append(i)
+				break
+	var next := 0
+	while next < found.size():
+		var i := found[next]
+		next += 1
+		for n in _beside(i, w, d):
+			if not holes[n] and absf(h[n] - h[i]) < SHEER:
+				holes[n] = 1
+				found.append(n)
+	return holes
+
+
+## The heights with the holes filled, from their rims in, each point as high as those round it.
+func _filled(h: PackedFloat32Array, holes: PackedByteArray, w: int, d: int) -> PackedFloat32Array:
+	var out := h.duplicate()
+	var left := holes.duplicate()
+	while left.has(1):
+		var before := left.duplicate()
+		for i in w * d:
+			if not before[i]:
+				continue
+			var sum := 0.0
+			var count := 0
+			for n in _beside(i, w, d):
+				if not before[n]:
+					sum += out[n]
+					count += 1
+			if count > 0:
+				out[i] = sum / count
+				left[i] = 0
+		if left == before:
+			break  # all of it is hole
+	return out
+
+
+static func _beside(i: int, w: int, d: int) -> PackedInt32Array:
+	var beside := PackedInt32Array()
+	if i % w > 0:
+		beside.append(i - 1)
+	if i % w < w - 1:
+		beside.append(i + 1)
+	if i >= w:
+		beside.append(i - w)
+	if i < w * (d - 1):
+		beside.append(i + w)
+	return beside
 
 
 ## Half a turn about y: each height to the opposite corner, the corners' places and UVs swapped.

@@ -48,7 +48,8 @@ KEPT = [
     (17, -79, 85, -38),  # the cathedral
     (17, -87, 33, -73),  # its cellar
 ]
-PIT = (18, -85, 32, -74)  # in which ground below FLOOR is the cellar's hole, not a slope
+PIT = (18, -85, 32, -74)  # in which ground DEEP below FLOOR is the cellar's hole, not a slope
+DEEP = 1.0
 
 # The bridge's crest, x, z and height, down its two sides (Fred's way and Jeff's), and how far
 # past them it stays level.
@@ -103,7 +104,7 @@ def reshape(h, x, z):
     for r in KEPT:
         built |= inside(x, z, r)
     # The kept ground is level but for the pit, which the slopes round it take no notice of.
-    pit = inside(x, z, PIT) & (h < FLOOR)
+    pit = inside(x, z, PIT) & (h < FLOOR - DEEP)
     level = np.where(pit | (built & (h < FLOOR)), FLOOR, h)
     kept = built & (level - FLOOR < 0.1)  # a hillside reaching in goes with its hill
     out = np.maximum(level, bridge(x, z, slope))

@@ -134,7 +134,8 @@ on a computer without a headset.
   seconds to get used to the cathedral's dark (`scripts/interior.gd` gives it a haze that holds the
   firelight). The browser and phones draw as before. Run with `-- --classic-lighting` to compare.
 - **The ground**: the terrain's importer (`scripts/import/terrain_import.gd`) makes its 128x128
-  heightmap four times finer, with its detail layer, in 64-cell tiles that each have levels of
+  heightmap four times finer, its one hole (the cellar's) cut close inside the walls that hide it,
+  with its detail layer, in 64-cell tiles that each have levels of
   detail from Godot's simplifier; `scripts/ground_cover.gd` lays grass on the
   green of its colour map and stones on the pale and the steep, in chunks that draw only near the
   eye, and a few boulders (`shaders/rock.gdshader`), solid, kept off the ways the story's people
@@ -152,7 +153,9 @@ on a computer without a headset.
   land from the outpost to the cathedral, with the ground under the buildings and the cellar's pit
   left where the maps need it. Change its numbers and run it again to reshape the island.
 - **Feet and mouths**: `scripts/foot_ik.gd` stands the soldiers' and darklings' feet on the ground under each of
-  them, bending their knees, as their animations were made for a flat floor. `scripts/mouth.gd` shapes a soldier's
+  them, bending their knees, as their animations were made for a flat floor, and lays the frogs along it, body and all
+  (`godot --headless --fixed-fps 60 --path . -s res://tools/test_ground.gd` tries them on the island's hills, and the
+  ground before the cellar's door). `scripts/mouth.gd` shapes a soldier's
   mouth to the words of his line, from `assets/voices/mouths.json`, which `tools/mouths.py` makes from the recordings
   and the captions (it needs ffmpeg, and `pip install pocketsphinx numpy`). Run it again after a line changes.
 - **Dead darklings and soldiers** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
