@@ -50,6 +50,8 @@ func launch_rock(from: Vector3, at_velocity: Vector3) -> void:
 	var model := ROCK_SCENE.instantiate() as Node3D
 	model.scale = Vector3(0.01, 0.01, 0.01)
 	model.rotation.x = deg_to_rad(-90)
+	if Classic.on:
+		Classic.dress(model)
 	rock.add_child(model)
 
 	var collision := CollisionShape3D.new()

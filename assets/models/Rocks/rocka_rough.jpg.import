@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ch24x5vd5dejb"
-path.s3tc="res://.godot/imported/rockskin1.bmp-5c831d0e30beec96823a887d091f812b.s3tc.ctex"
-path.etc2="res://.godot/imported/rockskin1.bmp-5c831d0e30beec96823a887d091f812b.etc2.ctex"
+uid="uid://udbvumntj82ms"
+path.s3tc="res://.godot/imported/rocka_rough.jpg-6f478202f54b6f66ee7c37f34195edef.s3tc.ctex"
+path.etc2="res://.godot/imported/rocka_rough.jpg-6f478202f54b6f66ee7c37f34195edef.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/models/Rocks/rockskin1.bmp"
-dest_files=["res://.godot/imported/rockskin1.bmp-5c831d0e30beec96823a887d091f812b.s3tc.ctex", "res://.godot/imported/rockskin1.bmp-5c831d0e30beec96823a887d091f812b.etc2.ctex"]
+source_file="res://assets/models/Rocks/rocka_rough.jpg"
+dest_files=["res://.godot/imported/rocka_rough.jpg-6f478202f54b6f66ee7c37f34195edef.s3tc.ctex", "res://.godot/imported/rocka_rough.jpg-6f478202f54b6f66ee7c37f34195edef.etc2.ctex"]
 
 [params]
 
