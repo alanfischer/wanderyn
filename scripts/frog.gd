@@ -8,6 +8,18 @@ enum State { IDLE, HOP }
 const LEGS := [["Bone15", "Bone16", "Bone17"], ["Bone19", "Bone20", "Bone21"],
 	["Bone06", "Bone07", "Bone08"], ["Bone11", "Bone12", "Bone13"]]
 
+## Its two skins, tools/model_art.py's, and the classic model's (Classic), which have the same names.
+const SKINS := {
+	"models/Frog/frogskin": [
+		"res://assets/models/Frog/frogskin1.jpg",
+		"res://assets/models/Frog/frogskin2.jpg",
+	],
+	"classic/Frog/frogskin": [
+		"res://assets/models/classic/Frog/frogskin1.bmp",
+		"res://assets/models/classic/Frog/frogskin2.bmp",
+	],
+}
+
 var current_state: State = State.IDLE
 
 
@@ -21,14 +33,14 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
-	# Two skins, tools/model_art.py's (original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
-	CreatureLook.skin(self, {
-		"frogskin": [
-			"res://assets/models/Frog/frogskin1.jpg",
-			"res://assets/models/Frog/frogskin2.jpg"
-		]
-	}, randi() % 2)
+	put_on_skin()
 	FootIK.lie(self, find_children("*", "Skeleton3D", true, false)[0], LEGS)
+
+
+## Its skin: at first, and again if its model changes (Classic).
+func put_on_skin() -> void:
+	# (Original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
+	CreatureLook.skin(self, SKINS, randi() % 2)
 
 
 func kind() -> int:

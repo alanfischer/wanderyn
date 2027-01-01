@@ -30,6 +30,9 @@ WASD moves, Space jumps, Shift runs, the mouse looks, and left click uses what y
 a weapon to take it. Escape frees the mouse. On the island, F5 cycles the weather (clear, rain,
 a freeze that ices the wet ground over, snow, sleet) and F6 jumps to where it is heading.
 
+The title offers the classic version too: the same game with the original's soldiers, darklings, golem, frogs and lifeboat.
+Left and right, or the mouse, choose, and what goes on from the title starts the one that is lit.
+
 On a touch screen (`scripts/touch_controls.gd`), the left thumb moves with a stick that appears
 where it lands, a drag anywhere else looks, and buttons jump, use what you hold, toggle running and,
 on the island, cycle the weather.
@@ -188,6 +191,10 @@ triangles, and bakes the detail into their colour, normal, roughness, metal and 
 largest; `DRAFT=1 OUT=folder` for a quick look). The bones and animations are the original's (`--check` compares them); the
 soldiers have a blend shape too, `blink`, which `scripts/blink.gd` shuts their lids with (`tools/test_soldier_eyes.gd`
 tries it). `tools/test_models.py` looks for holes in the lifeboat and for slivers in the soldiers' faces.
+The original's own are in `assets/models/classic`, for the classic version: `scripts/classic.gd` puts their meshes on
+the same bones, and `scripts/title_choice.gd` is the choice on the title
+(`godot --headless --fixed-fps 60 --path . -s res://tools/test_classic.gd` plays the start each way). The browser's export
+leaves them out, and the choice with them, and the native builds have neither.
 `convert_all.py` would write the original models over them. After a change, render their sprites for the GBA and the
 calculator again (`native/tools/render_sprites.gd`); the frog has no sprites there.
 

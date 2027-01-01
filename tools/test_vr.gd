@@ -82,6 +82,11 @@ func _play() -> void:
 	check(vr.screen._panel.visible and vr.screen._curtain.visible, "the title is on the panel, on black (%s, %s)" % [
 		vr.screen._panel.visible, vr.screen._curtain.visible])
 	await shot("title")
+	for push: float in [1.0, -1.0]:
+		hands[&"left_hand"].set_input(&"primary", Vector2(push, 0.0))
+		await frames(4)
+		check(story.title_choice.classic == (push > 0.0), "the left stick chooses %s" % ("the classic version" if push > 0.0 else "Play"))
+	hands[&"left_hand"].set_input(&"primary", Vector2.ZERO)
 	var start: float = player.rotation.y
 	await pull_trigger()
 	await frames(80)
