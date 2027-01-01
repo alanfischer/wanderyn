@@ -140,7 +140,8 @@ func _see() -> void:
 func _physics_process(delta: float) -> void:
 	if _bodies.is_empty():
 		_waited += 1
-		if _poses.is_empty() and _waited > 2:  # too far off to be updated
+		if _poses.is_empty() and _waited > 2:  # too far off to be updated, or a slow frame
+			_skeleton.skeleton_updated.disconnect(_see)  # or it would see it all again as it falls
 			_see()
 		if not _poses.is_empty():
 			_let_go()

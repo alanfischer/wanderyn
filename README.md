@@ -162,7 +162,8 @@ on a computer without a headset.
   walk and run animations (`godot --headless --path . -s res://tools/test_soldier_stride.gd` measures them).
 - **Dead darklings and soldiers** fall loose: `scripts/ragdoll.gd` makes jointed boxes of a body, measured from its model, that
   tumble with the blow and come to rest on whatever is under them. How far each joint
-  turns is there too, and which bones they are is `PARTS` in `scripts/darkling_look.gd` and `scripts/soldier_look.gd`.
+  turns is there too, and which bones they are is `PARTS` in `scripts/darkling_look.gd` and `scripts/soldier_look.gd`
+  (`godot --headless --fixed-fps 60 --path . -s res://tools/test_ragdoll.gd` lets one of each fall).
   A soldier's sword falls from his hand.
 - **The story**'s steps, from Bob greeting the player to the portal after the golem, and what moves
   it on (who is near whom, who has finished speaking, the golem), are `scripts/story/story.gd`.
