@@ -734,6 +734,57 @@ def spaced(points, gap):
     return out
 
 
+class Boot:
+    """The soles of the soldiers' boots, under his right foot (x > 0), as their own shape: the upper sits on them."""
+    HEEL, TOE = 4.35, -6.4  # where the footprint's back and front circles sit, along y
+    WELT = 0.35  # how far the sole stands out round the upper
+
+    @staticmethod
+    def footprint(x, y):
+        """How far a place is outside the footprint of the upper, seen from under it."""
+        pts = np.array([(5.45, Boot.HEEL), (6.15, -2.3), (6.65, Boot.TOE + 0.9)])
+        radii = np.array([2.2, 2.6, 2.05])
+        d = np.full(np.shape(x), 1e3)
+        for (a, b), (ra, rb) in zip(zip(pts, pts[1:]), zip(radii, radii[1:])):
+            ab = b - a
+            t = np.clip(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / (ab @ ab), 0, 1)
+            d = np.minimum(d, np.hypot(x - a[0] - t * ab[0], y - a[1] - t * ab[1]) - (ra + (rb - ra) * t))
+        # a toe squarer than a circle: cut a little off its end
+        return np.maximum(d, (Boot.TOE - 0.95) - y)
+
+    @staticmethod
+    def top(y):
+        """How high the sole comes: a block heel at the back, a thin sole under the ball."""
+        return 1.2 + 1.0 * soft(y, 1.9, 2.5)
+
+    @staticmethod
+    def bottom(y):
+        """Its underside: on the ground at the heel and the ball, up off it under the arch and at the toe."""
+        arch = soft(y, -1.2, 0.2) * soft(y, 2.55, 2.35)
+        return 0.1 + 0.5 * arch + 0.45 * soft(y, Boot.TOE + 0.9, Boot.TOE - 1.4)
+
+    @staticmethod
+    def upper(p, r=1.05):
+        """The boot over the foot: straight up from the sole at its sides and toe, its top rounded over, low at the
+        toe and rising to the instep."""
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        high = 2.55 + 2.7 * soft(y, Boot.TOE - 0.5, 1.0) - 0.25 * soft(y, Boot.TOE + 1.5, Boot.TOE - 1.2)
+        return Boot._round(np.stack([Boot.footprint(x, y) + r, z - high + r], -1), r)
+
+    @staticmethod
+    def _round(e, r):
+        """A rounded box's distance, from how far out a place is of its sides (e[..., 0]) and its top (e[..., 1])."""
+        return np.linalg.norm(np.maximum(e, 0), axis=-1) + np.minimum(e.max(-1), 0) - r
+
+    @staticmethod
+    def sole(p, r=0.22):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        return Boot._round(np.stack([Boot.footprint(x, y) - Boot.WELT + r, np.maximum(Boot.bottom(y) - z, z - Boot.top(y)) + r], -1), r)
+
+
+BOOT = Boot()
+
+
 class Man(Solid):
     """His body: what he wears on it, and the plates, whose edges (`edge`) rivets and rims follow."""
 
@@ -787,9 +838,16 @@ class Man(Solid):
         shaft = Solid(True)
         shaft.limb([(5.6, 3.0, 15.0), (5.5, 3.2, 9.5), (5.4, 3.9, 4.5)], [3.75, 2.95, 2.75], 0, None, "boot")
         self.plate(shaft, 0.0, lambda p: p[..., 2] - 13.6 - 0.12 * (p[..., 1] - 3), 0.0, S_CALF, "boot", 0.5)
+        # the cuff, turned down over its top
+        self.plate(shaft, 0.45, lambda p: np.abs(p[..., 2] - 12.75 - 0.12 * (p[..., 1] - 3)) - 0.85, 0.0, S_CALF, "boot", 0.3)
+        # the foot: a heel cup and an instep over a toe box that is flat on top and square at its end
         foot = Solid(True)
-        foot.limb([(5.3, 4.6, 2.8), (5.6, 1.4, 3.4), (6.3, -4.0, 1.7), (6.9, -6.7, 1.4)], [2.75, 2.7, 2.15, 1.75], 0, None, "boot")
-        self.plate(foot, 0.0, lambda p: 0.1 - p[..., 2], 0.8, S_FOOT, "boot", 0.3)
+        foot.ball((5.45, 4.4, 3.7), (2.2, 2.2, 2.6), 0, None, "boot")
+        foot.limb([(5.45, 3.4, 6.4), (5.75, 0.6, 4.4)], [2.6, 2.3], 0.8, None, "boot")
+        foot._put(BOOT.upper, 0.9, None, "boot", False)
+        self.plate(foot, 0.0, lambda p: BOOT.top(p[..., 1]) - 0.25 - p[..., 2], 0.8, S_FOOT, "boot", 0.3)
+        # and under it the sole: a welt standing out round it, a heel, and the arch between them off the ground
+        self._put(BOOT.sole, 0.0, S_FOOT, "sole", False)
         # the plates: a breast and back in one, with a ridge down it, and more on his thighs, knees and shins
         chest = Solid(True)
         chest.shapes = [s for s in trunk.shapes if s[3] == "shirt"]
@@ -890,6 +948,24 @@ class Man(Solid):
         crease = np.abs(self.big.fbm(p * np.array([1, 1, 1.6]), 2.4, 3))
         hide = w.get("glove", none) + w.get("boot", none) + w.get("leather", none)
         out = out + hide * (0.05 * self.cloth.fbm(p, 0.8, 2) - 0.03 * np.exp(-(crease / 0.05) ** 2))
+        boot = w.get("boot", none)
+        if boot.max() > 0.01:
+            # the toe cap's seam across the foot, and the one up the back of the heel, each with its stitches
+            x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+            cap = np.abs(y - (-4.9 + 0.22 * (x - 6.5) ** 2 + 0.15 * (z - 3))) * (z > 1.2) + 9.0 * (z < 1.2)
+            back = np.abs(x - 5.45) + 9.0 * ((y < 5.6) | (z > 13))
+            seam = np.minimum(cap, back)
+            stitch = np.exp(-((seam - 0.32) / 0.07) ** 2) * soft(np.abs((y + z) % 0.42 - 0.21), 0.12, 0.05)
+            # creases where the foot bends, across the instep
+            bend = soft(np.abs(y + 0.4), 1.5, 0.4) * soft(z, 3.0, 4.0) * soft(np.abs(self.cloth.at(p * np.array([1.6, 0.25, 0.6]), 1.0)), 0.12, 0.0)
+            out = out + boot * (-0.08 * np.exp(-(seam / 0.08) ** 2) + 0.04 * stitch - 0.06 * bend)
+        sole = w.get("sole", none)
+        if sole.max() > 0.01:
+            # the welt's stitches along the top of the sole, and the edge of the heel's stacked leather
+            y, z = p[:, 1], p[:, 2]
+            welt = np.exp(-((z - BOOT.top(y) + 0.18) / 0.08) ** 2) * soft(np.abs(y % 0.45 - 0.225), 0.13, 0.06)
+            stack = np.exp(-((((z - 0.1) % 0.5) - 0.25) / 0.04) ** 2) * (y > 2.4)
+            out = out + sole * (0.06 * welt - 0.04 * stack + 0.02 * self.cloth.at(p, 0.3))
         if steel.max() > 0.01:
             r, at = np.full(len(p), 9.0), steel > 0.01
             r[at], _ = self.edge(p[at])
@@ -1137,8 +1213,8 @@ def soldier():
     HV, HF = helm_light(outside)
     FV, FQ = face.mesh((-0.5, -6.2, 83.5), (4.6, 0.6, 97.0), 0.17)
     JV, JQ = jaw.mesh((-0.5, -5.4, 82.8), (4.6, 1.0, 87.2), 0.17)
-    keep = [((34.0, -8.8, 58.5), 4.5, 0.85), ((6.8, -6.6, 1.5), 3.0, 0.85), ((5.4, 4, 3), 3.0, 0.4), ((0, 0, 72), 9.0, 0.2)]
-    low = lighten([{"V": V, "Q": Q, "triangles": 1060, "half": True, "keep": keep, "force": 2.0},
+    keep = [((34.0, -8.8, 58.5), 4.5, 0.85), ((6.6, -4.5, 1.5), 3.5, 0.9), ((5.5, 3.5, 2.0), 3.5, 0.85), ((0, 0, 72), 9.0, 0.2)]
+    low = lighten([{"V": V, "Q": Q, "triangles": 1200, "half": True, "keep": keep, "force": 2.0},
                    {"V": CV, "Q": CQ, "triangles": 64, "sharp": 1.1},
                    {"V": HV, "Q": HF, "triangles": None, "sharp": 1.25},
                    {"V": FV, "Q": FQ, "triangles": 150, "half": True, "sharp": 2.4, "keep": [((1.6, -3.8, 90), 2.2, 0.7)], "force": 2.0},
@@ -1168,7 +1244,7 @@ def soldier():
 
     P, light = np.zeros((n, 3)), np.zeros(n)
     N, out = {False: np.zeros((n, 3)), True: np.zeros((n, 3))}, {False: np.zeros(n), True: np.zeros(n)}
-    stuffs = {s: np.zeros(n) for s in ("shirt", "collar", "trousers", "leather", "glove", "boot", "steel", "brass", "skin", "lip", "dark", "eye")}
+    stuffs = {s: np.zeros(n) for s in ("shirt", "collar", "trousers", "leather", "glove", "boot", "sole", "steel", "brass", "skin", "lip", "dark", "eye")}
     for k, solid in enumerate(solids):
         at = piece == k
         # (his lids are not among his face, which would blacken them where they sink into it)
@@ -1241,7 +1317,11 @@ def soldier():
             a = mix(a, a * 1.30 + 10, 0.45 * high)
             return mix(a, (84, 72, 56), dirty * soft(speck + patch, -0.1, 0.7))
         hue = {"trousers": cloth(c["trousers"], 0.35), "collar": cloth(c["collar"], 0.1), "leather": cloth(c["leather"], 0.15),
-               "glove": cloth((112, 84, 62), 0.15), "boot": cloth((98, 74, 56), 0.5), "shirt": cloth(c["shirt"], 0.12)}
+               "glove": cloth((112, 84, 62), 0.15), "boot": cloth((72, 50, 34), 0.4), "shirt": cloth(c["shirt"], 0.12)}
+        # the sole darker than the boot, its welt lighter where it is worn, and its underside scuffed
+        welt = soft(z, BOOT.top(y) - 0.45, BOOT.top(y) - 0.1)
+        sole = mix(cloth((36, 27, 21), 0.15), (84, 64, 46), 0.4 * welt)
+        hue["sole"] = mix(sole, (70, 62, 52), 0.5 * soft(BOOT.bottom(y) + 0.25 - z, 0, 0.2))
         if k == 1:
             linen = mix((186, 178, 158), (120, 108, 88), 0.6 * (1 - wraps) + 0.3 * soft(patch, 0, 0.5))
             hue["shirt"] = mix(hue["shirt"], linen, bound)
@@ -1300,7 +1380,7 @@ def soldier():
         colour = colour * mix((0.80, 0.86, 1.0), 1.0, shade) * (0.2 + 0.8 * shade)[:, None]
         rough = sum(stuffs[s] * a for s, a in {
             "shirt": 0.88 + 0.08 * speck if not mail else 0.62 - 0.18 * ring, "trousers": 0.86 if not mail else 0.52 + 0.2 * speck, "collar": 0.8,
-            "leather": 0.55 + 0.2 * speck, "glove": 0.62 + 0.2 * speck, "boot": 0.60 + 0.25 * speck,
+            "leather": 0.55 + 0.2 * speck, "glove": 0.62 + 0.2 * speck, "boot": 0.60 + 0.25 * speck, "sole": 0.78 + 0.1 * speck,
             "steel": 0.34 + 0.16 * soft(patch, -0.3, 0.5) + 0.25 * deep + 0.2 * soft(speck, 0.2, 0.7) - 0.06 * high, "brass": 0.35,
             "skin": 0.55 + 0.1 * speck, "lip": 0.42, "dark": 0.8, "eye": 0.08}.items())
         rough = rough + (0.22 - rough) * paint
