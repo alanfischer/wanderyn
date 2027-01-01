@@ -1,6 +1,6 @@
 class_name Classic
 ## The classic version, chosen on the title screen (scripts/story_manager.gd): the original game's own models for
-## the soldiers, the darklings, the golem, the frogs and the lifeboat, in place of those tools/model_art.py makes. Their bones and
+## the soldiers, the darklings, the golem, the frogs, the lifeboat and the golem's rock, in place of those tools/model_art.py makes. Their bones and
 ## animations are the same, so only the mesh on them changes, and everything else goes on as it was.
 ##
 ## The browser has no such choice: its export leaves assets/models/classic out. Nor do the native builds.
@@ -12,6 +12,7 @@ const MODELS := {
 	&"golem": "res://assets/models/classic/Golem/golem.glb",
 	&"frog": "res://assets/models/classic/Frog/frog.glb",
 	&"lifeboat": "res://assets/models/classic/Lifeboat/lifeboat.glb",
+	&"rocka": "res://assets/models/classic/Rocks/rocka.glb",
 }
 
 ## Whether it is the one being played.

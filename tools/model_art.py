@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the darkling, the frog, the golem, the soldiers and the lifeboat, sculpted in code on the original models' own bones.
+"""Makes the darkling, the frog, the golem, the soldiers, the lifeboat and the golem's rock, sculpted in code on the original models' own bones.
 
     python3 tools/model_art.py [NAME ...]    # write them, into assets/models (or OUT=folder)
     python3 tools/model_art.py --check       # the original bones and animations are all still there
@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRST = "9aae73a"  # the last commit with the original models
 PATHS = {"darkling": "assets/models/Darkling/darkling.glb", "golem": "assets/models/Golem/golem.glb",
          "frog": "assets/models/Frog/frog.glb", "lifeboat": "assets/models/Lifeboat/lifeboat.glb",
-         "soldier": "assets/models/Soldier/soldier.glb"}
+         "soldier": "assets/models/Soldier/soldier.glb", "rocka": "assets/models/Rocks/rocka.glb"}
 DRAFT = bool(os.environ.get("DRAFT"))  # small pictures, for a quick look
 
 
@@ -485,6 +485,82 @@ def golem():
     J = np.zeros((count, 4), int)
     J[:, 0] = bone
     save("golem", low, J, np.tile([1.0, 0, 0, 0], (count, 1)), pictures)
+
+
+# The rock the golem throws: a boulder broken from a cliff, weathered, with one fresh face where it split off.
+
+class Boulder(Rocks):
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.pits = Noise(seed + 90)
+        self.breaks = []  # (way, how far from the middle): the faces where it split off
+        self.detail = self.weathered
+
+    def weathered(self, p, _):
+        """A lumpy, grainy skin and some pits: worn, not worked as the golem's stones are.
+        Where it split off it is fresh: flatter, only grainy."""
+        lump = self.big.fbm(p + 7, 7.0, 3)
+        grain = self.grain.fbm(p, 1.6, 4)
+        pit = soft(self.pits.fbm(p, 2.4, 2), 0.42, 0.58)
+        old = np.ones(p.shape[:-1])
+        for way, far in self.breaks:
+            old = np.minimum(old, soft(np.abs(p @ way - far), 0.4, 2.5))
+        return (0.8 * lump - 0.5 * pit) * (0.15 + 0.85 * old) + 0.3 * grain
+
+
+def boulder():
+    g = Boulder(31)
+    # a block split along its bedding: big facets at all angles, cut deeper than the golem's chips
+    half = np.array((22.0, 19.5, 17.0))
+    planes = []
+    for _ in range(14):
+        way = unit(g.dice.normal(size=3) / half ** 0.5)
+        planes.append((way, (np.abs(way) * half).sum() * g.dice.uniform(0.6, 0.8)))
+    g.block((0, 0, 0), half, 3.5, 0.0, None, "stone", taper=0.15, chips=planes)
+    g.rock((-6, 7, 4), (15, 12, 12), 4.0, axes=turned((-0.3, 0.4, 0.85)), chips=9, round=5.0)
+    g.rock((7, -6, -5), (14, 12, 11), 4.0, axes=turned((0.4, -0.2, 0.9)), chips=8, round=4.5)
+    # where it split off: two flat, fresh faces
+    for way, far, k in (((1, 0.35, 0.1), 14.5, 1.2), ((0.75, -0.3, -0.6), 15.5, 0.9)):
+        g.block(unit(way) * (far + 10), (40, 40, 10), 0.5, k, stuff="broken", cut=True, axes=turned(way))
+        g.breaks.append((unit(way), far))
+    return g
+
+
+def rocka():
+    g = boulder()
+    V, Q = g.mesh((-30, -30, -30), (30, 30, 30), 0.5)
+    low = Low(*lighten([{"V": V, "Q": Q, "triangles": 360, "sharp": 1.0, "angle": 1.2}]))
+    bake = Bake(low, 256 if DRAFT else 512)
+    P, N, light, out, edge = bake.onto(g, np.ones(len(bake.P), bool), 4.0, 2.2)
+    broken = g.stuffs(P, 0.3).get("broken", np.zeros(len(P)))
+    up = N[:, 2]
+    big, grain = Noise(81), Noise(82)
+    patch, speck = big.fbm(P, 18, 4), grain.fbm(P, 1.8, 4)
+    # weathered: the golem's grey, warmer in patches, rust where water ran
+    colour = mix((100, 97, 88), (76, 78, 78), soft(patch, -0.35, 0.35))
+    colour = mix(colour, (124, 106, 80), 0.5 * soft(big.fbm(P + 90, 12, 3), 0.05, 0.4))
+    colour = mix(colour, (112, 78, 50), 0.35 * soft(big.fbm(P + 150, 6, 3), 0.25, 0.5) * (1 - broken))
+    # fresh where it split: paler, cleaner, glittering a little
+    fresh = mix((146, 142, 132), (120, 118, 112), soft(grain.fbm(P + 60, 3.0, 3), -0.3, 0.3))
+    colour = mix(colour, fresh, broken)
+    colour = mix(colour, (170, 166, 152), 0.5 * soft(-edge, 0.3, 1.8) * soft(speck, -0.5, 0.2))
+    colour = mix(colour, (28, 27, 25), 0.8 * soft(out, 0.5, 2.6) * (1 - 0.7 * broken))
+    lichen = soft(grain.fbm(P + 40, 2.6, 3), 0.38, 0.48) * soft(up, -0.4, 0.3) * (1 - broken)
+    colour = mix(colour, mix((150, 150, 120), (176, 164, 98), soft(speck, -0.3, 0.5)), 0.6 * lichen)
+    moss = soft(up + 0.9 * big.fbm(P + 200, 10, 4) + 0.35 * soft(out, 0, 1.5), 0.75, 1.1) * (1 - broken)
+    colour = mix(colour, mix((52, 62, 32), (86, 96, 50), soft(speck, -0.4, 0.4)), 0.85 * moss)
+    colour = colour * (1 + 0.18 * speck)[:, None]
+    colour = colour * (0.3 + 0.7 * light)[:, None]
+    rough = 0.9 - 0.2 * soft(-edge, 0.3, 1.8) + 0.08 * speck - 0.12 * broken
+    rough = rough + (1.0 - rough) * np.maximum(moss, 0.7 * lichen)
+    pictures = {"rocka.jpg": picture(bake.fill(colour)), "rocka_normal.jpg": picture(bake.normals(N)),
+                "rocka_rough.jpg": dull(bake, rough)}
+    # as big as the original, in its units (0.01 m: golem_look.gd scales it so), about its middle
+    was = original("rocka").read(0)
+    lo, hi = low.P.min(0), low.P.max(0)
+    low.P = (low.P - (lo + hi) / 2) * ((was.max(0) - was.min(0)).max() / (hi - lo).max()) + (was.max(0) + was.min(0)) / 2
+    n = len(low.P)
+    save("rocka", low, np.zeros((n, 4), int), np.tile([1.0, 0, 0, 0], (n, 1)), pictures)
 
 
 # The lifeboat: a clinker-built boat, its bow to +x, on its keel.
@@ -1624,7 +1700,7 @@ def frog():
 METAL = 0.6  # steel is this much a metal: all of one would be black where there is no sky for it to show
 
 
-MAKERS = {"darkling": darkling, "frog": frog, "golem": golem, "soldier": soldier, "lifeboat": lifeboat}
+MAKERS = {"darkling": darkling, "frog": frog, "golem": golem, "soldier": soldier, "lifeboat": lifeboat, "rocka": rocka}
 
 
 def check():
