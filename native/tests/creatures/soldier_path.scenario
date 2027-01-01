@@ -1,0 +1,18 @@
+# A soldier's way bends: sent off while facing away, he walks as he turns, and runs once he faces his way. He bears off
+# the straight line by this trip's lean (the first of random's) to his right, and his heading's swing starts where the
+# second puts it, in the middle; nearer than 8 metres the bend closes with how near he is.
+creature soldier
+random 0.15 9.6
+at 0 0 0
+facing 0 0 -1
+walk_to 0 0 20
+tick 0.035
+tick 0.035
+facing 0 0 1
+tick 0.035
+at 0 0 14
+tick 0.035
+at 0.5 0 16
+tick 0.035
+at 0.2 0 18.5
+tick 0.035
