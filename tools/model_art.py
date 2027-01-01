@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the darkling, the golem, the soldiers and the lifeboat, sculpted in code on the original models' own bones.
+"""Makes the darkling, the frog, the golem, the soldiers and the lifeboat, sculpted in code on the original models' own bones.
 
     python3 tools/model_art.py [NAME ...]    # write them, into assets/models (or OUT=folder)
     python3 tools/model_art.py --check       # the original bones and animations are all still there
@@ -19,7 +19,7 @@ from sculpt import Bake, Glb, Low, Noise, Solid, lighten, mix, picture, soft, un
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRST = "9aae73a"  # the last commit with the original models
 PATHS = {"darkling": "assets/models/Darkling/darkling.glb", "golem": "assets/models/Golem/golem.glb",
-         "lifeboat": "assets/models/Lifeboat/lifeboat.glb",
+         "frog": "assets/models/Frog/frog.glb", "lifeboat": "assets/models/Lifeboat/lifeboat.glb",
          "soldier": "assets/models/Soldier/soldier.glb"}
 DRAFT = bool(os.environ.get("DRAFT"))  # small pictures, for a quick look
 
@@ -1418,10 +1418,213 @@ def soldier():
     save("soldier", low, np.concatenate([J, pair[J]]), np.concatenate([W, W]), pictures, metal=1.0, shapes={"blink": blink})
 
 
+# The frog: a leopard frog, wet and spotted, with eyes that stand up out of its head and webbed hind feet. Its bones
+# are the original's few: the rump, the body and the head ride one each, and each leg a chain. Each piece of flesh
+# rides the bone that runs from the joint at its near end, as the original's did.
+
+# its bones, as (its left, its right)
+F_RUMP, F_BODY, F_HEAD = 0, 1, 2
+F_ARM, F_FORE, F_HAND = (9, 5), (10, 6), (11, 7)
+F_HIP, F_THIGH, F_SHIN, F_FOOT = (17, 12), (18, 13), (19, 14), (20, 15)
+F_CHEST = (8, 4)  # where the arms hang from: no flesh of its own
+# its left joints (the original's rest places, x > 0)
+F_SHOULDER, F_ELBOW, F_WRIST = np.array((1.99, -1.6, 1.6)), np.array((3.48, -0.6, 0.97)), np.array((4.23, -1.95, 0.22))
+F_HIPJ, F_KNEE, F_ANKLE, F_TOES = (np.array((4.49, 1.58, 2.9)), np.array((2.01, 5.97, 1.8)),
+                                   np.array((2.35, 6.56, 0.13)), np.array((6.11, 5.33, 0.16)))
+F_EYE = np.array((1.42, -3.75, 3.05))
+
+
+def _fan(base, way, spread, lengths, lift=0.0):
+    """Toes from base, about way (in x, y), spread over angles (degrees): each its tip."""
+    tips = []
+    a0 = np.arctan2(way[1], way[0])
+    for a, L in zip(np.radians(spread), lengths):
+        d = np.array((np.cos(a0 + a), np.sin(a0 + a), 0.0))
+        tips.append(base + d * L + (0, 0, lift))
+    return tips
+
+
+def _web(o, a, b, thick):
+    """A thin sheet over the triangle o, a, b, its far edge bitten into."""
+    e0, e1 = a - o, b - o
+    n = unit(np.cross(e0, e1))
+    u = unit(e0)
+    v = np.cross(n, u)
+    A, B = np.array((e0 @ u, e0 @ v)), np.array((e1 @ u, e1 @ v))
+    bite = (A + B) / 2 * 1.08
+    r = np.linalg.norm(A - B) * 0.36
+
+    def fn(p):
+        q = p - o
+        x, y, z = q @ u, q @ v, q @ n
+        pt = np.stack([x, y], -1)
+        d = np.full(x.shape, -1e3)
+        for s0, s1 in ((np.zeros(2), A), (A, B), (B, np.zeros(2))):
+            e = s1 - s0
+            side = (e[0] * (pt[..., 1] - s0[1]) - e[1] * (pt[..., 0] - s0[0])) / np.linalg.norm(e)
+            d = np.maximum(d, side if (A[0] * B[1] - A[1] * B[0]) < 0 else -side)
+        d = np.maximum(d, r - np.linalg.norm(pt - bite, axis=-1))
+        return np.sqrt(np.maximum(d, 0) ** 2 + z ** 2) - thick
+    return fn
+
+
+def frog_body():
+    f = Solid(mirror=True)
+    # the trunk, broad and low, and the rump, rounded over the hips
+    f.ball((0, 0.6, 1.95), (2.45, 3.6, 1.45), 0, F_BODY)
+    f.ball((0, 3.3, 2.15), (2.1, 2.0, 1.45), 1.2, F_RUMP)
+    f.ball((0, 2.4, 2.6), (1.5, 1.6, 1.0), 1.0, F_RUMP)          # the hump over its hips
+    f.ball((0, -1.0, 1.25), (2.2, 2.4, 0.95), 1.0, F_BODY)        # the belly, fuller below the chest
+    # the head: wide, flat and blunt, the jaw under it
+    f.ball((0, -3.55, 2.0), (2.35, 2.2, 1.15), 1.3, F_HEAD)
+    f.ball((0, -5.35, 1.85), (1.55, 1.2, 0.78), 1.0, F_HEAD)
+    f.ball((0, -4.0, 1.25), (2.05, 2.35, 0.62), 0.8, F_HEAD)      # the throat
+    # the eyes in their lids, the drums behind them, and the nostrils
+    f.ball(F_EYE + (0, 0.05, -0.2), (0.98, 1.08, 0.75), 0.5, F_HEAD)
+    f.ball(F_EYE + (0.1, -0.02, 0.22), 0.74, 0.0, F_HEAD, "eye")
+    f.ball((1.93, -2.3, 2.2), (0.1, 0.6, 0.56), 0.12, F_HEAD, "drum")
+    f.ball((0.52, -5.95, 2.35), (0.16, 0.13, 0.12), 0.1, F_HEAD, "dark", cut=True)
+    # the mouth: a line round the jaw, and the lip over it
+    mouth = [np.array((2.15 * np.sin(t), -3.0 - 2.75 * np.cos(t) ** 0.8, 1.55 + 0.1 * np.cos(t))) for t in np.linspace(0, 1.55, 8)]
+    f.limb([m * (1.02, 1, 1) + (0, -0.05, 0) for m in mouth], [0.07] * 8, 0.05, F_HEAD, "dark", cut=True)
+    # the folds down each side of its back
+    f.limb([(1.5, -1.8, 2.9), (1.65, -0.4, 3.15), (1.6, 1.8, 3.3), (1.25, 3.8, 3.0)], [0.08, 0.13, 0.13, 0.07], 0.3, F_BODY, "fold")
+    # the arms: short, the hands turned in, four fingers with pads
+    f.limb([F_SHOULDER + (-0.5, 0, -0.1), F_SHOULDER + (0, 0, -0.15), F_ELBOW], [0.55, 0.5, 0.42], 0.7, F_ARM)
+    f.limb([F_ELBOW, F_WRIST + (0, 0, 0.1)], [0.45, 0.32], 0.35, F_FORE)
+    f.ball(F_WRIST + (0, -0.05, 0.05), (0.42, 0.4, 0.22), 0.25, F_HAND)
+    for tip in _fan(F_WRIST, (0.15, -1.0), (-62, -22, 18, 52), (0.95, 1.2, 1.1, 0.8), -0.05):
+        f.limb([F_WRIST + (0, 0, 0.05), tip], [0.15, 0.11], 0.12, F_HAND)
+        f.ball(tip, (0.2, 0.2, 0.13), 0.08, F_HAND)
+    # the legs: a great haunch, the shin folded under it, and the long foot
+    f.limb([F_HIPJ + (-1.9, -0.6, -0.6), F_HIPJ + (-0.3, 0.2, -0.25), F_KNEE], [0.95, 0.95, 0.5], 0.9, F_THIGH)
+    f.limb([F_KNEE, F_ANKLE + (0, 0, 0.2)], [0.58, 0.38], 0.4, F_SHIN)
+    heel = F_ANKLE + (0, 0, 0.2)
+    way = unit((F_TOES - F_ANKLE) * (1, 1, 0))
+    arch = F_ANKLE + way * 1.6 + (0, 0, 0.18)
+    f.limb([heel, arch], [0.36, 0.24], 0.3, F_FOOT)
+    tips = _fan(arch, way[:2], (-48, -22, 0, 20, 42), (1.7, 2.3, 2.75, 2.2, 1.6), -0.08)
+    for tip in tips:
+        f.limb([arch, arch + (tip - arch) * 0.55 + (0, 0, 0.04), tip], [0.15, 0.12, 0.1], 0.12, F_FOOT)
+        f.ball(tip, (0.19, 0.19, 0.12), 0.06, F_FOOT)
+    # the webs between the toes, thin, and scalloped back from their tips
+    for a, b in zip(tips, tips[1:]):
+        f._put(_web(arch + (0, 0, -0.02), arch + (a - arch) * 0.9, arch + (b - arch) * 0.9, 0.055), 0.12, F_FOOT, "web", False)
+
+    bumps = Noise(91)
+
+    def detail(p, solid):
+        back = soft(p[..., 2], 1.6, 2.6)
+        d, own = _spots(p, 0.3, 96)
+        warts = soft(0.32 + 0.1 * own - d, 0.0, 0.3) * (own > 0.55)
+        return 0.018 * back * warts + 0.012 * bumps.fbm(p, 0.2, 2)
+    f.detail = detail
+    return f
+
+
+def _spots(p, size, seed):
+    """Distance (in cells) from each place to the nearest of a scatter of points, and that point's own number 0..1."""
+    rng = np.random.default_rng(seed)
+    jitter, own = rng.uniform(-0.38, 0.38, (16, 16, 16, 3)), rng.uniform(0, 1, (16, 16, 16))
+    q = np.asarray(p) / size
+    cell = np.floor(q).astype(int)
+    best, which = np.full(len(q), 9.0), np.zeros(len(q))
+    for o in np.ndindex(3, 3, 3):
+        c = cell + np.array(o) - 1
+        i = tuple((c % 16).T)
+        d = np.linalg.norm(q - c - 0.5 - jitter[i], axis=1)
+        closer = d < best
+        best, which = np.where(closer, d, best), np.where(closer, own[i], which)
+    return best, which
+
+
+# yellow-green with olive spots (the original's first skin), and deep green with black ones (its second)
+FROG_SKINS = ({"back": (98, 118, 48), "side": (132, 130, 74), "spot": (44, 56, 30), "rim": (164, 178, 98),
+               "belly": (230, 224, 196), "fold": (188, 176, 104), "lip": (226, 218, 172), "iris": (206, 160, 60)},
+              {"back": (40, 86, 36), "side": (72, 104, 54), "spot": (14, 22, 14), "rim": (92, 134, 64),
+               "belly": (218, 218, 190), "fold": (120, 146, 74), "lip": (206, 214, 170), "iris": (196, 150, 64)})
+
+
+def frog():
+    body = frog_body()
+    V, Q = body.mesh((-0.6, -7.2, -0.35), (8.4, 7.6, 4.6), 0.1)
+    keep = [(list(at), r, w) for at, r, w in ((F_EYE, 1.3, 0.9), (F_WRIST, 1.4, 0.8), (F_ANKLE + (2.6, -0.6, 0), 2.4, 0.85),
+                                               ((0, -5.6, 1.6), 1.4, 0.5))]
+    low = Low(*lighten([{"V": V, "Q": Q, "triangles": 640, "half": True, "keep": keep, "force": 2.0, "sharp": 1.0}]), half=(0,))
+    bake = Bake(low, 256 if DRAFT else 512)
+    P, N, light, out, _ = bake.onto(body, np.ones(len(bake.P), bool), 1.0, 0.5)
+    stuffs = {s: np.zeros(len(P)) for s in ("skin", "eye", "drum", "dark", "fold", "web")}
+    stuffs.update(body.stuffs(P, 0.06))
+    big, grain = Noise(92), Noise(93)
+    patch, speck = big.fbm(P, 5, 4), grain.fbm(P, 0.5, 3)
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
+    up = N[:, 2]
+    back = soft(up + 0.35 * soft(z, 1.2, 2.6), 0.05, 0.55)
+    belly = soft(-up + 0.5 * soft(z, 1.3, 0.5), 0.35, 0.85) * (1 - soft(x, 3.0, 4.2))
+    d, own = _spots(P * (1, 1, 1.6), 1.5, 94)
+    d2, _ = _spots(P * (1, 1, 1.6) + 3, 0.62, 95)
+    radius = 0.2 + 0.14 * own + 0.05 * grain.at(P, 0.4)
+    spot = soft(radius - d, 0.0, 0.04) * (own > 0.25) * soft(back, 0.3, 0.7)
+    spot = np.maximum(spot, soft(0.1 - d2, 0.0, 0.04) * soft(back, 0.2, 0.6) * 0.6 * (own < 0.5))
+    rim = soft(radius + 0.07 - d, 0.0, 0.03) * (1 - spot) * (own > 0.25) * soft(back, 0.3, 0.7)
+    # the pale line along its lip, and the bars across its shins
+    lip = soft(0.16 - np.abs(z - 1.74 + 0.02 * y), 0.0, 0.08) * soft(-y, 2.2, 3.0) * soft(x, 0.8, 1.4)
+    eye = F_EYE + (0.1, -0.02, 0.22)
+    e = unit(np.stack([x, y, z], 1) - eye)
+    look = unit(np.array((0.62, -0.18, 0.76)))
+    across = unit(np.cross((0, 0, 1), look))
+    rise = np.cross(look, across)
+    u, v, facing = e @ across, e @ rise, e @ look
+    iris_at = soft(facing, -0.35, -0.15)
+    pupil = soft(1 - ((u / 0.5) ** 2 + (v / 0.24) ** 2), 0.0, 0.2) * soft(facing, 0.5, 0.65)
+    ring = soft(facing, 0.05, -0.3)
+    fleck = 0.6 + 0.4 * soft(grain.at(np.stack([u, v, facing], 1) * 14, 1.0), -0.4, 0.6)
+    pictures = {}
+    for k, c in enumerate(FROG_SKINS):
+        skin = mix(c["side"], c["back"], back)
+        skin = mix(skin, np.array(c["side"]) * 0.72, 0.45 * soft(patch, 0.0, 0.6))
+        skin = mix(skin, np.array(c["side"]) * 0.8, 0.5 * (1 - back) * (1 - belly))
+        skin = mix(skin, c["rim"], 0.3 * rim)
+        skin = mix(skin, c["spot"], 0.92 * spot)
+        skin = mix(skin, c["belly"], belly)
+        skin = mix(skin, c["lip"], lip * (1 - belly))
+        skin = mix(skin, c["fold"], 0.22 * stuffs["fold"])
+        web = mix(np.array(c["side"]) * 1.05, c["spot"], 0.25 * soft(speck, 0.0, 0.6))
+        iris = mix(np.array(c["iris"]) * 0.55, c["iris"], fleck)
+        eyes = mix(mix(mix((24, 20, 14), iris, iris_at), (40, 30, 18), 0.7 * ring), (6, 5, 4), pupil)
+        drum = mix(np.array(c["side"]) * 0.7, (112, 88, 54), 0.6)
+        colour = sum(w[:, None] * a for w, a in ((stuffs["skin"], skin), (stuffs["fold"], skin), (stuffs["web"], web),
+                                                (stuffs["eye"], eyes), (stuffs["drum"], drum),
+                                                (stuffs["dark"], np.array((22.0, 20, 14))))) / sum(stuffs.values())[:, None]
+        colour = colour * (1 + 0.08 * speck)[:, None]
+        shade = 0.55 + 0.45 * soft(light, 0.1, 1.0)
+        shade = shade + (1 - shade) * 0.6 * stuffs["eye"]
+        pictures["frogskin%d.jpg" % (k + 1)] = picture(bake.fill(colour * shade[:, None]))
+    # wet all over, the eyes glassy, drier on the belly
+    rough = 0.42 + 0.14 * soft(speck, -0.3, 0.6) + 0.14 * belly
+    rough = rough + (0.05 - rough) * stuffs["eye"]
+    pictures = {"frogskin1.jpg": pictures["frogskin1.jpg"], "frog_normal.jpg": picture(bake.normals(N)),
+                "frog_rough.jpg": dull(bake, rough), "frogskin2.jpg": pictures["frogskin2.jpg"]}
+    # its other half
+    names = len(original("frog").rest()[0])
+    J, W = body.weights(low.P + (1e-4, 0, 0), names, 0.6)
+    pair = np.arange(names)
+    for a, b in (F_CHEST, F_ARM, F_FORE, F_HAND, F_HIP, F_THIGH, F_SHIN, F_FOOT):
+        pair[a], pair[b] = b, a
+    F = low.F
+    flip = np.array((-1, 1, 1))
+    low.F = np.concatenate([F, F[:, ::-1] + len(low.P)])
+    low.P, low.N, low.T = (np.concatenate([a, a * flip]) for a in (low.P, low.N, low.T))
+    low.uv, low.w = np.concatenate([low.uv, low.uv]), np.concatenate([low.w, -low.w])
+    J, W = np.concatenate([J, pair[J]]), np.concatenate([W, W])
+    pictures["frogskin2.jpg"].save(os.path.join(folder("frog"), "frogskin2.jpg"), quality=92, subsampling=0)
+    save("frog", low, J, W, {f: pictures[f] for f in ("frogskin1.jpg", "frog_normal.jpg", "frog_rough.jpg")})
+
+
 METAL = 0.6  # steel is this much a metal: all of one would be black where there is no sky for it to show
 
 
-MAKERS = {"darkling": darkling, "golem": golem, "soldier": soldier, "lifeboat": lifeboat}
+MAKERS = {"darkling": darkling, "frog": frog, "golem": golem, "soldier": soldier, "lifeboat": lifeboat}
 
 
 def check():

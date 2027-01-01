@@ -21,11 +21,11 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
-	# Two skins (original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
+	# Two skins, tools/model_art.py's (original: setMaterialSkin(randomInt(0, getNumMaterialSkins())))
 	CreatureLook.skin(self, {
 		"frogskin": [
-			"res://assets/models/Frog/frogskin1.bmp",
-			"res://assets/models/Frog/frogskin2.bmp"
+			"res://assets/models/Frog/frogskin1.jpg",
+			"res://assets/models/Frog/frogskin2.jpg"
 		]
 	}, randi() % 2)
 	FootIK.lie(self, find_children("*", "Skeleton3D", true, false)[0], LEGS)

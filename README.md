@@ -182,14 +182,14 @@ The models, sprites, sounds and maps in `assets/` were converted once from the o
 by the scripts in `tools/` (`convert_all.py` runs them all). The original data is not in this
 repository; the converted assets are, so nothing in `tools/` is needed to run the game.
 
-The darkling, the golem, the soldiers and the lifeboat are not the original game's: `tools/model_art.py` sculpts
-them as solids (`tools/sculpt.py`), has Blender cut those down to about 2,400, 1,200, 3,700 and 600 triangles, and
-bakes the detail into their colour, normal, roughness, metal and glow maps (about two minutes for the largest;
-`DRAFT=1 OUT=folder` for a quick look). The bones and animations are the original's (`--check` compares them); the
+The darkling, the frog, the golem, the soldiers and the lifeboat are not the original game's: `tools/model_art.py`
+sculpts them as solids (`tools/sculpt.py`), has Blender cut those down to about 2,400, 1,300, 1,200, 3,700 and 600
+triangles, and bakes the detail into their colour, normal, roughness, metal and glow maps (about two minutes for the
+largest; `DRAFT=1 OUT=folder` for a quick look). The bones and animations are the original's (`--check` compares them); the
 soldiers have a blend shape too, `blink`, which `scripts/blink.gd` shuts their lids with (`tools/test_soldier_eyes.gd`
 tries it). `tools/test_models.py` looks for holes in the lifeboat and for slivers in the soldiers' faces.
 `convert_all.py` would write the original models over them. After a change, render their sprites for the GBA and the
-calculator again (`native/tools/render_sprites.gd`).
+calculator again (`native/tools/render_sprites.gd`); the frog has no sprites there.
 
 The ground's close-up textures (`assets/terrain/ground_albedo.webp` and `ground_normal.png`) are not the
 original game's: `tools/ground_textures.py` packed them from Forrest Ground 01, Forest Ground 04, Mossy
