@@ -405,7 +405,8 @@ class Low:
             for c in range(3):
                 np.add.at(sums, F[:, c], face * turn[:, c, None])
             N = sums[F]
-        else:  # only over faces that lie within `crease` degrees of each other
+        else:  # only over faces that lie within `crease` degrees of each other (one for all, or each face's own)
+            close = np.cos(np.radians(np.broadcast_to(crease, len(F))))
             around = [[] for _ in V]
             for f, t in enumerate(F):
                 for c in t:
@@ -413,7 +414,7 @@ class Low:
             for f, t in enumerate(F):
                 for c in range(3):
                     fs = np.array(around[t[c]])
-                    fs = fs[face[fs] @ face[f] > np.cos(np.radians(crease))]
+                    fs = fs[face[fs] @ face[f] > close[f]]
                     N[f, c] = (face[fs] * np.array([turn[g][list(F[g]).index(t[c])] for g in fs])[:, None]).sum(0)
         P = V[F]
         mid = np.isin(piece, list(half))[:, None] & (np.abs(P[..., 0]) < 1e-6)

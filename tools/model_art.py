@@ -542,7 +542,7 @@ def lifeboat():
     v = np.array([1.0, 0.82, 0.62, 0.40, 0.18, 0.0])
     deep = np.array([1.0, 0.72, 0.42, 0.17, 0.0])
     sheet([side(u, a) for a in v], (0, 0, 1024, 330), "outside", 1)
-    lining = np.array([side(np.minimum(u, 0.985), a, 2.6) for a in deep])
+    lining = np.array([side(np.clip(u, 0.012, 0.985), a, 2.6) for a in deep])
     lining[:, -1, 1] = 0  # closed at the bow
     sheet(lining, (0, 330, 1024, 250), "inside", -1)
     # the rail: its top, and the band outside under it
@@ -550,6 +550,7 @@ def lifeboat():
     out = np.stack([x + 1.2 * (u > 0.99), wide + 1.5 * (u < 0.99), top + 0.9], -1)
     inner = side(np.minimum(u, 0.985), 1.0, 3.4) + (0, 0, 0.9)
     inner[-1, 1] = 0
+    out[0, 0] = inner[0, 0] = STERN - 0.8  # past the transom, not in its plane
     sheet([out, inner], (0, 580, 1024, 26), "rail", (0, 0, 1))
     sheet([out, out - (0, 0, 3.4)], (0, 606, 1024, 26), "rail", (0.2, 1, 0))
     # the boards of the floor
@@ -559,10 +560,10 @@ def lifeboat():
     fz = np.maximum(9.0, fk + 5.5)
     sheet([np.stack([fx, fw, fz], -1), np.stack([fx, fw * 0, fz], -1)], (0, 632, 1024, 120), "floor", (0, 0, 1))
     # the transom that closes the stern
-    t = np.array([1.0, 0.8, 0.55, 0.28, 0.0])
-    edge = side(np.zeros(5), t)
+    # (its corners are the planks' own, or slits open between them)
+    edge = after = side(np.zeros(len(v)), v)
     sheet([edge, edge * (1, 0, 1)], (0, 752, 200, 200), "transom", (-1, 0, 0))
-    edge = side(np.full(5, 0.012), t, 2.6)
+    edge = lining[:, 0]
     sheet([edge, edge * (1, 0, 1)], (200, 752, 200, 200), "transom", (1, 0, 0))
     # three benches
     for k, (at, z, broad) in enumerate(((0.16, 24.5, 9), (0.44, 24.5, 8), (0.70, 26.0, 7))):
@@ -583,10 +584,19 @@ def lifeboat():
     stem[5] = (BOW - 1.0, 0, kz[-1] + 2)
     foot = stem + np.array([(0, 0, -2.8)] * 4 + [(0.8, 0, -2.8), (2.6, 0, -1.2), (2.8, 0, 1.6)])
     foot[0, 2] = -0.6
+    stem[0, 0] = foot[0, 0] = STERN - 0.5
     foot[:4, 2] = np.maximum(foot[:4, 2], -0.6)
     broad = np.array([0, 1.5, 0])
     sheet([stem + broad, foot + broad], (0, 952, 1024, 40), "keel", (0, 1, 0))
     sheet([foot + broad, foot], (0, 992, 1024, 24), "keel", (0.3, 0, -1))
+    # what closes it all: the rail's underside, its side to the middle and its end, the transom's top, and the keel's ends
+    under = np.array((0, 0, 3.4))
+    sheet([out - under, inner - under], (0, 580, 1024, 26), "rail", (0, 0, -1))
+    sheet([inner, inner - under], (0, 606, 1024, 26), "rail", (0, -1, 0))
+    sheet([[out[0], inner[0]], [out[0] - under, inner[0] - under]], (740, 752, 60, 40), "rail", (-1, 0, 0))
+    sheet([[q, q * (1, 0, 1)] for q in (after[0], lining[0, 0])], (740, 800, 280, 26), "rail", (0, 0, 1))
+    for k, way in ((0, (-1, 0, 0)), (-1, (0, 0, 1))):
+        sheet([[q[k] + broad, q[k]] for q in (stem, foot)], (740, 840 + 40 * (k < 0), 30, 30), "keel", way)
     V, F, uv, piece = np.concatenate(V), np.array(F), np.array(uv), np.array(piece)
     # both halves share the picture; a seam down the middle only where a sheet ends there
     low = Low(V, F, uv, piece, half=range(len(sheets)), crease=50)
@@ -1132,10 +1142,11 @@ def soldier():
                    {"V": CV, "Q": CQ, "triangles": 64, "sharp": 1.1},
                    {"V": HV, "Q": HF, "triangles": None, "sharp": 1.25},
                    {"V": FV, "Q": FQ, "triangles": 150, "half": True, "sharp": 2.4, "keep": [((1.6, -3.8, 90), 2.2, 0.7)], "force": 2.0},
-                   {"V": JV, "Q": JQ, "triangles": 40, "half": True, "sharp": 2.0},
+                   {"V": JV, "Q": JQ, "triangles": 130, "half": True, "sharp": 2.0},
                    {"V": EV, "Q": EF, "triangles": None, "sharp": 3.5},
                    {"V": LV, "Q": LF, "triangles": None, "sharp": 3.0}])
-    low = Low(*low, half=(S_BODY, S_HELM, S_FACE, S_CHIN), crease=62)
+    # (his face takes a wider one: where its light breaks at an edge, his skin shows a line)
+    low = Low(*low, half=(S_BODY, S_HELM, S_FACE, S_CHIN), crease=np.where(np.isin(low[3], (S_FACE, S_CHIN)), 85, 62))
     bake = Bake(low, 384 if DRAFT else 1024)
     piece, n = bake.piece, len(bake.P)
     solids = (man, cap, helmet, face, jaw, ball, lid)
@@ -1171,6 +1182,10 @@ def soldier():
     inside = behind & ((piece == S_FACE) & (P[:, 2] < 86.73) | (piece == S_CHIN) & (N[False][:, 2] > 0.6) & (P[:, 2] > 86.0))
     for s in stuffs:
         stuffs[s][inside] = s == "dark"
+    # and past its corners his jaw is skin, up to where it is cut off
+    cheek = (piece == S_CHIN) & (np.abs(P[:, 0]) > 1.5)
+    stuffs["skin"][cheek] += stuffs["dark"][cheek]
+    stuffs["dark"][cheek] = 0
     man.mail = True
     at = np.zeros(n, bool)
     at[np.nonzero(piece == S_BODY)[0]] = stuffs["shirt"][piece == S_BODY] > 0.01
