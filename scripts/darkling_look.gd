@@ -21,12 +21,23 @@ const ANIMS := {
 	Anim.LEAPING: "attack2",
 }
 
-## Its three skins (tools/model_art.py makes them, and the model).
+## Its three skins (tools/model_art.py makes them, and the model), and the classic model's (Classic), whose body and head
+## match.
 const SKINS := {
 	"darkling1": [
 		"res://assets/models/Darkling/darkling1.jpg",
 		"res://assets/models/Darkling/darkling2.jpg",
 		"res://assets/models/Darkling/darkling3.jpg",
+	],
+	"darkbody": [
+		"res://assets/models/classic/Darkling/darkbody1.bmp",
+		"res://assets/models/classic/Darkling/darkbody2.bmp",
+		"res://assets/models/classic/Darkling/darkbody3.bmp",
+	],
+	"darklinghead": [
+		"res://assets/models/classic/Darkling/darklinghead1.bmp",
+		"res://assets/models/classic/Darkling/darklinghead2.bmp",
+		"res://assets/models/classic/Darkling/darklinghead3.bmp",
 	],
 }
 
@@ -57,11 +68,16 @@ func setup(ent: Dictionary) -> void:
 
 func _ready() -> void:
 	super()
-	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
 	skeleton = find_children("*", "Skeleton3D", true, false)[0]
 	FootIK.stand(self, skeleton, LEGS)
-	Ragdoll.measure(skeleton, PARTS)
+	put_on_skin()
 	start(spawn_as_meteor)
+
+
+## Its skin, and what goes by the model that wears it: at first, and again if that changes (Classic).
+func put_on_skin() -> void:
+	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
+	Ragdoll.measure(skeleton, PARTS)
 
 
 func _anim_name(anim: int) -> String:

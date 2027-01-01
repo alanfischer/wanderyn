@@ -19,7 +19,7 @@ const ANIMS := {
 }
 
 ## The three outfits (tools/model_art.py makes them, and the model): Bob's green cloth, Fred's olive and red enamel,
-## and Jeff's mail, which has its own relief.
+## and Jeff's mail, which has its own relief. Then the classic model's (Classic), whose armor wraps for the third.
 const SKINS := {
 	"soldier1": [
 		"res://assets/models/Soldier/soldier1.jpg",
@@ -34,6 +34,15 @@ const SKINS := {
 			"roughness_texture": "res://assets/models/Soldier/soldier3_rough.jpg",
 			"metallic_texture": "res://assets/models/Soldier/soldier3_rough.jpg",
 		},
+	],
+	"g_body": [
+		"res://assets/models/classic/Soldier/g_body1.bmp",
+		"res://assets/models/classic/Soldier/g_body2.bmp",
+		"res://assets/models/classic/Soldier/g_body3.bmp",
+	],
+	"g_armor": [
+		"res://assets/models/classic/Soldier/g_armor1.bmp",
+		"res://assets/models/classic/Soldier/g_armor2.bmp",
 	],
 }
 
@@ -75,20 +84,28 @@ func setup(ent: Dictionary) -> void:
 
 func _ready() -> void:
 	super()
-	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
 	_setup_voice_player()
 	_setup_head_tracking()
-	blink = Blink.on(self)
+	put_on_skin()
 	if skeleton:
 		mouth = Mouth.new()
 		mouth.soldier = self
 		skeleton.add_child(mouth)
 		FootIK.stand(self, skeleton, LEGS)
-		Ragdoll.measure(skeleton, PARTS)
 
 	# All soldiers except Bob hold a sword (C++ Soldier.cpp:361)
 	if soldier_name != "Bob":
 		_hold_sword()
+
+
+## His outfit, and what goes by the model that wears it: at first, and again if that changes (Classic).
+func put_on_skin() -> void:
+	CreatureLook.skin(self, SKINS, skin_index if skin_index >= 0 else randi() % 3)
+	if blink:
+		blink.free()
+	blink = Blink.on(self)
+	if skeleton:
+		Ragdoll.measure(skeleton, PARTS)
 
 
 func _setup_voice_player() -> void:

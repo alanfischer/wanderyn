@@ -128,6 +128,8 @@ func _spawn(at: Node3D, ent: Dictionary) -> void:
 		node.name = ent["targetname"]
 	if node.has_method("setup"):
 		node.setup(ent)
+	if Classic.on:
+		Classic.dress(node)
 	add_child(node)
 	if node is SoldierLook and not node.soldier_name.is_empty():
 		soldiers[node.soldier_name] = node

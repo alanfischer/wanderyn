@@ -10,6 +10,7 @@ extends Node
 const Story := preload("res://scripts/story/story.gd")
 ## What the soldiers' lines and the golem's roar say: the captions.
 const Lines := preload("res://scripts/story/lines.gd")
+const TitleChoice := preload("res://scripts/title_choice.gd")
 ## The story's steps.
 const State := Story.Step
 ## The soldiers by the story's actor numbers (Story.Actor.BOB is 1).
@@ -44,6 +45,7 @@ var _press_seen := false  # A press since the last think
 var _pressed_since_think := false  # One in the tenth of a second before this think
 var title_rect: TextureRect = null  # The image display
 var title_fade: ColorRect = null  # Fade overlay
+var title_choice: TitleChoice = null  # Which version to play, under the title, where there is a choice
 var game_started: bool = false  # True once gameplay begins
 var credits_canvas: CanvasLayer = null  # Credits screen overlay
 var credits_rect: TextureRect = null  # Credits image display
@@ -344,6 +346,10 @@ func _show_title_screen() -> void:
 	if tex:
 		title_rect.texture = tex
 
+	if Classic.here():
+		title_choice = TitleChoice.new()
+		title_rect.add_child(title_choice)  # so that it fades with the picture
+
 	# Fade in
 	var tween = get_tree().create_tween()
 	tween.tween_property(title_rect, "modulate:a", 1.0, 1.0)
@@ -360,6 +366,10 @@ func _put_up(canvas: CanvasLayer, ground: ColorRect) -> void:
 func _transition_to_controls() -> void:
 	current_state = State.CONTROLS_SCREEN
 	controls_shown_msec = Time.get_ticks_msec()
+	if title_choice:
+		title_choice.close()
+		if title_choice.classic:
+			Classic.play(get_tree().current_scene)
 
 	# The pictures are in Georgia Italic, 28 pixels high for the title and 22 for the rest.
 	var picture := "wanderynControls"
@@ -375,7 +385,12 @@ func _transition_to_controls() -> void:
 	# Fade out title, fade in controls
 	var tween = get_tree().create_tween()
 	tween.tween_property(title_rect, "modulate:a", 0.0, 0.5)
-	tween.tween_callback(func(): title_rect.texture = tex)
+	tween.tween_callback(func():
+		title_rect.texture = tex
+		if title_choice:
+			title_choice.queue_free()
+			title_choice = null
+	)
 	tween.tween_property(title_rect, "modulate:a", 1.0, 0.5)
 
 

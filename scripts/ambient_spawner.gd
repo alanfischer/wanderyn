@@ -64,6 +64,8 @@ func _create_frog() -> Node3D:
 	model.scale = Vector3(0.025, 0.025, 0.025)
 	model.rotation.x = deg_to_rad(-90)
 	frog.add_child(model)
+	if Classic.on:
+		Classic.dress(frog)
 
 	add_child(frog)
 
