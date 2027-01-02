@@ -35,19 +35,19 @@ const SHEETS := [
 	{ "name": "Bob", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Bob", "body": "0" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 4, 180],
+			["run", { "": "run" }, 4, 188],
 			["talk", { "": "talk" }, 2, 375],
 			["die", { "": "dieForward" }, 2, 362, true]] },
 	{ "name": "Jeff", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Jeff", "body": "2" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 4, 180],
+			["run", { "": "run" }, 4, 188],
 			["talk", { "": "talk" }, 2, 375],
 			["die", { "": "dieForward" }, 2, 362, true]] },
 	{ "name": "Fred", "folder": "Soldier", "scene": "res://scenes/entities/soldier.tscn",
 		"ent": { "targetname": "Fred", "body": "1" }, "span": 2.2, "anims": [
 			["idle", { "Bob": "idle1", "": "swordHoldStand" }, 1, 1000],
-			["run", { "": "run" }, 4, 180],
+			["run", { "": "run" }, 4, 188],
 			["talk", { "": "talk" }, 2, 375],
 			["die", { "": "dieForward" }, 2, 362, true]] },
 	# A darkling as the island's are (body 1). Its strike, leap, getting up and fall play once, so

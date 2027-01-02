@@ -4,6 +4,8 @@
     python3 tools/model_art.py [NAME ...]    # write them, into assets/models (or OUT=folder)
     python3 tools/model_art.py --check       # the original bones and animations are all still there
 
+The soldier's walk and run are the one exception: tools/gait.py makes them, and save() puts them in.
+
 tools/sculpt.py says how. Units are the original's, 0.025 m, z up, and they face -y. Afterwards import them
 (godot --headless --import) and render the native builds' sprites again (native/tools/render_sprites.gd).
 """
@@ -15,6 +17,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sculpt import Bake, Glb, Low, Noise, Solid, lighten, mix, picture, soft, unit, write_glb  # noqa: E402
+import gait  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIRST = "9aae73a"  # the last commit with the original models
@@ -60,6 +63,8 @@ def save(name, low, joints, weights, pictures, metal=0.0, shapes=None):
             image.save(os.path.join(folder(name), file), optimize=True)
     write_glb(os.path.join(folder(name), name + ".glb"), original(name), low, joints, weights,
               material(name, pictures, metal), list(pictures), shapes)
+    if name == "soldier":
+        gait.put(os.path.join(folder(name), name + ".glb"))
     print("%s: %d triangles, %d vertices" % (name, len(low.F), len(low.P)))
 
 
@@ -1707,17 +1712,22 @@ def check():
     bad = 0
     for name, path in PATHS.items():
         was, now = original(name), Glb(open(os.path.join(ROOT, path), "rb").read())
+        made = gait.made() if name == "soldier" else {}  # his walk and run are gait.py's
         same = was.json["nodes"] == now.json["nodes"] and len(was.json.get("animations", [])) == len(now.json.get("animations", []))
+        same = same and gait.same(now, made)
         same = same and was.json["skins"][0]["joints"] == now.json["skins"][0]["joints"] and np.array_equal(
             was.read(was.json["skins"][0]["inverseBindMatrices"]), now.read(now.json["skins"][0]["inverseBindMatrices"]))
         for a, b in zip(was.json.get("animations", []), now.json.get("animations", [])):
+            if a["name"] in made:
+                same = same and a["name"] == b["name"]
+                continue
             same = same and a["name"] == b["name"] and a["channels"] == b["channels"] and all(
                 np.array_equal(was.read(s[k]), now.read(t[k])) for s, t in zip(a["samplers"], b["samplers"]) for k in ("input", "output"))
         if not same:
             print(name, "has other bones or animations than the original")
             bad = 1
     if not bad:
-        print("the bones and animations are the original models'")
+        print("the bones and animations are the original models' (and the soldier's walk and run gait.py's)")
     return bad
 
 
