@@ -17,6 +17,12 @@ const ANIMS := {
 	Anim.TALKING: "talk",
 	Anim.STRIKING: "swordAttack",
 }
+## His walk and run are made to go across the ground this fast (tools/gait.py); each plays as much faster or slower as
+## he really goes, so that his feet keep to the ground when a slope, a turn or someone in his way slows him.
+const STRIDES := {"walk": WALK_SPEED, "run": RUN_SPEED}
+const PACE_EASE := 8.0  # how quickly what he is seen to go follows what he goes, a second
+const RUN_PACE := 1.1  # m/s: slower than this he is seen to walk, even where he means to run (and
+const WALK_PACE := 0.8  # faster than this he is seen to run): he starts off, and slows for a sharp turn, at a walk
 
 ## The three outfits (tools/model_art.py makes them, and the model): Bob's green cloth, Fred's olive and red enamel,
 ## and Jeff's mail, which has its own relief. Then the classic model's (Classic), whose armor wraps for the third.
@@ -56,6 +62,8 @@ static var PARTS := Ragdoll.person(["Bip01 Pelvis", "Bip01 Spine1", "Bip01 Head"
 var going := Vector3.ZERO  # how he was moving as the blow that killed him landed, and what that adds
 var knocked := Vector3.ZERO
 var idle_time: float = 0.0
+var pace := 0.0  # how fast he goes across the ground, eased
+var striding := false  # seen to run, not walk
 var voice_player: AudioStreamPlayer3D = null
 var mouth: Mouth = null
 var blink: Blink = null
@@ -326,7 +334,21 @@ func _anim_name(anim: int) -> String:
 
 func animate(anim: int) -> void:
 	idle_time = idle_time + get_physics_process_delta_time() if anim == Anim.STANDING else 0.0
+	if anim == Anim.RUNNING or anim == Anim.CHARGING:
+		striding = pace > (WALK_PACE if striding else RUN_PACE)
+		if not striding:
+			anim = Anim.WALKING
 	super(anim)
+
+
+func tick(dt: float) -> void:
+	var was := global_position
+	super(dt)
+	if dt > 0.0:
+		pace = lerpf(pace, flat(global_position - was).length() / dt, 1.0 - exp(-PACE_EASE * dt))
+	if animation_player:
+		var stride: float = STRIDES.get(String(animation_player.current_animation), 0.0)
+		animation_player.speed_scale = clampf(pace / stride, 0.5, 1.6) if stride > 0.0 else 1.0
 
 
 ## His head and eyes follow his target every frame (_process), so there is nothing to do here.
